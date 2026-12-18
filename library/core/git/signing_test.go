@@ -2,9 +2,11 @@
 package git
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -77,23 +79,12 @@ func signedCommit(t *testing.T, dir, message, parent string) string {
 	return strings.TrimSpace(hash)
 }
 
-func TestGetCommitSignerKey_sshSignedCommits(t *testing.T) {
+func TestGetCommitSignerKeys_sshSignedCommits(t *testing.T) {
 	dir, fingerprint := setupSSHSigningRepo(t)
 
 	hash := signedCommit(t, dir, "signed root", "")
 	if len(hash) < 40 {
 		t.Fatalf("signed commit = %q, want a full object id", hash)
-	}
-
-	format, key, err := GetCommitSignerKey(dir, hash)
-	if err != nil {
-		t.Fatalf("GetCommitSignerKey() error = %v", err)
-	}
-	if format != "ssh" {
-		t.Errorf("format = %q, want ssh", format)
-	}
-	if key != fingerprint {
-		t.Errorf("key = %q, want %q", key, fingerprint)
 	}
 
 	child := signedCommit(t, dir, "signed child", hash)
@@ -117,16 +108,13 @@ func TestGetCommitSignerKey_sshSignedCommits(t *testing.T) {
 	}
 }
 
-func TestGetCommitSignerKey_unsigned(t *testing.T) {
+func TestGetCommitSignerKeys_unsigned(t *testing.T) {
 	dir := initTestRepo(t)
 	commits, err := GetCommits(dir, &GetCommitsOptions{Branch: "main"})
 	if err != nil || len(commits) == 0 {
 		t.Fatalf("GetCommits() = %d commits, err = %v", len(commits), err)
 	}
 
-	if _, _, err := GetCommitSignerKey(dir, commits[0].Hash); err == nil {
-		t.Error("GetCommitSignerKey() on an unsigned commit should error")
-	}
 	keys, err := GetCommitSignerKeys(dir, []string{commits[0].Hash})
 	if err != nil {
 		t.Fatalf("GetCommitSignerKeys() error = %v", err)
@@ -144,5 +132,44 @@ func TestGetCommitSignerKeys_empty(t *testing.T) {
 	}
 	if keys != nil {
 		t.Errorf("GetCommitSignerKeys(nil) = %v, want nil", keys)
+	}
+}
+
+// TestGetCommitSignerKeys_onlyAGoodSignature: a fake git renders the format of the call for each result letter, and only G, U and Y give a key.
+func TestGetCommitSignerKeys_onlyAGoodSignature(t *testing.T) {
+	letters := []string{"G", "U", "Y", "B", "E", "X", "R", "N"}
+	hashOf := func(letter string) string { return strings.Repeat(strings.ToLower(letter), 40) }
+	restore := SetExecutor(func(_ context.Context, _ string, args []string) (*ExecResult, error) {
+		format := ""
+		for _, arg := range args {
+			if value, ok := strings.CutPrefix(arg, "--format="); ok {
+				format = value
+			}
+		}
+		var lines []string
+		for _, letter := range letters {
+			if slices.Contains(args, hashOf(letter)) {
+				lines = append(lines, strings.NewReplacer("%H", hashOf(letter), "%G?", letter, "%GK", "KEY"+letter).Replace(format))
+			}
+		}
+		return &ExecResult{Stdout: strings.Join(lines, "\n")}, nil
+	})
+	defer restore()
+	hashes := make([]string, 0, len(letters))
+	for _, letter := range letters {
+		hashes = append(hashes, hashOf(letter))
+	}
+	keys, err := GetCommitSignerKeys("/repo", hashes)
+	if err != nil {
+		t.Fatalf("GetCommitSignerKeys() error = %v", err)
+	}
+	for _, letter := range letters {
+		want := ""
+		if letter == "G" || letter == "U" || letter == "Y" {
+			want = "KEY" + letter
+		}
+		if hash := hashOf(letter); keys[hash] != want || keys[hash[:12]] != want {
+			t.Errorf("result %s: key = %q, prefix key = %q, want %q", letter, keys[hash], keys[hash[:12]], want)
+		}
 	}
 }

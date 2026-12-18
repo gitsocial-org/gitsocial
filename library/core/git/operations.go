@@ -87,65 +87,33 @@ func CommitAuthorEmail(workdir, rev string) (string, error) {
 	return strings.TrimSpace(result.Stdout), nil
 }
 
-// GetCommitSignerKey extracts the signing key fingerprint from a commit.
-// For SSH: returns the key fingerprint. For GPG: returns the key ID.
-func GetCommitSignerKey(workdir, hash string) (format string, key string, err error) {
-	result, err := ExecGit(workdir, []string{"log", "-1", "--format=%GK%n%GG", hash})
-	if err != nil {
-		return "", "", fmt.Errorf("get signer key: %w", err)
-	}
-	lines := strings.SplitN(strings.TrimSpace(result.Stdout), "\n", 2)
-	if len(lines) == 0 || lines[0] == "" {
-		return "", "", fmt.Errorf("commit %s is not signed", hash)
-	}
-	keyID := strings.TrimSpace(lines[0])
-	sigInfo := ""
-	if len(lines) > 1 {
-		sigInfo = lines[1]
-	}
-	if strings.Contains(sigInfo, "ssh") || strings.HasPrefix(keyID, "SHA256:") {
-		return "ssh", keyID, nil
-	}
-	return "gpg", keyID, nil
+// CommitHash returns the full hash of the commit that rev names.
+func CommitHash(workdir, rev string) (string, error) {
+	return execGitSimple(workdir, []string{"rev-parse", "--verify", "--end-of-options", rev + "^{commit}"})
 }
 
-// signerKeyBatchSize bounds how many hashes are passed to a single `git log
-// --no-walk` invocation. Large repos (kernel-scale: 1M+ commits) would exceed
-// OS argv limits if all hashes were passed at once.
+// signerKeyBatchSize bounds the hashes of one git log, so the arguments stay under the limit of the system.
 const signerKeyBatchSize = 500
 
-// GetCommitSignerKeys returns a map of commit hash → signer key for the given hashes.
-// Unsigned commits are omitted from the result. Internally batches the lookup so
-// argv stays well under platform limits regardless of input size.
+// GetCommitSignerKeys returns the signer key of each of the hashes whose signature git checks as good (G, U or Y), by its full hash and by its 12-character prefix; each other commit has no entry.
 func GetCommitSignerKeys(workdir string, hashes []string) (map[string]string, error) {
 	if len(hashes) == 0 {
 		return nil, nil
 	}
 	out := make(map[string]string, len(hashes))
 	for start := 0; start < len(hashes); start += signerKeyBatchSize {
-		end := start + signerKeyBatchSize
-		if end > len(hashes) {
-			end = len(hashes)
-		}
-		batch := hashes[start:end]
-		args := make([]string, 0, 3+len(batch))
-		args = append(args, "log", "--no-walk", "--format=%H"+unitSep+"%GK")
-		args = append(args, batch...)
+		end := min(start+signerKeyBatchSize, len(hashes))
+		args := append([]string{"log", "--no-walk", "--format=%H" + unitSep + "%G?" + unitSep + "%GK"}, hashes[start:end]...)
 		result, err := ExecGit(workdir, args)
 		if err != nil {
 			return nil, fmt.Errorf("batch get signer keys %d-%d: %w", start, end, err)
 		}
 		for _, line := range strings.Split(result.Stdout, "\n") {
-			line = strings.TrimSpace(line)
-			if line == "" {
+			parts := strings.Split(strings.TrimSpace(line), unitSep)
+			if len(parts) != 3 || !slices.Contains([]string{"G", "U", "Y"}, parts[1]) {
 				continue
 			}
-			parts := strings.SplitN(line, unitSep, 2)
-			if len(parts) != 2 {
-				continue
-			}
-			fullHash := strings.TrimSpace(parts[0])
-			key := strings.TrimSpace(parts[1])
+			fullHash, key := strings.TrimSpace(parts[0]), strings.TrimSpace(parts[2])
 			if fullHash == "" || key == "" {
 				continue
 			}

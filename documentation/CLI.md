@@ -333,6 +333,8 @@ gitsocial id verify <commit>
 gitsocial id resolve <email>
 ```
 
+`<commit>` is a hash or another revision name, such as `HEAD` or a branch. A GPG signature from a key that is not in your keyring gives the error `has no good signature`. To verify it, import the key of the signer with `gpg --import`.
+
 The domain source is off by default. To enable it, run `gitsocial settings set identity.dns_verification true`.
 
 ### gitsocial tui
@@ -441,7 +443,8 @@ A flag with a set of values, such as `--state`, `--strategy` or `--tier`, refuse
 | A failed library result is one error line with its text, or the JSON error with `--json`, and the exit code of its code, in `social`, `fetch`, `explore`, `related` and `log` also; `failResult` prints it | `TestCLI_failedResultOfEachCommand`, `TestLibrary_oneFailedResultPrinter` |
 | An error of the root hook, such as a cache directory that does not open, is exit code 1 with one error line, or the JSON error with `--json` | `TestCLI_rootHookError` |
 | With `--json`, each command prints one JSON document on stdout and nothing else. Each runnable command has a success row, with exit code 0 and no `{"error"}`, or a reason in the list of commands with no success row: `tui`, `serve`, `mirror`, the `import` commands, `id resolve`, `id verify`, `remote put`, `release artifacts push`, `release artifacts latest`, `pm issue adopt`, `review pr adopt`, `proposal accept`, `proposal decline` and the hidden commands. Each runnable command also runs with an unknown flag and with filler arguments | `TestCommandTree_oneJSONDocument`, `TestPRMerge_oneJSONDocument` |
-| `id verify` is exit code 1 when its result has an error, with `Unverified:` and the error, or the `error` key with `--json`: a commit that git cannot read, a commit with no signature or one whose signer key git cannot read, and a signed commit with no author email. A signed commit with no binding is the result `Unverified` with exit code 0 | `TestIDVerify_errorKeyHasExitCode1`, `TestIDVerify_bindingErrorHasExitCode1` |
+| `id verify` is exit code 1 when its result has an error, with `Unverified:` and the error, or the `error` key with `--json`: a commit that git cannot read, a commit with no good signature (`commit <hash> has no good signature`, also for an unsigned commit and a copied signature block), and a signed commit with no author email. A signed commit with no binding is the result `Unverified` with exit code 0 | `TestIDVerify_errorKeyHasExitCode1`, `TestIDVerify_copiedSignature`, `TestIDVerify_bindingErrorHasExitCode1` |
+| `id verify` takes a revision name, such as `HEAD`, a branch or a short hash, and reads the commit that it names | `TestIDVerify_revisionName` |
 | With `--json`, a failed step gives its reason: a push to a remote that refuses it on stderr, a done step of `remote add` before the error, and the plan of `mirror --dry-run` as one document | `TestPush_failedRemoteReason`, `TestRemoteAdd_doneStepsBeforeTheError`, `TestMirror_dryRunJSON` |
 | With `--json`, a warning of the text output is a `gitsocial:` line on stderr: the unpushed head of `pr create` and `--full` of `fork create` | `TestCLI_warningsWithJSON` |
 | Each row of `pr list` and each feedback line of `pr show` and `feedback edit` starts with the reference of its item ([REVIEW.md](REVIEW.md#pull-requests)) | `TestPRList_printsTheReference` |

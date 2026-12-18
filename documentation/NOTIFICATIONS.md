@@ -294,7 +294,7 @@ Known limit: a retraction hides only the mention rows of its own repository. Whe
 
 Known limit: `mention`, `reference` and `edit` read the git author of a commit as the actor and as the author of your item, and the other types read the origin author of an imported commit. So an item that you imported gives you no `mention`, `reference` or `edit` notification, and it can give you a notification of another type when its origin author is a different person.
 
-Known limit: the cache of version 14 gives an adoption of an imported item the time of the copy, so after the reseed an `activity` event of an old adoption by another person can show one time (`TestLevel_allAdoptedImportAfterTheReseed`).
+Known limit: from version 14, the cache gives an adoption of an imported item the time of the copy, so after the reseed to that version an `activity` event of an old adoption by another person can show one time (`TestLevel_allAdoptedImportAfterTheReseed`).
 
 Known limit: the actor of a branch notification (`head-advanced`, `base-advanced`, `head-deleted`, `base-deleted`) is the author of the pull request, with the time of the pull request, not the person who moved or deleted the branch.
 

@@ -60,10 +60,90 @@ func TestIDVerify_bindingErrorHasExitCode1(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
 		t.Fatalf("id verify --json: no JSON document: %v\n%s", err, stdout)
 	}
-	if doc["signer_key"] == "" || doc["error"] == nil || code != 1 {
-		t.Errorf("id verify --json = exit %d with %v, want exit 1 with the signer key and an error", code, doc)
+	if doc["signer_key"] == "" || doc["signer_format"] != "ssh" || doc["error"] == nil || code != 1 {
+		t.Errorf("id verify --json = exit %d with %v, want exit 1 with the ssh signer key and an error", code, doc)
 	}
 	if stdout, _, code := runInProcess(t, dir, cacheDir, "id", "verify", head); code != 1 || !strings.HasPrefix(stdout, "Unverified: ") {
 		t.Errorf("id verify = exit %d with %q, want exit 1 with Unverified and the error", code, stdout)
+	}
+}
+
+// gpgSignedRepo returns a test repository with no origin, so no forge is asked, whose HEAD is signed with a new GPG key, and the long id of the key; the CLI cannot import library/internal, so this is a copy of testutil.GPGSigner.
+func gpgSignedRepo(t *testing.T) (string, string) {
+	if _, err := exec.LookPath("gpg"); err != nil {
+		t.Skip("no gpg")
+	}
+	home, err := os.MkdirTemp("/tmp", "g")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = exec.Command("gpgconf", "--homedir", home, "--kill", "gpg-agent").Run() // no agent is not an error
+		_ = os.RemoveAll(home)
+	})
+	t.Setenv("GNUPGHOME", home)
+	gen := exec.Command("gpg", "--batch", "--quick-gen-key", "--passphrase", "", "Signer <signer@example.com>", "ed25519", "sign", "never")
+	if out, err := gen.CombinedOutput(); err != nil {
+		t.Fatalf("gpg --quick-gen-key: %v\n%s", err, out)
+	}
+	out, err := exec.Command("gpg", "--with-colons", "--list-keys").Output()
+	if err != nil {
+		t.Fatalf("gpg --list-keys: %v", err)
+	}
+	_, after, _ := strings.Cut(string(out), "\npub:")
+	fields := strings.Split(after, ":")
+	if len(fields) < 4 {
+		t.Fatalf("no key in the GPG home:\n%s", out)
+	}
+	dir := initCLITestRepo(t)
+	runGit(t, dir, "remote", "remove", "origin")
+	runGit(t, dir, "config", "user.signingkey", fields[3])
+	runGit(t, dir, "commit", "-q", "--allow-empty", "-S", "-m", "signed")
+	return dir, fields[3]
+}
+
+// copiedSignatureCommit writes a commit with the headers and the signature of HEAD and another message, and returns its full hash.
+func copiedSignatureCommit(t *testing.T, dir string) string {
+	headers, _, _ := strings.Cut(gitOutput(t, dir, "cat-file", "commit", "HEAD"), "\n\n")
+	if !strings.Contains(headers, "\ngpgsig ") {
+		t.Fatalf("HEAD has no signature block:\n%s", headers)
+	}
+	write := exec.Command("git", "-C", dir, "hash-object", "-t", "commit", "-w", "--stdin")
+	write.Stdin = strings.NewReader(headers + "\n\ncopied message\n")
+	out, err := write.Output()
+	if err != nil {
+		t.Fatalf("write the copied commit: %v", err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// TestIDVerify_copiedSignature checks that a commit with the signature block of another commit is exit code 1 with the error, and not Verified.
+func TestIDVerify_copiedSignature(t *testing.T) {
+	dir, _ := gpgSignedRepo(t)
+	copied := copiedSignatureCommit(t, dir)
+	cacheDir := t.TempDir()
+	stdout, _, code := runInProcess(t, dir, cacheDir, "--json", "id", "verify", copied)
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+		t.Fatalf("id verify --json: no JSON document: %v\n%s", err, stdout)
+	}
+	if want := "commit " + copied + " has no good signature"; doc["error"] != want || doc["verified"] != false || code != 1 {
+		t.Errorf("id verify --json = exit %d with %v, want exit 1 with the error %q", code, doc, want)
+	}
+	if stdout, _, code := runInProcess(t, dir, cacheDir, "id", "verify", copied); code != 1 || strings.HasPrefix(stdout, "Verified") {
+		t.Errorf("id verify = exit %d with %q, want exit 1 and not Verified", code, stdout)
+	}
+}
+
+// TestIDVerify_revisionName checks that id verify HEAD of a commit with a good signature gives its key.
+func TestIDVerify_revisionName(t *testing.T) {
+	dir, keyID := gpgSignedRepo(t)
+	stdout, _, code := runInProcess(t, dir, t.TempDir(), "--json", "id", "verify", "HEAD")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+		t.Fatalf("id verify --json: no JSON document: %v\n%s", err, stdout)
+	}
+	if doc["signer_key"] != keyID || doc["signer_format"] != "gpg" || code != 0 {
+		t.Errorf("id verify HEAD --json = exit %d with %v, want exit 0 with the gpg key %s", code, doc, keyID)
 	}
 }

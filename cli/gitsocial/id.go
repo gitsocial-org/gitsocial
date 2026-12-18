@@ -3,6 +3,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -37,8 +38,7 @@ documentation/IDENTITY.md.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 
-			hash := args[0]
-			signerFormat, signerKey, err := git.GetCommitSignerKey(cfg.WorkDir, hash)
+			hash, signerKey, err := goodSignerKey(cfg.WorkDir, args[0])
 			if err != nil {
 				if cfg.JSONOutput {
 					if err := PrintJSON(cmd, map[string]any{"verified": false, "error": err.Error()}); err != nil {
@@ -49,8 +49,12 @@ documentation/IDENTITY.md.`,
 				}
 				return exit(ExitError)
 			}
-			email, _ := git.CommitAuthorEmail(cfg.WorkDir, hash) // a commit that git cannot read failed at its signer key
+			email, _ := git.CommitAuthorEmail(cfg.WorkDir, hash) // a commit that git cannot read failed at its hash
 			repoURL := cfg.Workspace.RepoURL
+			signerFormat := "gpg"
+			if strings.HasPrefix(signerKey, "SHA256:") {
+				signerFormat = "ssh"
+			}
 			signerKey = identity.NormalizeSignerKey(signerKey)
 
 			binding, vErr := identity.VerifyBinding(signerKey, email, repoURL, hash)
@@ -94,6 +98,22 @@ documentation/IDENTITY.md.`,
 			return nil
 		},
 	}
+}
+
+// goodSignerKey returns the full hash of the commit that rev names and the key of its signature, and an error when git does not check the signature as good.
+func goodSignerKey(workdir, rev string) (string, string, error) {
+	hash, err := git.CommitHash(workdir, rev)
+	if err != nil {
+		return "", "", fmt.Errorf("read commit %s: %w", rev, err)
+	}
+	keys, err := git.GetCommitSignerKeys(workdir, []string{hash})
+	if err != nil {
+		return "", "", err
+	}
+	if keys[hash] == "" {
+		return "", "", fmt.Errorf("commit %s has no good signature", hash)
+	}
+	return hash, keys[hash], nil
 }
 
 // newIDResolveCmd builds the command that resolves an identity over DNS.

@@ -6,7 +6,11 @@ GitSocial verifies a signed commit when an enabled source attests its signing ke
 
 ## Sources
 
-A binding is the pair of a signing key and an author email, and one enabled source that attests a binding is enough to verify it. The verification applies to the pair: each commit that has that key and that email is verified and shows a ⚿ badge adjacent to the author. Known limit: the site shows no badge, because the page and the app read no signer key and no binding.
+A binding is the pair of a signing key and an author email, and one enabled source that attests a binding is enough to verify it. The verification applies to the pair: each commit that has that key and that email is verified and shows a ⚿ badge adjacent to the author. Known limit: the site shows no badge, because the page and the app read no signer key and no binding. Known limit: the badge of an issue or a pull request applies to the signature of its first version, not of a later edit.
+
+A commit has a signer key only when git checks its signature and finds it good. A bad signature, such as a signature block copied from another commit, gets no badge. A signature that git cannot check, such as one from a key that is not in your GPG keyring, also gets no badge. An SSH signature has a key only when the git config has `gpg.ssh.allowedSignersFile`, and an empty file is sufficient.
+
+Known limit: a GPG badge shows only when the public key of the signer is in your keyring, and a key that you import later does not change a commit that GitSocial already read. To get the badges of a signer, import the key with `gpg --import`, then delete the cache.
 
 Each source is independent: a negative result from one source has no effect on a different source. An unsigned commit is not verified, and GitSocial does not reject it.
 
@@ -40,6 +44,8 @@ To sign commits, set `user.signingkey` and `gpg.format` in the git config; SSH k
 | Signer key of an older row | One call of `identity.BackfillSignerKeys` reads the signer key of at most 5,000 cached commits of a repository that have no stored key, and the next call reads the next 5,000. Each ingest of a fetch calls it one time, so a fork fetch calls it one time for each data ref |
 | Signer key of the workspace | The ingest of the workspace stores no signer key. `fetch.BackfillWorkspaceIdentity` writes the keys: `client.Fetch` calls it, thus `fetch`, `social fetch`, `serve` and the fetch of the TUI, and the TUI also calls it at its start and after an import. Known limit: the local sync of each other command writes no key |
 | Cache scope | A binding applies to the key and the email, so a change of repository or fork does not remove it from the cache |
+| Good signature | A commit has a signer key only for the result `G`, `U` or `Y` of `%G?`; `B`, `E`, `X`, `R` and `N` give no key. A key that expired after the signature keeps its commits (`TestGetCommitSignerKeys_onlyAGoodSignature`, `TestGetCommitSignerKeys_copiedSignature`) |
+| One reader | `git.GetCommitSignerKeys` is the one reader of a signer key: no other file of the library and the CLI has a literal with `%G`, `verify-commit` or `--show-signature` (`TestLibrary_oneSignerKeyReader`) |
 | Subkey | A forge GPG binding of a commit signed by a subkey keeps the signer key, so each reader finds it and the next check sends no forge request (`TestVerifyBinding_forgeGPGSubkey`) |
 | Several forges | The forge host is the scope of each row, and rows do not replace each other; one row that attests the binding is enough |
 | Different results | Two readers with different trusted sources can get different results for the same commit, and the protocol allows this |
