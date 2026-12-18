@@ -259,7 +259,7 @@ A registered fork is a repository with a ref at `refs/gitmsg/core/forks/<hash>`.
 
 A binding is the `(signing key, author email)` pair of a commit. An attestation source is an external authority that attests bindings. A signed commit is "verified" when a source attests its binding. Verification is a property of the binding, not of an individual commit: once a `(key, email)` binding is verified, every signed commit matching that binding is verified.
 
-A reader MUST NOT reject unsigned commits; unsigned commits are unverified. A reader MAY consult any number of attestation sources; sources attest the binding independently. A binding is verified when at least one source attests it, and a reader MUST NOT treat a negative response from one source as evidence against another.
+A reader MUST NOT reject unsigned commits; unsigned commits are unverified. A reader MUST check the signature of a commit before it reads the binding of the commit, and a commit whose signature the reader cannot check is unverified. A reader MAY consult any number of attestation sources; sources attest the binding independently. A binding is verified when at least one source attests it, and a reader MUST NOT treat a negative response from one source as evidence against another.
 
 This protocol defines one attestation source: the domain-owner well-known endpoint. For commits whose author email is on a domain the user controls, a reader MAY fetch `https://<domain>/.well-known/gitmsg-id.json`. The response MUST be a JSON document of the form:
 
