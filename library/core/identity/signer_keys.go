@@ -110,7 +110,7 @@ func readSignerKeys(dir string, hashes []string) (map[string]string, []git.RawCo
 		return nil, nil, err
 	}
 	var waiting []git.RawCommit
-	for _, raw := range raws {
+	for _, raw := range gpgCommits(raws) {
 		if !resolve.SamePerson(raw.CommitterEmail, raw.AuthorEmail) {
 			continue
 		}
@@ -125,6 +125,17 @@ func readSignerKeys(dir string, hashes []string) (map[string]string, []git.RawCo
 		}
 	}
 	return keys, waiting, nil
+}
+
+// gpgCommits returns the GPG commits of the raw commits, in their order.
+func gpgCommits(raws []git.RawCommit) []git.RawCommit {
+	var out []git.RawCommit
+	for _, raw := range raws {
+		if raw.Kind == git.GPGSignature {
+			out = append(out, raw)
+		}
+	}
+	return out
 }
 
 // uniqueHashes returns the hashes with no empty entry and no second copy, in their order.
@@ -259,7 +270,7 @@ func ResolveWaiting(dir string, repoURL protocol.RepoID) []VerifyCandidate {
 		return nil
 	}
 	var candidates []VerifyCandidate
-	for _, raw := range raws {
+	for _, raw := range gpgCommits(raws) {
 		fingerprint, _, err := checkWithStoredBlocks(raw)
 		if err != nil || fingerprint == "" {
 			continue

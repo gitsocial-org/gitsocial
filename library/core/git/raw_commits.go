@@ -1,4 +1,4 @@
-// raw_commits.go - The reader of raw GPG commits: the exact payload and signature of each
+// raw_commits.go - The reader of raw commits: the kind of signature of each, and the exact payload and signature of a GPG commit
 package git
 
 import (
@@ -17,16 +17,27 @@ import (
 // gpgSignatureStart is the first line of an armored GPG signature.
 const gpgSignatureStart = "-----BEGIN PGP SIGNATURE-----\n"
 
-// RawCommit is a commit with one GPG signature: the bytes that the signature covers and the signature itself.
+// SignatureKind is the kind of signature of a raw commit.
+type SignatureKind int
+
+// The kinds of signature: no signature header, one GPG signature, and each other signature (SSH, X.509, more than one header, an armor of another type).
+const (
+	NoSignature SignatureKind = iota
+	GPGSignature
+	OtherSignature
+)
+
+// RawCommit is a commit with the kind of its signature; a GPG commit also has the bytes that the signature covers and the signature itself.
 type RawCommit struct {
 	Hash           string // the name as the caller gave it
-	Payload        []byte // the raw commit with no signature header
-	Signature      string // the armored signature, the value of the signature header
+	Kind           SignatureKind
+	Payload        []byte // the raw commit with no signature header, only for a GPG commit
+	Signature      string // the armored signature, the value of the signature header, only for a GPG commit
 	AuthorEmail    string
 	CommitterEmail string
 }
 
-// ReadRawCommits reads the hashes with one git cat-file process and returns each GPG commit, in the order of the hashes; a hash that the directory does not hold and a commit that is not a GPG commit are not in the result.
+// ReadRawCommits reads the hashes with one git cat-file process and returns each commit with its kind, in the order of the hashes; a hash that the directory does not hold and an object that is not a commit are not in the result.
 func ReadRawCommits(dir string, hashes []string) ([]RawCommit, error) {
 	names := make([]string, 0, len(hashes))
 	for _, hash := range hashes {
@@ -53,7 +64,7 @@ func ReadRawCommits(dir string, hashes []string) ([]RawCommit, error) {
 	return parseBatchCommits(bufio.NewReader(&stdout), names)
 }
 
-// parseBatchCommits reads one answer of git cat-file --batch for each name and keeps each GPG commit.
+// parseBatchCommits reads one answer of git cat-file --batch for each name and keeps each commit.
 func parseBatchCommits(out *bufio.Reader, names []string) ([]RawCommit, error) {
 	var commits []RawCommit
 	for _, name := range names {
@@ -76,16 +87,15 @@ func parseBatchCommits(out *bufio.Reader, names []string) ([]RawCommit, error) {
 		if fields[1] != "commit" {
 			continue
 		}
-		if commit, ok := splitGPGCommit(content[:size]); ok {
-			commit.Hash = name
-			commits = append(commits, commit)
-		}
+		commit := splitCommit(content[:size])
+		commit.Hash = name
+		commits = append(commits, commit)
 	}
 	return commits, nil
 }
 
-// splitGPGCommit removes each gpgsig and gpgsig-sha256 header from a raw commit, and reports a GPG commit when it has one such header and the header holds an armored GPG signature.
-func splitGPGCommit(raw []byte) (RawCommit, bool) {
+// splitCommit removes each gpgsig and gpgsig-sha256 header from a raw commit and gives its kind: a GPG commit has one such header that holds an armored GPG signature.
+func splitCommit(raw []byte) RawCommit {
 	var commit RawCommit
 	var signature strings.Builder
 	headers, inSignature := 0, false
@@ -114,7 +124,17 @@ func splitGPGCommit(raw []byte) (RawCommit, bool) {
 		}
 	}
 	commit.Signature = signature.String()
-	return commit, headers == 1 && strings.HasPrefix(commit.Signature, gpgSignatureStart)
+	switch {
+	case headers == 0:
+		commit.Kind = NoSignature
+	case headers == 1 && strings.HasPrefix(commit.Signature, gpgSignatureStart):
+		commit.Kind = GPGSignature
+		return commit
+	default:
+		commit.Kind = OtherSignature
+	}
+	commit.Payload, commit.Signature = nil, ""
+	return commit
 }
 
 // isSignatureHeader reports whether the header line has the name gpgsig or gpgsig-sha256, the two names that git reads as a signature.

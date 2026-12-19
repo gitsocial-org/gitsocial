@@ -24,7 +24,7 @@ func signatureHeader(name, signature string) string {
 	return name + " " + strings.ReplaceAll(strings.TrimSuffix(signature, "\n"), "\n", "\n ") + "\n"
 }
 
-// TestReadRawCommits_exactBytes: the reader gives the payload and the signature with no trim, the first email of the author and committer lines, and the hash as given, only for a commit with one gpgsig or gpgsig-sha256 header that holds a GPG signature.
+// TestReadRawCommits_exactBytes: the reader gives each commit, and the payload and the signature with no trim, the first email of the author and committer lines, and the hash as given of a commit with one gpgsig or gpgsig-sha256 header that holds a GPG signature.
 func TestReadRawCommits_exactBytes(t *testing.T) {
 	dir := initTestRepo(t)
 	tree := "tree " + emptyTree + "\n"
@@ -41,9 +41,18 @@ func TestReadRawCommits_exactBytes(t *testing.T) {
 	eve := writeRawObject(t, dir, "commit", twoEmails+signatureHeader("gpgsig", rawGPGSignature)+body)
 	blob := writeRawObject(t, dir, "blob", "a blob\n\n")
 	missing := strings.Repeat("e", 40)
-	commits, err := ReadRawCommits(dir, []string{blob, gpg[:12], missing, ssh, twoHeaders, unsigned, otherName, withOther, eve, gpg})
+	all, err := ReadRawCommits(dir, []string{blob, gpg[:12], missing, ssh, twoHeaders, unsigned, otherName, withOther, eve, gpg})
 	if err != nil {
 		t.Fatalf("ReadRawCommits() error = %v", err)
+	}
+	if len(all) != 8 {
+		t.Errorf("ReadRawCommits() = %d commits, want each of the 8 commits and not the blob or the missing hash: %+v", len(all), all)
+	}
+	var commits []RawCommit
+	for _, c := range all {
+		if c.Kind == GPGSignature {
+			commits = append(commits, c)
+		}
 	}
 	want := []struct {
 		hash, payload, author, committer string
@@ -73,5 +82,49 @@ func TestReadRawCommits_exactBytes(t *testing.T) {
 	}
 	if none, err := ReadRawCommits(dir, nil); err != nil || len(none) != 0 {
 		t.Errorf("ReadRawCommits(nil) = %v, %v, want no commit", none, err)
+	}
+}
+
+// TestReadRawCommits_kinds: each commit that the directory holds has its kind, a payload and a signature only for a GPG commit, and its emails; a blob and a hash that the directory does not hold are not in the result.
+func TestReadRawCommits_kinds(t *testing.T) {
+	dir := initTestRepo(t)
+	headers := "tree " + emptyTree + "\nauthor Ada <ada@example.com> 1700000000 +0000\ncommitter Ada <ada@example.com> 1700000000 +0000\n"
+	body := "\nmessage\n"
+	armor := func(kind string) string {
+		return "-----BEGIN " + kind + "-----\n\nAAAA\n-----END " + kind + "-----\n"
+	}
+	rows := []struct {
+		name, raw string
+		kind      SignatureKind
+	}{
+		{"no signature", headers + body, NoSignature},
+		{"another header name", headers + signatureHeader("gpgsigx", rawGPGSignature) + body, NoSignature},
+		{"gpgsig", headers + signatureHeader("gpgsig", rawGPGSignature) + body, GPGSignature},
+		{"gpgsig-sha256", headers + signatureHeader("gpgsig-sha256", rawGPGSignature) + body, GPGSignature},
+		{"SSH", headers + signatureHeader("gpgsig", armor("SSH SIGNATURE")) + body, OtherSignature},
+		{"X.509", headers + signatureHeader("gpgsig", armor("SIGNED MESSAGE")) + body, OtherSignature},
+		{"an armor of another type", headers + signatureHeader("gpgsig", armor("PGP MESSAGE")) + body, OtherSignature},
+		{"two headers", headers + signatureHeader("gpgsig", rawGPGSignature) + signatureHeader("gpgsig-sha256", rawGPGSignature) + body, OtherSignature},
+	}
+	hashes := make([]string, 0, 2+len(rows))
+	hashes = append(hashes, writeRawObject(t, dir, "blob", "a blob\n"), strings.Repeat("e", 40))
+	for _, row := range rows {
+		hashes = append(hashes, writeRawObject(t, dir, "commit", row.raw))
+	}
+	commits, err := ReadRawCommits(dir, hashes)
+	if err != nil || len(commits) != len(rows) {
+		t.Fatalf("ReadRawCommits() = %+v, %v, want %d commits", commits, err, len(rows))
+	}
+	for i, row := range rows {
+		got := commits[i]
+		if got.Hash != hashes[i+2] || got.Kind != row.kind {
+			t.Errorf("%s: hash %s, kind %d, want %s, kind %d", row.name, got.Hash, got.Kind, hashes[i+2], row.kind)
+		}
+		if gpg := row.kind == GPGSignature; gpg != (len(got.Payload) > 0) || gpg != (got.Signature != "") {
+			t.Errorf("%s: payload %q, signature %q, want both only for a GPG commit", row.name, got.Payload, got.Signature)
+		}
+		if got.AuthorEmail != "ada@example.com" || got.CommitterEmail != "ada@example.com" {
+			t.Errorf("%s: emails %q, %q, want ada@example.com", row.name, got.AuthorEmail, got.CommitterEmail)
+		}
 	}
 }

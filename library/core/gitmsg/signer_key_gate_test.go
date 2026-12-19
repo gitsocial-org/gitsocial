@@ -9,17 +9,20 @@ import (
 	"testing"
 )
 
-// TestLibrary_oneSignerKeyReader: in the non-test Go source of the library and the CLI, only the package core/git has a string literal that contains %G, verify-commit, --show-signature or gpgsig, so core/git is the one reader of a signature; the fixtures of internal/testutil can build a gpgsig header, and the config key commit.gpgsign is no signature. Only core/identity calls git.GetCommitSignerKeys, so identity.SignerKeys is the one source of signer keys.
+// TestLibrary_oneSignerKeyReader: in the non-test Go source of the library and the CLI, only the package core/git has a string literal that contains %G, verify-commit, --show-signature or gpgsig, so core/git is the one reader of a signature; the fixtures of internal/testutil can build a gpgsig header, and the config key commit.gpgsign is no signature. Only core/identity calls git.GetCommitSignerKeys and git.MissingKeyIDs, so identity.SignerKeys is the one source of signer keys.
 func TestLibrary_oneSignerKeyReader(t *testing.T) {
-	calls := map[string]int{}
+	calls := map[string]map[string]int{}
 	for _, f := range parseGateFiles(t, moduleRoot(t), "library", "cli") {
 		if f.pkg == gitPkg {
 			continue
 		}
 		ast.Inspect(f.ast, func(n ast.Node) bool {
-			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "GetCommitSignerKeys" {
+			if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "GetCommitSignerKeys" || sel.Sel.Name == "MissingKeyIDs") {
 				if x, ok := sel.X.(*ast.Ident); ok && f.imports[x.Name] == gitPkg {
-					calls[f.pkg]++
+					if calls[f.pkg] == nil {
+						calls[f.pkg] = map[string]int{}
+					}
+					calls[f.pkg][sel.Sel.Name]++
 				}
 			}
 			lit, ok := n.(*ast.BasicLit)
@@ -40,9 +43,11 @@ func TestLibrary_oneSignerKeyReader(t *testing.T) {
 			return true
 		})
 	}
-	for pkg, n := range calls {
-		if pkg != "library/core/identity" {
-			t.Errorf("%s calls git.GetCommitSignerKeys %d times: call identity.SignerKeys", pkg, n)
+	for pkg, names := range calls {
+		for name, n := range names {
+			if pkg != "library/core/identity" {
+				t.Errorf("%s calls git.%s %d times: call identity.SignerKeys", pkg, name, n)
+			}
 		}
 	}
 }

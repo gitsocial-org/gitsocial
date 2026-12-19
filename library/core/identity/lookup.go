@@ -167,7 +167,7 @@ func lookupSample(ctx context.Context, f forge.Forge, dir string, repoURL protoc
 		return false, false
 	}
 	raws, err := git.ReadRawCommits(dir, []string{sample.hash})
-	if err != nil || len(raws) != 1 {
+	if raws = gpgCommits(raws); err != nil || len(raws) != 1 {
 		return false, false
 	}
 	if fingerprint, _, err := checkWithStoredBlocks(raws[0]); err == nil && fingerprint != "" {

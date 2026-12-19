@@ -2,13 +2,17 @@
 package testutil
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ProtonMail/go-crypto/openpgp/armor"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 )
@@ -181,4 +185,105 @@ func CopiedSignatureCommit(t *testing.T, dir, source string) string {
 		t.Fatalf("write the copied commit: %v", err)
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// ChangedCRCCommit writes a commit with the headers and the signature of the commit source, another checksum line in the armor of the signature and another message, and returns its full hash.
+func ChangedCRCCommit(t *testing.T, dir, source string) string {
+	t.Helper()
+	raw, err := git.ExecGit(dir, []string{"cat-file", "commit", source})
+	if err != nil {
+		t.Fatalf("read commit %s: %v", source, err)
+	}
+	headers, _, _ := strings.Cut(raw.Stdout, "\n\n")
+	lines := strings.Split(headers, "\n")
+	changed := false
+	for i, line := range lines {
+		if crc, ok := strings.CutPrefix(line, " ="); ok && len(crc) == 4 {
+			lines[i] = " =AAAA"
+			if crc == "AAAA" {
+				lines[i] = " =BBBB"
+			}
+			changed = true
+		}
+	}
+	if !changed {
+		t.Fatalf("commit %s has no armor checksum line:\n%s", source, headers)
+	}
+	write := exec.Command("git", "-C", dir, "hash-object", "-t", "commit", "-w", "--stdin")
+	write.Stdin = strings.NewReader(strings.Join(lines, "\n") + "\n\nchanged checksum\n")
+	out, err := write.Output()
+	if err != nil {
+		t.Fatalf("write the commit with a changed checksum: %v", err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// The fields of a signature packet that ChangedPacketCommit can change, as offsets in the body of the packet.
+const (
+	SignatureTypeField      = 1
+	PublicKeyAlgorithmField = 2
+)
+
+// ChangedPacketCommit writes a commit with the headers of the commit source, its signature packet with the value at the field and an armor with a correct checksum, and another message, and returns its full hash.
+func ChangedPacketCommit(t *testing.T, dir, source string, field int, value byte) string {
+	t.Helper()
+	raw, err := git.ExecGit(dir, []string{"cat-file", "commit", source})
+	if err != nil {
+		t.Fatalf("read commit %s: %v", source, err)
+	}
+	headers, _, _ := strings.Cut(raw.Stdout, "\n\n")
+	var kept, signature []string
+	for _, line := range strings.Split(headers, "\n") {
+		switch {
+		case strings.HasPrefix(line, "gpgsig "):
+			signature = append(signature, strings.TrimPrefix(line, "gpgsig "))
+		case len(signature) > 0 && strings.HasPrefix(line, " "):
+			signature = append(signature, strings.TrimPrefix(line, " "))
+		default:
+			kept = append(kept, line)
+		}
+	}
+	block, err := armor.Decode(strings.NewReader(strings.Join(signature, "\n") + "\n"))
+	if err != nil {
+		t.Fatalf("read the armor of commit %s: %v", source, err)
+	}
+	packet, err := io.ReadAll(block.Body)
+	if err != nil || len(packet) < 8 {
+		t.Fatalf("read the signature packet of commit %s: %v", source, err)
+	}
+	packet[packetHeaderLength(packet)+field] = value
+	var out bytes.Buffer
+	w, err := armor.Encode(&out, "PGP SIGNATURE", nil)
+	if err != nil {
+		t.Fatalf("write the armor: %v", err)
+	}
+	if _, err := w.Write(packet); err != nil {
+		t.Fatalf("write the armor: %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("write the armor: %v", err)
+	}
+	header := "gpgsig " + strings.ReplaceAll(strings.TrimSuffix(out.String(), "\n"), "\n", "\n ")
+	write := exec.Command("git", "-C", dir, "hash-object", "-t", "commit", "-w", "--stdin")
+	write.Stdin = strings.NewReader(strings.Join(kept, "\n") + "\n" + header + "\n\nchanged packet\n")
+	hash, err := write.Output()
+	if err != nil {
+		t.Fatalf("write the commit with a changed packet: %v", err)
+	}
+	return strings.TrimSpace(string(hash))
+}
+
+// packetHeaderLength returns the length of the header of the first OpenPGP packet: the tag and its length octets, in the new or the old format.
+func packetHeaderLength(packet []byte) int {
+	if packet[0]&0x40 != 0 {
+		switch length := packet[1]; {
+		case length < 192:
+			return 2
+		case length < 224:
+			return 3
+		default:
+			return 6
+		}
+	}
+	return 1 + []int{1, 2, 4, 0}[packet[0]&0x03]
 }

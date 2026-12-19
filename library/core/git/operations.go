@@ -3,6 +3,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -120,6 +121,34 @@ func GetCommitSignerKeys(workdir string, hashes []string) (map[string]string, er
 			out[fullHash] = key
 			if len(fullHash) >= 12 {
 				out[fullHash[:12]] = key
+			}
+		}
+	}
+	return out, nil
+}
+
+// MissingKeyIDs returns the key id of each of the hashes for which gpg reports that the keyring does not have the key (NO_PUBKEY of verify-commit), by the hash as given and by its 12-character prefix; each other commit has no entry.
+func MissingKeyIDs(workdir string, hashes []string) (map[string]string, error) {
+	out := make(map[string]string, len(hashes))
+	for _, hash := range hashes {
+		// verify-commit writes the gpg status on standard error and fails for each signature that is not good.
+		result, err := ExecGit(workdir, []string{"verify-commit", "--raw", hash})
+		var gitErr *GitError
+		status := ""
+		switch {
+		case err == nil:
+			status = result.Stderr
+		case errors.As(err, &gitErr):
+			status = gitErr.Stderr
+		default:
+			return nil, fmt.Errorf("verify commit %s: %w", hash, err)
+		}
+		for _, line := range strings.Split(status, "\n") {
+			if fields := strings.Fields(line); len(fields) == 3 && fields[0] == "[GNUPG:]" && fields[1] == "NO_PUBKEY" {
+				out[hash] = fields[2]
+				if len(hash) >= 12 {
+					out[hash[:12]] = fields[2]
+				}
 			}
 		}
 	}
