@@ -1481,6 +1481,18 @@ func TestCommitAuthorEmail_authorOfTheCommit(t *testing.T) {
 	}
 }
 
+// TestCommitAuthorEmail_noSignatureText checks that the email of a signed commit has no signature text when the config has log.showSignature.
+func TestCommitAuthorEmail_noSignatureText(t *testing.T) {
+	dir, _ := setupSSHSigningRepo(t)
+	hash := signedCommit(t, dir, "signed", "")
+	if _, err := ExecGit(dir, []string{"config", "log.showSignature", "true"}); err != nil {
+		t.Fatalf("git config: %v", err)
+	}
+	if got, err := CommitAuthorEmail(dir, hash); err != nil || got != "signer@example.com" {
+		t.Errorf("CommitAuthorEmail() = %q, %v, want only the email", got, err)
+	}
+}
+
 // TestNamedCalls_gitArguments checks that each named call runs its git arguments in its directory, and that Clone keeps the deadline of its context.
 func TestNamedCalls_gitArguments(t *testing.T) {
 	var gotDir string

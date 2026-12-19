@@ -81,7 +81,7 @@ func SetLocalConfig(workdir, key, value string) error {
 
 // CommitAuthorEmail returns the author email of a commit, also of a merge commit.
 func CommitAuthorEmail(workdir, rev string) (string, error) {
-	result, err := ExecGit(workdir, []string{"log", "-1", "--format=%ae", rev})
+	result, err := ExecGit(workdir, []string{"log", "-1", "--no-show-signature", "--format=%ae", rev})
 	if err != nil {
 		return "", fmt.Errorf("read the author email: %w", err)
 	}
