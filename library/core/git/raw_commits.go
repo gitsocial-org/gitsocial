@@ -1,4 +1,4 @@
-// raw_commits.go - The reader of raw commits: the kind of signature of each, and the exact payload and signature of a GPG commit
+// raw_commits.go - The reader of raw commits: the kind of signature of each, and the exact payload and signature of a GPG or an SSH commit
 package git
 
 import (
@@ -17,22 +17,26 @@ import (
 // gpgSignatureStart is the first line of an armored GPG signature.
 const gpgSignatureStart = "-----BEGIN PGP SIGNATURE-----\n"
 
+// sshSignatureStart is the first line of an armored SSH signature.
+const sshSignatureStart = "-----BEGIN SSH SIGNATURE-----\n"
+
 // SignatureKind is the kind of signature of a raw commit.
 type SignatureKind int
 
-// The kinds of signature: no signature header, one GPG signature, and each other signature (SSH, X.509, more than one header, an armor of another type).
+// The kinds of signature: no signature header, one GPG signature, each other signature (X.509, more than one header, an armor of another type, SSH under the header of the other object format), and one SSH signature under the header of the object format.
 const (
 	NoSignature SignatureKind = iota
 	GPGSignature
 	OtherSignature
+	SSHSignature
 )
 
-// RawCommit is a commit with the kind of its signature; a GPG commit also has the bytes that the signature covers and the signature itself.
+// RawCommit is a commit with the kind of its signature; a GPG or an SSH commit also has the bytes that the signature covers and the signature itself.
 type RawCommit struct {
 	Hash           string // the name as the caller gave it
 	Kind           SignatureKind
-	Payload        []byte // the raw commit with no signature header, only for a GPG commit
-	Signature      string // the armored signature, the value of the signature header, only for a GPG commit
+	Payload        []byte // the raw commit with no signature header, only for a GPG or an SSH commit
+	Signature      string // the armored signature, the value of the signature header, only for a GPG or an SSH commit
 	AuthorEmail    string
 	CommitterEmail string
 }
@@ -87,18 +91,29 @@ func parseBatchCommits(out *bufio.Reader, names []string) ([]RawCommit, error) {
 		if fields[1] != "commit" {
 			continue
 		}
-		commit := splitCommit(content[:size])
+		commit := splitCommit(content[:size], sshHeaderOf(fields[0]))
 		commit.Hash = name
 		commits = append(commits, commit)
 	}
 	return commits, nil
 }
 
-// splitCommit removes each gpgsig and gpgsig-sha256 header from a raw commit and gives its kind: a GPG commit has one such header that holds an armored GPG signature.
-func splitCommit(raw []byte) RawCommit {
+// sshHeaderOf returns the signature header that git reads for an SSH signature of the object: gpgsig for a SHA-1 name, gpgsig-sha256 for a SHA-256 name.
+func sshHeaderOf(objectName string) string {
+	switch len(objectName) {
+	case 40:
+		return "gpgsig"
+	case 64:
+		return "gpgsig-sha256"
+	}
+	return ""
+}
+
+// splitCommit removes each gpgsig and gpgsig-sha256 header from a raw commit and gives its kind: a GPG commit has one such header that holds an armored GPG signature, and an SSH commit has one header of the name sshHeader that holds an armored SSH signature.
+func splitCommit(raw []byte, sshHeader string) RawCommit {
 	var commit RawCommit
 	var signature strings.Builder
-	headers, inSignature := 0, false
+	headers, inSignature, name := 0, false, ""
 	for rest := raw; len(rest) > 0; {
 		end := bytes.IndexByte(rest, '\n') + 1
 		if end == 0 {
@@ -115,7 +130,8 @@ func splitCommit(raw []byte) RawCommit {
 		case isSignatureHeader(line):
 			headers++
 			inSignature = true
-			_, value, _ := bytes.Cut(line, []byte(" "))
+			header, value, _ := bytes.Cut(line, []byte(" "))
+			name = string(header)
 			signature.Write(value)
 		default:
 			inSignature = false
@@ -129,6 +145,9 @@ func splitCommit(raw []byte) RawCommit {
 		commit.Kind = NoSignature
 	case headers == 1 && strings.HasPrefix(commit.Signature, gpgSignatureStart):
 		commit.Kind = GPGSignature
+		return commit
+	case headers == 1 && name == sshHeader && strings.HasPrefix(commit.Signature, sshSignatureStart):
+		commit.Kind = SSHSignature
 		return commit
 	default:
 		commit.Kind = OtherSignature
