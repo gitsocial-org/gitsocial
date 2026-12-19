@@ -1,4 +1,4 @@
-// signer_key_gate_test.go - The gate that keeps the read of a signature in core/git
+// signer_key_gate_test.go - The gate that keeps the read of a signature in core/git and the signer keys in core/identity
 package gitmsg
 
 import (
@@ -9,13 +9,19 @@ import (
 	"testing"
 )
 
-// TestLibrary_oneSignerKeyReader: in the non-test Go source of the library and the CLI, only the package core/git has a string literal that contains %G, verify-commit, --show-signature or gpgsig, so core/git is the one reader of a signature; the fixtures of internal/testutil can build a gpgsig header, and the config key commit.gpgsign is no signature.
+// TestLibrary_oneSignerKeyReader: in the non-test Go source of the library and the CLI, only the package core/git has a string literal that contains %G, verify-commit, --show-signature or gpgsig, so core/git is the one reader of a signature; the fixtures of internal/testutil can build a gpgsig header, and the config key commit.gpgsign is no signature. Only core/identity calls git.GetCommitSignerKeys, so identity.SignerKeys is the one source of signer keys.
 func TestLibrary_oneSignerKeyReader(t *testing.T) {
+	calls := map[string]int{}
 	for _, f := range parseGateFiles(t, moduleRoot(t), "library", "cli") {
 		if f.pkg == gitPkg {
 			continue
 		}
 		ast.Inspect(f.ast, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "GetCommitSignerKeys" {
+				if x, ok := sel.X.(*ast.Ident); ok && f.imports[x.Name] == gitPkg {
+					calls[f.pkg]++
+				}
+			}
 			lit, ok := n.(*ast.BasicLit)
 			if !ok || lit.Kind != token.STRING {
 				return true
@@ -33,5 +39,10 @@ func TestLibrary_oneSignerKeyReader(t *testing.T) {
 			}
 			return true
 		})
+	}
+	for pkg, n := range calls {
+		if pkg != "library/core/identity" {
+			t.Errorf("%s calls git.GetCommitSignerKeys %d times: call identity.SignerKeys", pkg, n)
+		}
 	}
 }

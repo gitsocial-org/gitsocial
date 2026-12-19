@@ -219,9 +219,10 @@ func SyncWorkspaceLocal(ws gitmsg.Workspace, procs []WorkspaceSyncFunc) (bool, e
 	return ran, err
 }
 
-// BackfillWorkspaceIdentity extracts signer keys for the workspace and verifies their bindings.
+// BackfillWorkspaceIdentity extracts signer keys for the workspace, checks its waiting signatures and verifies their bindings.
 func BackfillWorkspaceIdentity(ws gitmsg.Workspace) {
 	backfillRepoSignerKeys(ws.Dir, ws.RepoURL)
+	resolveRepoWaiting(ws.Dir, ws.RepoURL)
 }
 
 // SyncWorkspaceQuick processes the most recent firstPageLimit commits of each stable branch, with the originals of their edits, and returns, for callers that need a view to render.

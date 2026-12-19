@@ -414,7 +414,7 @@ func VerifyBinding(signerKey, email string, repoURL protocol.RepoID, sha string)
 		fn   func() *Binding
 	}
 	attempts := []sourceAttempt{
-		{SourceForgeGPG, host, func() *Binding { return tryForgeGPG(ctx, repoURL, signerKey, email) }},
+		{SourceForgeGPG, host, func() *Binding { return tryForgeGPG(repoURL, signerKey, email) }},
 		{SourceForgeAPI, host, func() *Binding { return tryForgeAPI(ctx, repoURL, sha, signerKey, email) }},
 	}
 	if dnsEnabled.Load() {
@@ -471,37 +471,41 @@ func hostOf(repoURL protocol.RepoID) string {
 	return strings.ToLower(host)
 }
 
-// tryForgeGPG reads the GPG keys of the forge user and binds the signer key, which the readers compare, when a key and its email match.
-func tryForgeGPG(ctx context.Context, repoURL protocol.RepoID, signerKey, email string) *Binding {
-	if repoURL == "" {
+// tryForgeGPG binds the pair when a stored key block of the login of a noreply email holds the signer key; it sends no request.
+func tryForgeGPG(repoURL protocol.RepoID, signerKey, email string) *Binding {
+	host, login := hostOf(repoURL), noreplyLogin(email)
+	if host == "" || login == "" {
 		return nil
 	}
-	f, owner, _, err := forge.LookupForRepo(string(repoURL))
-	if err != nil || f == nil || owner == "" {
-		return nil
-	}
-	block, err := f.FetchGPGKeys(ctx, owner)
+	fingerprints, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+		rows, err := db.Query(`SELECT fingerprint FROM core_forge_keys WHERE forge_host = ? AND login = ? AND fingerprint != ''`, host, login)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var fp string
+			if err := rows.Scan(&fp); err != nil {
+				return nil, err
+			}
+			out = append(out, fp)
+		}
+		return out, rows.Err()
+	})
 	if err != nil {
-		log.Debug("forge GPG fetch", "host", f.Host(), "user", owner, "error", err)
-		return nil
-	}
-	keys, err := forge.ParseGPGKeys(block)
-	if err != nil {
-		log.Debug("forge GPG keys", "host", f.Host(), "user", owner, "error", err)
+		log.Debug("forge GPG keys", "host", host, "user", login, "error", err)
 		return nil
 	}
 	signerNorm := NormalizeSignerKey(signerKey)
-	for _, k := range keys {
-		if !keyMatchesFingerprint(signerNorm, k) {
-			continue
-		}
-		if isNoreplyEmail(email, owner) || resolve.HasPerson(k.Emails, email) {
+	for _, fp := range fingerprints {
+		if matchesFingerprint(signerNorm, fp) {
 			return &Binding{
 				KeyFingerprint: signerNorm,
 				Email:          email,
 				Source:         SourceForgeGPG,
-				ForgeHost:      f.Host(),
-				ForgeAccount:   owner,
+				ForgeHost:      host,
+				ForgeAccount:   login,
 				ResolvedAt:     time.Now().UTC(),
 				Verified:       true,
 			}
@@ -560,23 +564,6 @@ func tryDNS(signerKey, email string) *Binding {
 		ResolvedAt:     time.Now().UTC(),
 		Verified:       true,
 	}
-}
-
-// keyMatchesFingerprint returns true when signerKey refers to the GPGKey's
-// primary key or any subkey. Commits sign with subkeys, so all are checked.
-func keyMatchesFingerprint(signerKeyUpper string, k forge.GPGKey) bool {
-	if signerKeyUpper == "" {
-		return false
-	}
-	if matchesFingerprint(signerKeyUpper, k.Fingerprint) {
-		return true
-	}
-	for _, sub := range k.Subkeys {
-		if matchesFingerprint(signerKeyUpper, sub) {
-			return true
-		}
-	}
-	return false
 }
 
 // minFingerprintSuffix is the shortest key-identifier suffix accepted as a
@@ -651,14 +638,17 @@ func nullableString(s string) interface{} {
 	return s
 }
 
-// isNoreplyEmail reports whether email is a GitHub noreply address of the login owner, with no case: owner@ or <digits>+owner@users.noreply.github.com.
-func isNoreplyEmail(email, owner string) bool {
+// noreplyLogin returns the login of a GitHub noreply email, login@ or <digits>+login@users.noreply.github.com, in lower case, and "" for each other email; a login has 1 to 39 ASCII letters, digits and hyphens.
+func noreplyLogin(email string) string {
 	login, ok := strings.CutSuffix(resolve.PersonKey(email), "@users.noreply.github.com")
 	if id, rest, found := strings.Cut(login, "+"); found {
 		if id == "" || strings.Trim(id, "0123456789") != "" {
-			return false
+			return ""
 		}
 		login = rest
 	}
-	return ok && owner != "" && strings.EqualFold(login, owner)
+	if !ok || len(login) == 0 || len(login) > 39 || strings.Trim(login, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-") != "" {
+		return ""
+	}
+	return login
 }

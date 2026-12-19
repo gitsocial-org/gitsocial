@@ -4,6 +4,7 @@ package identity
 import (
 	"database/sql"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,17 +38,15 @@ func storedEmails(t *testing.T, table string) []string {
 	return emails
 }
 
-// TestBindings_emailCase: a forge source matches an email in another case, the writer stores the key, and each reader finds the binding for each case of the email.
+// TestBindings_emailCase: a forge source matches an email in another case, the noreply email of a stored key block for the GPG source, the writer stores the key, and each reader finds the binding for each case of the email.
 func TestBindings_emailCase(t *testing.T) {
 	block, fp, _ := testKeyBlock(t, "alice@example.com")
-	upperBlock, upperFP, _ := testKeyBlock(t, "ALICE@Example.com")
 	tests := []struct {
-		name, host, writeEmail, fp string
-		forge                      *recordingForge
+		name, host, writeEmail, person, fp string
+		forge                              *recordingForge
 	}{
-		{"forge gpg", "case-gpg.example.com", "Alice@Example.com", fp, &recordingForge{gpgBlock: block}},
-		{"forge gpg upper uid", "case-gpg-uid.example.com", "alice@example.com", upperFP, &recordingForge{gpgBlock: upperBlock}},
-		{"forge api", "case-api.example.com", "alice@example.com", fp, &recordingForge{verResult: &forge.CommitVerification{Verified: true, AuthorEmail: "Alice@Example.COM", CommitterEmail: "Alice@Example.COM", AccountID: "1"}}},
+		{"forge gpg", "case-gpg.example.com", "Alice@Users.Noreply.GitHub.com", "alice@users.noreply.github.com", fp, &recordingForge{}},
+		{"forge api", "case-api.example.com", "alice@example.com", "alice@example.com", fp, &recordingForge{verResult: &forge.CommitVerification{Verified: true, AuthorEmail: "Alice@Example.COM", CommitterEmail: "Alice@Example.COM", AccountID: "1"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -58,6 +57,9 @@ func TestBindings_emailCase(t *testing.T) {
 				tt.forge.verResult = &forge.CommitVerification{}
 			}
 			forge.Register(tt.forge)
+			if err := storeForgeBlock(tt.host, "alice", block); err != nil {
+				t.Fatalf("storeForgeBlock: %v", err)
+			}
 			repoURL := protocol.RepoID("https://" + tt.host + "/alice/foo")
 			if err := cache.InsertCommits([]cache.Commit{{Hash: "abc123def456", RepoURL: repoURL, Branch: "main", AuthorName: "Alice", AuthorEmail: tt.writeEmail, Message: "m", Timestamp: time.Now(), SignerKey: ptrString(fp)}}); err != nil {
 				t.Fatalf("InsertCommits: %v", err)
@@ -67,11 +69,11 @@ func TestBindings_emailCase(t *testing.T) {
 				t.Fatalf("VerifyBinding() = %+v, %v, want a verified binding", b, err)
 			}
 			for _, e := range storedEmails(t, "core_verified_bindings") {
-				if e != "alice@example.com" {
+				if e != tt.person {
 					t.Errorf("stored email = %q, want the key of the person", e)
 				}
 			}
-			for _, email := range []string{"alice@example.com", "ALICE@EXAMPLE.COM", "Alice@Example.com"} {
+			for _, email := range []string{tt.person, strings.ToUpper(tt.person), tt.writeEmail} {
 				if !IsVerified(fp, email) {
 					t.Errorf("IsVerified(%q) = false", email)
 				}

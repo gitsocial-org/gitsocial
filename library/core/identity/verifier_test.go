@@ -67,32 +67,6 @@ func TestMatchesFingerprint(t *testing.T) {
 	}
 }
 
-func TestKeyMatchesFingerprint(t *testing.T) {
-	t.Parallel()
-	k := forge.GPGKey{
-		Fingerprint: "AAAAFFFFFINGERPRINTPRIMARY",
-		Subkeys:     []string{"BBBBFFFFFINGERPRINTSUB1", "CCCCFFFFFINGERPRINTSUB2"},
-	}
-	tests := []struct {
-		signer string
-		want   bool
-	}{
-		{"AAAAFFFFFINGERPRINTPRIMARY", true},
-		{"FINGERPRINTPRIMARY", true},
-		{"BBBBFFFFFINGERPRINTSUB1", true},
-		{"FFFFFINGERPRINTSUB2", true},
-		// Below the 16-char long-key-ID minimum: too weak to attest.
-		{"FINGERPRINTSUB2", false},
-		{"DEADBEEF", false},
-		{"", false},
-	}
-	for _, tt := range tests {
-		if got := keyMatchesFingerprint(tt.signer, k); got != tt.want {
-			t.Errorf("keyMatchesFingerprint(%q) = %v; want %v", tt.signer, got, tt.want)
-		}
-	}
-}
-
 func TestSshKeyMatches(t *testing.T) {
 	t.Parallel()
 	// Compute expected SHA256 fingerprint of a known base64 blob
@@ -135,16 +109,22 @@ func TestSshKeyMatches(t *testing.T) {
 	})
 }
 
-func TestIsNoreplyEmail(t *testing.T) {
+// TestNoreplyLogin: a noreply email gives its login in lower case, with or without the id, and each other email, and a login that is not 1 to 39 letters, digits and hyphens, gives none.
+func TestNoreplyLogin(t *testing.T) {
 	t.Parallel()
-	for _, email := range []string{"12345+alice@users.noreply.github.com", "alice@users.noreply.github.com"} {
-		if !isNoreplyEmail(email, "Alice") {
-			t.Errorf("isNoreplyEmail(%q, Alice) = false, want true", email)
+	for _, email := range []string{"12345+Alice@users.noreply.github.com", "alice@users.noreply.github.com"} {
+		if got := noreplyLogin(email); got != "alice" {
+			t.Errorf("noreplyLogin(%q) = %q, want alice", email, got)
 		}
 	}
-	for _, email := range []string{"alice@example.com", "12345+bob@users.noreply.github.com", "bob@users.noreply.github.com", "x+alice@users.noreply.github.com", "+alice@users.noreply.github.com"} {
-		if isNoreplyEmail(email, "alice") {
-			t.Errorf("isNoreplyEmail(%q, alice) = true, want false", email)
+	if login := strings.Repeat("a", 38) + "-"; noreplyLogin(login+"@users.noreply.github.com") != login {
+		t.Errorf("noreplyLogin() of a login of 39 characters = %q, want %q", noreplyLogin(login+"@users.noreply.github.com"), login)
+	}
+	for _, email := range []string{"alice@example.com", "x+alice@users.noreply.github.com", "+alice@users.noreply.github.com", "",
+		"eve/repo@users.noreply.github.com", "eve?x@users.noreply.github.com", "eve#x@users.noreply.github.com", "eve x@users.noreply.github.com",
+		"@users.noreply.github.com", "12345+@users.noreply.github.com", strings.Repeat("a", 40) + "@users.noreply.github.com"} {
+		if got := noreplyLogin(email); got != "" {
+			t.Errorf("noreplyLogin(%q) = %q, want none", email, got)
 		}
 	}
 }
@@ -618,15 +598,18 @@ func TestFindUserSignerKey_emailCase(t *testing.T) {
 	}
 }
 
-// TestVerifyBinding_forgeGPGSubkey: a commit signed by a subkey of a listed key gets its binding, and a second check makes no forge request.
+// TestVerifyBinding_forgeGPGSubkey: a commit signed by a subkey of a stored key block of the login of its noreply email gets its binding, and no check makes a forge request.
 func TestVerifyBinding_forgeGPGSubkey(t *testing.T) {
 	setupTestCache(t)
-	const email = "alice@example.com"
+	const email = "alice@users.noreply.github.com"
 	const host = "subkey-test.forge.example"
-	block, _, subkey := testKeyBlock(t, email)
+	block, _, subkey := testKeyBlock(t, "alice@example.com")
 	signer := subkey[len(subkey)-16:]
-	rf := &recordingForge{host: host, gpgBlock: block}
+	rf := &recordingForge{host: host, gpgBlock: block, verResult: &forge.CommitVerification{}}
 	forge.Register(rf)
+	if err := storeForgeBlock(host, "alice", block); err != nil {
+		t.Fatalf("storeForgeBlock: %v", err)
+	}
 	repoURL := protocol.RepoID("https://" + host + "/alice/foo")
 	b, err := VerifyBinding(signer, email, repoURL, "")
 	if err != nil || b == nil || !b.Verified || b.Source != SourceForgeGPG {
@@ -641,8 +624,8 @@ func TestVerifyBinding_forgeGPGSubkey(t *testing.T) {
 	if _, err := VerifyBinding(signer, email, repoURL, ""); err != nil {
 		t.Fatalf("second check: %v", err)
 	}
-	if rf.gpgCalls != 1 {
-		t.Errorf("forge GPG requests = %d, want 1", rf.gpgCalls)
+	if rf.gpgCalls != 0 {
+		t.Errorf("forge GPG requests = %d, want none", rf.gpgCalls)
 	}
 }
 
@@ -693,7 +676,7 @@ func TestVerifyBinding_committerIsNotTheAuthor(t *testing.T) {
 	}
 }
 
-// TestVerifyBinding_noreplyOfAnotherLogin: a key of the repository owner binds no noreply email of another login, and binds the noreply email of the owner also when the case of the login differs.
+// TestVerifyBinding_noreplyOfAnotherLogin: a stored key block of a login binds no noreply email of another login, and binds the noreply email of the login also when the case of the login differs.
 func TestVerifyBinding_noreplyOfAnotherLogin(t *testing.T) {
 	block, fingerprint, _ := testKeyBlock(t, "alice@example.com")
 	signer := fingerprint[len(fingerprint)-16:]
@@ -709,6 +692,9 @@ func TestVerifyBinding_noreplyOfAnotherLogin(t *testing.T) {
 			setupTestCache(t)
 			host := strings.ReplaceAll(tt.name, " ", "-") + ".noreply.example"
 			forge.Register(&recordingForge{host: host, gpgBlock: block})
+			if err := storeForgeBlock(host, tt.owner, block); err != nil {
+				t.Fatalf("storeForgeBlock: %v", err)
+			}
 			b, err := VerifyBinding(signer, tt.email, protocol.RepoID("https://"+host+"/"+tt.owner+"/foo"), "")
 			if err != nil || b == nil || b.Verified != tt.want {
 				t.Errorf("VerifyBinding() = %+v, %v, want verified %v", b, err, tt.want)

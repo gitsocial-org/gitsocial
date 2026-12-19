@@ -38,7 +38,7 @@ documentation/IDENTITY.md.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 
-			hash, signerKey, err := goodSignerKey(cfg.WorkDir, args[0])
+			hash, signerKey, err := goodSignerKey(cfg.WorkDir, cfg.Workspace.RepoURL, args[0])
 			if err != nil {
 				if cfg.JSONOutput {
 					if err := PrintJSON(cmd, map[string]any{"verified": false, "error": err.Error()}); err != nil {
@@ -100,20 +100,20 @@ documentation/IDENTITY.md.`,
 	}
 }
 
-// goodSignerKey returns the full hash of the commit that rev names and the key of its signature, and an error when git does not check the signature as good.
-func goodSignerKey(workdir, rev string) (string, string, error) {
+// goodSignerKey returns the full hash of the commit that rev names and the key of its signature, and an error when the signature has no key.
+func goodSignerKey(workdir string, repoURL protocol.RepoID, rev string) (string, string, error) {
 	hash, err := git.CommitHash(workdir, rev)
 	if err != nil {
 		return "", "", fmt.Errorf("read commit %s: %w", rev, err)
 	}
-	keys, err := git.GetCommitSignerKeys(workdir, []string{hash})
+	key, _, err := identity.SignerKeyNow(workdir, repoURL, hash)
 	if err != nil {
 		return "", "", err
 	}
-	if keys[hash] == "" {
+	if key == "" {
 		return "", "", fmt.Errorf("commit %s has no good signature", hash)
 	}
-	return hash, keys[hash], nil
+	return hash, key, nil
 }
 
 // newIDResolveCmd builds the command that resolves an identity over DNS.

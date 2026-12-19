@@ -33,6 +33,7 @@ var repoRowDeletes = []string{
 	"DELETE FROM core_mentions WHERE repo_url = ?",
 	"DELETE FROM core_trailer_refs WHERE repo_url = ?",
 	"DELETE FROM core_labels WHERE repo_url = ?",
+	"DELETE FROM core_signatures_waiting WHERE repo_url = ?",
 	"DELETE FROM core_commits WHERE repo_url = ?",
 }
 

@@ -1,0 +1,287 @@
+// signer_keys.go - The signer keys of commits: the check of git, else the check with a key block that a forge published
+package identity
+
+import (
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/identity/forge"
+	"github.com/gitsocial-org/gitsocial/library/core/log"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+)
+
+// init registers the schema of the forge keys, the waiting signatures and the lookups.
+func init() {
+	cache.RegisterSchema("identity_forge_keys", forgeKeysSchema)
+}
+
+const forgeKeysSchema = `
+CREATE TABLE IF NOT EXISTS core_forge_keys (
+    forge_host TEXT NOT NULL,
+    login TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    key_block TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (forge_host, login, fingerprint)
+);
+CREATE TABLE IF NOT EXISTS core_signatures_waiting (
+    repo_url TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    key_id TEXT NOT NULL,
+    tried_at TEXT,
+    PRIMARY KEY (repo_url, hash)
+);
+CREATE INDEX IF NOT EXISTS idx_core_signatures_waiting_key ON core_signatures_waiting(key_id);
+CREATE TABLE IF NOT EXISTS core_forge_key_lookups (
+    forge_host TEXT NOT NULL,
+    key_id TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    tried_at TEXT NOT NULL,
+    PRIMARY KEY (forge_host, key_id)
+);
+`
+
+// SignerKeys returns the signer key of each hash that has one, by the hash as given: the key of git, else the fingerprint from a stored key block of a forge; a GPG commit of its author with no stored block gets a waiting row. A failed git read is an error, and the rows stay not read.
+func SignerKeys(dir string, repoURL protocol.RepoID, hashes []string) (map[string]string, error) {
+	keys, waiting, err := readSignerKeys(dir, hashes)
+	if err != nil {
+		return nil, err
+	}
+	for _, raw := range waiting {
+		keyID, _ := forge.SignatureKeyID(raw.Signature) // readSignerKeys keeps only a signature with a key id
+		if err := writeWaiting(protocol.CommitKey{RepoURL: repoURL, Hash: raw.Hash}, keyID); err != nil {
+			log.Debug("write a waiting signature", "repo", repoURL, "hash", raw.Hash, "error", err)
+		}
+	}
+	return keys, nil
+}
+
+// SignerKeyNow returns the signer key of one commit and, for a GPG commit of its author with no key, its key id; it writes no waiting row.
+func SignerKeyNow(dir string, repoURL protocol.RepoID, hash string) (string, string, error) {
+	keys, waiting, err := readSignerKeys(dir, []string{hash})
+	if err != nil {
+		return "", "", err
+	}
+	if key := keys[hash]; key != "" || len(waiting) == 0 {
+		return key, "", nil
+	}
+	keyID, _ := forge.SignatureKeyID(waiting[0].Signature) // readSignerKeys keeps only a signature with a key id
+	return "", keyID, nil
+}
+
+// readSignerKeys returns the key of each hash that git or a stored key block checks as good, and each GPG commit of its author whose key id has no stored block.
+func readSignerKeys(dir string, hashes []string) (map[string]string, []git.RawCommit, error) {
+	hashes = uniqueHashes(hashes)
+	keys := make(map[string]string, len(hashes))
+	if dir == "" || len(hashes) == 0 {
+		return keys, nil, nil
+	}
+	gitKeys, err := git.GetCommitSignerKeys(dir, hashes)
+	if err != nil {
+		return nil, nil, err
+	}
+	var rest []string
+	for _, h := range hashes {
+		if key := NormalizeSignerKey(gitKeys[h]); key != "" {
+			keys[h] = key
+		} else {
+			rest = append(rest, h)
+		}
+	}
+	raws, err := git.ReadRawCommits(dir, rest)
+	if err != nil {
+		return nil, nil, err
+	}
+	var waiting []git.RawCommit
+	for _, raw := range raws {
+		if !resolve.SamePerson(raw.CommitterEmail, raw.AuthorEmail) {
+			continue
+		}
+		fingerprint, stored, err := checkWithStoredBlocks(raw)
+		switch {
+		case err != nil:
+			log.Debug("check a signature with the stored key blocks", "hash", raw.Hash, "error", err)
+		case fingerprint != "":
+			keys[raw.Hash] = fingerprint
+		case !stored:
+			waiting = append(waiting, raw)
+		}
+	}
+	return keys, waiting, nil
+}
+
+// uniqueHashes returns the hashes with no empty entry and no second copy, in their order.
+func uniqueHashes(hashes []string) []string {
+	seen := make(map[string]bool, len(hashes))
+	out := make([]string, 0, len(hashes))
+	for _, h := range hashes {
+		if h != "" && !seen[h] {
+			seen[h] = true
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// checkWithStoredBlocks checks the signature of the commit with each stored key block that has its key id, and returns the fingerprint of the first good check and whether a block was stored.
+func checkWithStoredBlocks(raw git.RawCommit) (string, bool, error) {
+	keyID, err := forge.SignatureKeyID(raw.Signature)
+	if err != nil {
+		return "", false, err
+	}
+	blocks, err := storedBlocks(keyID)
+	if err != nil {
+		return "", false, err
+	}
+	for _, block := range blocks {
+		if fingerprint, err := forge.VerifySignature(block, raw.Payload, raw.Signature); err == nil {
+			return fingerprint, true, nil
+		}
+	}
+	return "", len(blocks) > 0, nil
+}
+
+// storedBlocks returns each stored key block with a key whose fingerprint ends in the key id, on each host.
+func storedBlocks(keyID string) ([]string, error) {
+	return cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+		rows, err := db.Query(`SELECT DISTINCT key_block FROM core_forge_keys WHERE fingerprint != '' AND substr(fingerprint, -16) = ?`, keyID)
+		if err != nil {
+			return nil, fmt.Errorf("read the stored key blocks: %w", err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var block string
+			if err := rows.Scan(&block); err != nil {
+				return nil, fmt.Errorf("read a stored key block: %w", err)
+			}
+			out = append(out, block)
+		}
+		return out, rows.Err()
+	})
+}
+
+// storeForgeBlock replaces the stored key block of the login on the host: one row for each key and subkey, or one row with no fingerprint for a block with no key.
+func storeForgeBlock(host, login, block string) error {
+	var fingerprints []string
+	if strings.TrimSpace(block) != "" {
+		keys, err := forge.ParseGPGKeys(block)
+		if err != nil {
+			return fmt.Errorf("parse the key block of %s: %w", login, err)
+		}
+		for _, k := range keys {
+			fingerprints = append(append(fingerprints, k.Fingerprint), k.Subkeys...)
+		}
+	}
+	if len(fingerprints) == 0 {
+		fingerprints = []string{""}
+	}
+	host, login = strings.ToLower(host), strings.ToLower(login)
+	now := time.Now().UTC().Format(time.RFC3339)
+	return cache.ExecLocked(func(db *sql.DB) error {
+		tx, err := db.Begin()
+		if err != nil {
+			return fmt.Errorf("begin tx: %w", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.Exec(`DELETE FROM core_forge_keys WHERE forge_host = ? AND login = ?`, host, login); err != nil {
+			return fmt.Errorf("delete the key block of %s: %w", login, err)
+		}
+		for _, fingerprint := range fingerprints {
+			if _, err := tx.Exec(`INSERT OR REPLACE INTO core_forge_keys (forge_host, login, fingerprint, key_block, fetched_at) VALUES (?, ?, ?, ?, ?)`, host, login, fingerprint, block, now); err != nil {
+				return fmt.Errorf("store the key block of %s: %w", login, err)
+			}
+		}
+		return tx.Commit()
+	})
+}
+
+// writeWaiting writes the waiting row of a commit with its key id, and keeps a row that is already there.
+func writeWaiting(commit protocol.CommitKey, keyID string) error {
+	return cache.ExecLocked(func(db *sql.DB) error {
+		if _, err := db.Exec(`INSERT OR IGNORE INTO core_signatures_waiting (repo_url, hash, key_id) VALUES (?, ?, ?)`, commit.RepoURL, commit.Hash, keyID); err != nil {
+			return fmt.Errorf("write the waiting signature of %s: %w", commit.Hash, err)
+		}
+		return nil
+	})
+}
+
+// ResolveWaiting checks each waiting commit of the repository whose key id now has a stored key block: a good check sets its signer key on each branch, and each checked row is deleted. It returns a candidate for each commit that got a key.
+func ResolveWaiting(dir string, repoURL protocol.RepoID) []VerifyCandidate {
+	if dir == "" || repoURL == "" {
+		return nil
+	}
+	hashes, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+		rows, err := db.Query(`SELECT w.hash FROM core_signatures_waiting w WHERE w.repo_url = ? AND EXISTS (
+			SELECT 1 FROM core_forge_keys k WHERE k.fingerprint != '' AND substr(k.fingerprint, -16) = w.key_id)`, repoURL)
+		if err != nil {
+			return nil, fmt.Errorf("read the waiting signatures: %w", err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var h string
+			if err := rows.Scan(&h); err != nil {
+				return nil, fmt.Errorf("read a waiting signature: %w", err)
+			}
+			out = append(out, h)
+		}
+		return out, rows.Err()
+	})
+	if err != nil || len(hashes) == 0 {
+		if err != nil {
+			log.Debug("resolve the waiting signatures", "repo", repoURL, "error", err)
+		}
+		return nil
+	}
+	raws, err := git.ReadRawCommits(dir, hashes)
+	if err != nil {
+		log.Debug("read the waiting commits", "repo", repoURL, "error", err)
+		return nil
+	}
+	var candidates []VerifyCandidate
+	for _, raw := range raws {
+		fingerprint, _, err := checkWithStoredBlocks(raw)
+		if err != nil || fingerprint == "" {
+			continue
+		}
+		if err := setSignerKey(protocol.CommitKey{RepoURL: repoURL, Hash: raw.Hash}, fingerprint); err != nil {
+			log.Debug("set the signer key of a waiting commit", "repo", repoURL, "hash", raw.Hash, "error", err)
+			continue
+		}
+		if raw.AuthorEmail != "" {
+			candidates = append(candidates, VerifyCandidate{RepoURL: repoURL, Hash: raw.Hash, SignerKey: fingerprint, Email: raw.AuthorEmail})
+		}
+	}
+	if err := deleteWaiting(repoURL, hashes); err != nil {
+		log.Debug("delete the checked waiting signatures", "repo", repoURL, "error", err)
+	}
+	return candidates
+}
+
+// setSignerKey sets the signer key of the commit on each branch of the repository.
+func setSignerKey(commit protocol.CommitKey, key string) error {
+	return cache.ExecLocked(func(db *sql.DB) error {
+		if _, err := db.Exec(`UPDATE core_commits SET signer_key = ? WHERE repo_url = ? AND hash = ?`, key, commit.RepoURL, commit.Hash); err != nil {
+			return fmt.Errorf("set the signer key of %s: %w", commit.Hash, err)
+		}
+		return nil
+	})
+}
+
+// deleteWaiting deletes the waiting rows of the hashes of the repository.
+func deleteWaiting(repoURL protocol.RepoID, hashes []string) error {
+	return cache.ExecLocked(func(db *sql.DB) error {
+		for _, h := range hashes {
+			if _, err := db.Exec(`DELETE FROM core_signatures_waiting WHERE repo_url = ? AND hash = ?`, repoURL, h); err != nil {
+				return fmt.Errorf("delete the waiting signature of %s: %w", h, err)
+			}
+		}
+		return nil
+	})
+}

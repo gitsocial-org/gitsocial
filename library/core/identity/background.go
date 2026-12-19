@@ -8,7 +8,6 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 )
 
@@ -53,7 +52,7 @@ func BackfillSignerKeys(storageDir string, repoURL protocol.RepoID) (int, []Veri
 	for _, r := range rows {
 		hashes = append(hashes, r.hash)
 	}
-	keys, err := git.GetCommitSignerKeys(storageDir, hashes)
+	keys, err := SignerKeys(storageDir, repoURL, hashes)
 	if err != nil {
 		log.Debug("backfill signer keys", "repo", repoURL, "error", err)
 		return 0, nil
@@ -75,7 +74,7 @@ func BackfillSignerKeys(storageDir string, repoURL protocol.RepoID) (int, []Veri
 				}
 				continue
 			}
-			signer := NormalizeSignerKey(raw)
+			signer := raw
 			if _, err := stmt.Exec(signer, repoURL, r.hash, r.branch); err != nil {
 				continue
 			}
