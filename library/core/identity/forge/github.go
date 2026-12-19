@@ -2,7 +2,6 @@
 package forge
 
 import (
-	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -140,16 +139,9 @@ func resolveGitHubToken() string {
 // parseGPGKeyring accepts armored or binary OpenPGP key data and returns one
 // GPGKey per primary key, carrying every UID email.
 func parseGPGKeyring(body []byte) ([]GPGKey, error) {
-	var entities openpgp.EntityList
-	var err error
-	trimmed := bytes.TrimSpace(body)
-	if bytes.HasPrefix(trimmed, []byte("-----BEGIN")) {
-		entities, err = openpgp.ReadArmoredKeyRing(bytes.NewReader(body))
-	} else {
-		entities, err = openpgp.ReadKeyRing(bytes.NewReader(body))
-	}
+	entities, err := readKeyRing(body)
 	if err != nil {
-		return nil, fmt.Errorf("parse keyring: %w", err)
+		return nil, err
 	}
 	out := make([]GPGKey, 0, len(entities))
 	for _, entity := range entities {

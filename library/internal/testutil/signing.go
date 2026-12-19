@@ -1,27 +1,35 @@
-// signing.go - GPG signing fixtures: a key in a GPG home of the test and a commit with a copied signature
+// signing.go - GPG signing fixtures: keys in a GPG home of the test, signed commits and a commit with a copied signature
 package testutil
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 )
 
-const gpgKeyParams = `%no-protection
-Key-Type: eddsa
-Key-Curve: ed25519
-Key-Usage: sign
-Name-Real: Signer
-Name-Email: signer@example.com
-Expire-Date: 0
-%commit
-`
+// GPGKeyOptions are the parameters of a fixture key; the zero value is a primary key that signs.
+type GPGKeyOptions struct {
+	Name        string // the name of the user id, with the email <name>@example.com; empty is Signer
+	Subkey      bool   // a subkey signs, and the primary key only certifies
+	ExpireLater bool   // the key signs at a faked time 10 days ago and expires 2 days after it
+	Revoke      bool   // the key is revoked after it signs
+}
 
-// GPGSigner makes a GPG key with no passphrase in a new GPG home of the process, sets the repository at dir to sign with it, and returns its long key id; it skips with no gpg.
-func GPGSigner(t *testing.T, dir string) string {
+// GPGCommit is a commit that a fixture key signed.
+type GPGCommit struct {
+	Hash        string
+	Fingerprint string // of the key that made the signature, a subkey for GPGKeyOptions.Subkey
+	Block       string // the armored public key, with its revocation for GPGKeyOptions.Revoke
+}
+
+// GPGHome makes a GPG home of the test, sets GNUPGHOME to it and returns it; it skips with no gpg.
+func GPGHome(t *testing.T) string {
 	t.Helper()
 	if _, err := exec.LookPath("gpg"); err != nil {
 		t.Skip("no gpg")
@@ -32,34 +40,127 @@ func GPGSigner(t *testing.T, dir string) string {
 		t.Fatalf("make the GPG home: %v", err)
 	}
 	t.Cleanup(func() {
-		_ = exec.Command("gpgconf", "--homedir", home, "--kill", "gpg-agent").Run() // no agent is not an error
+		_ = exec.Command("gpgconf", "--homedir", home, "--kill", "all").Run() // no agent is not an error
 		_ = os.RemoveAll(home)
 	})
 	t.Setenv("GNUPGHOME", home)
-	gen := exec.Command("gpg", "--homedir", home, "--batch", "--gen-key")
-	gen.Stdin = strings.NewReader(gpgKeyParams)
-	if out, err := gen.CombinedOutput(); err != nil {
-		t.Fatalf("gpg --gen-key: %v\n%s", err, out)
-	}
-	out, err := exec.Command("gpg", "--homedir", home, "--with-colons", "--list-keys").Output()
-	if err != nil {
-		t.Fatalf("gpg --list-keys: %v", err)
-	}
-	keyID := ""
-	for _, line := range strings.Split(string(out), "\n") {
-		if fields := strings.Split(line, ":"); len(fields) > 4 && fields[0] == "pub" {
-			keyID = fields[4]
-		}
-	}
-	if keyID == "" {
-		t.Fatalf("no key in the GPG home:\n%s", out)
-	}
+	return home
+}
+
+// GPGSigner makes a GPG key with no passphrase in a new GPG home of the process, sets the repository at dir to sign with it, and returns its long key id; it skips with no gpg.
+func GPGSigner(t *testing.T, dir string) string {
+	t.Helper()
+	fingerprint := gpgGenKey(t, GPGHome(t), GPGKeyOptions{}, "")
+	keyID := fingerprint[len(fingerprint)-16:]
 	for _, pair := range [][2]string{{"gpg.format", "openpgp"}, {"user.signingkey", keyID}} {
 		if _, err := git.ExecGit(dir, []string{"config", pair[0], pair[1]}); err != nil {
 			t.Fatalf("git config %s: %v", pair[0], err)
 		}
 	}
 	return keyID
+}
+
+// GPGSignedCommit makes a key with the options in the GPG home, writes a commit of the empty tree with the message as it is in the repository at dir, signed by the key, and then revokes the key when the options say so.
+func GPGSignedCommit(t *testing.T, home, dir, message string, opts GPGKeyOptions) GPGCommit {
+	t.Helper()
+	program, past := "gpg", ""
+	if opts.ExpireLater {
+		past = fmt.Sprint(time.Now().Add(-10 * 24 * time.Hour).Unix())
+		program = filepath.Join(home, "gpg-past.sh")
+		script := fmt.Sprintf("#!/bin/sh\nexec gpg --faked-system-time %s \"$@\"\n", past)
+		if err := os.WriteFile(program, []byte(script), 0o700); err != nil {
+			t.Fatalf("write the gpg program: %v", err)
+		}
+	}
+	primary := gpgGenKey(t, home, opts, past)
+	messageFile := filepath.Join(t.TempDir(), "message")
+	if err := os.WriteFile(messageFile, []byte(message), 0o600); err != nil {
+		t.Fatalf("write the message: %v", err)
+	}
+	args := []string{"-c", "gpg.format=openpgp", "-c", "user.signingkey=" + primary, "-c", "gpg.program=" + program, "commit-tree", git.EmptyTreeHash, "-S", "-F", messageFile}
+	signed, err := git.ExecGit(dir, args)
+	if err != nil {
+		t.Fatalf("signed commit-tree: %v", err)
+	}
+	commit := GPGCommit{Hash: strings.TrimSpace(signed.Stdout), Fingerprint: gpgSigningKey(t, home, primary)}
+	if opts.Revoke {
+		gpgRevoke(t, home, primary)
+	}
+	block, err := exec.Command("gpg", "--homedir", home, "--armor", "--export", primary).Output()
+	if err != nil {
+		t.Fatalf("gpg --export: %v", err)
+	}
+	commit.Block = string(block)
+	return commit
+}
+
+// gpgGenKey makes a key with no passphrase in the home, at the faked time past when it is not empty, and returns the fingerprint of its primary key.
+func gpgGenKey(t *testing.T, home string, opts GPGKeyOptions, past string) string {
+	t.Helper()
+	name, usage, expire := opts.Name, "Key-Usage: sign\n", "0"
+	if name == "" {
+		name = "Signer"
+	}
+	if opts.Subkey {
+		usage = "Key-Usage: cert\nSubkey-Type: eddsa\nSubkey-Curve: ed25519\nSubkey-Usage: sign\n"
+	}
+	if opts.ExpireLater {
+		expire = "2d"
+	}
+	params := fmt.Sprintf("%%no-protection\nKey-Type: eddsa\nKey-Curve: ed25519\n%sName-Real: %s\nName-Email: %s@example.com\nExpire-Date: %s\n%%commit\n", usage, name, strings.ToLower(name), expire)
+	args := []string{"--homedir", home, "--batch", "--status-fd", "1"}
+	if past != "" {
+		args = append(args, "--faked-system-time", past)
+	}
+	gen := exec.Command("gpg", append(args, "--gen-key")...)
+	gen.Stdin = strings.NewReader(params)
+	out, err := gen.Output()
+	if err != nil {
+		t.Fatalf("gpg --gen-key: %v\n%s", err, out)
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if fields := strings.Fields(line); len(fields) == 4 && fields[1] == "KEY_CREATED" {
+			return fields[3]
+		}
+	}
+	t.Fatalf("gpg --gen-key gave no key:\n%s", out)
+	return ""
+}
+
+// gpgSigningKey returns the fingerprint of the key of the primary key that can sign: the primary key or its subkey.
+func gpgSigningKey(t *testing.T, home, primary string) string {
+	t.Helper()
+	out, err := exec.Command("gpg", "--homedir", home, "--with-colons", "--list-keys", primary).Output()
+	if err != nil {
+		t.Fatalf("gpg --list-keys: %v", err)
+	}
+	signs := false
+	for _, line := range strings.Split(string(out), "\n") {
+		fields := strings.Split(line, ":")
+		switch {
+		case len(fields) > 11 && (fields[0] == "pub" || fields[0] == "sub"):
+			signs = strings.Contains(fields[11], "s")
+		case len(fields) > 9 && fields[0] == "fpr" && signs:
+			return fields[9]
+		}
+	}
+	t.Fatalf("no key that signs:\n%s", out)
+	return ""
+}
+
+// gpgRevoke imports the revocation certificate that gpg made with the key.
+func gpgRevoke(t *testing.T, home, primary string) {
+	t.Helper()
+	cert, err := os.ReadFile(filepath.Join(home, "openpgp-revocs.d", primary+".rev"))
+	if err != nil {
+		t.Fatalf("read the revocation certificate: %v", err)
+	}
+	// gpg writes the certificate with a colon before its armor line, so that an import by mistake does not revoke the key.
+	imp := exec.Command("gpg", "--homedir", home, "--batch", "--import")
+	imp.Stdin = strings.NewReader(strings.Replace(string(cert), ":-----BEGIN", "-----BEGIN", 1))
+	if out, err := imp.CombinedOutput(); err != nil {
+		t.Fatalf("import the revocation: %v\n%s", err, out)
+	}
 }
 
 // CopiedSignatureCommit writes a commit with the headers and the signature of the commit source and another message, and returns its full hash.
