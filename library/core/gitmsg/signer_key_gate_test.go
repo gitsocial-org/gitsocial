@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// TestLibrary_oneSignerKeyReader: in the non-test Go source of the library and the CLI, only the package core/git has a string literal that contains %G, verify-commit, --show-signature or gpgsig, so core/git is the one reader of a signature; the fixtures of internal/testutil can build a gpgsig header, and the config key commit.gpgsign is no signature. Only core/identity calls git.GetCommitSignerKeys and git.MissingKeyIDs, so identity.SignerKeys is the one source of signer keys.
+// TestLibrary_oneSignerKeyReader: in the non-test Go source of the library and the CLI, only the package core/git has a string literal that contains %G, verify-commit, --show-signature or gpgsig, so core/git is the one package that asks git about a signature; the fixtures of internal/testutil can build a gpgsig header, and the config key commit.gpgsign is no signature. Only core/identity calls git.GetCommitSignerKeys and git.MissingKeyIDs, so identity.SignerKeys is the one source of signer keys.
 func TestLibrary_oneSignerKeyReader(t *testing.T) {
 	calls := map[string]map[string]int{}
 	for _, f := range parseGateFiles(t, moduleRoot(t), "library", "cli") {

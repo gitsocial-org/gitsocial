@@ -480,8 +480,8 @@ func TestOpen_addsTheMergeIndexToAnOpenedCache(t *testing.T) {
 
 // TestSchemaVersion_number names the schema version, so a change of it is a change of this test: a new version reseeds each cache of an older one.
 func TestSchemaVersion_number(t *testing.T) {
-	if schemaVersion != 16 {
-		t.Errorf("schemaVersion = %d, want 16", schemaVersion)
+	if schemaVersion != 17 {
+		t.Errorf("schemaVersion = %d, want 17", schemaVersion)
 	}
 }
 

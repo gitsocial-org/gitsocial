@@ -76,6 +76,42 @@ func TestIDVerify_bindingErrorHasExitCode1(t *testing.T) {
 	}
 }
 
+// TestIDVerify_sshWithNoSetup checks that id verify of an SSH commit with no allowed signers file reads its key, and that a commit with its copied signature is exit code 1.
+func TestIDVerify_sshWithNoSetup(t *testing.T) {
+	if _, err := exec.LookPath("ssh-keygen"); err != nil {
+		t.Skip("no ssh-keygen")
+	}
+	dir := initCLITestRepo(t)
+	runGit(t, dir, "remote", "remove", "origin")
+	key := filepath.Join(t.TempDir(), "key")
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key).CombinedOutput(); err != nil {
+		t.Fatalf("ssh-keygen: %v\n%s", err, out)
+	}
+	out, err := exec.Command("ssh-keygen", "-lf", key+".pub").Output()
+	fields := strings.Fields(string(out))
+	if err != nil || len(fields) < 2 {
+		t.Fatalf("ssh-keygen -lf: %v, %q", err, out)
+	}
+	runGit(t, dir, "-c", "gpg.format=ssh", "-c", "user.signingkey="+key, "commit", "-q", "--allow-empty", "-S", "-m", "signed")
+	stdout, _, code := runInProcess(t, dir, t.TempDir(), "--json", "id", "verify", "HEAD")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+		t.Fatalf("id verify --json: no JSON document: %v\n%s", err, stdout)
+	}
+	if doc["signer_key"] != fields[1] || doc["signer_format"] != "ssh" || doc["error"] != nil || code != 0 {
+		t.Errorf("id verify --json = exit %d with %v, want exit 0 with the ssh key %s", code, doc, fields[1])
+	}
+	copied := copiedSignatureCommit(t, dir)
+	stdout, _, code = runInProcess(t, dir, t.TempDir(), "--json", "id", "verify", copied)
+	doc = nil
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+		t.Fatalf("id verify --json: no JSON document: %v\n%s", err, stdout)
+	}
+	if want := "commit " + copied + " has no good signature"; doc["error"] != want || code != 1 {
+		t.Errorf("id verify of the copied signature --json = exit %d with %v, want exit 1 with the error %q", code, doc, want)
+	}
+}
+
 // gpgSignedRepo returns a test repository with no origin, so no forge is asked, whose HEAD is signed with a new GPG key, and the long id of the key; the CLI cannot import library/internal, so this is a copy of testutil.GPGSigner.
 func gpgSignedRepo(t *testing.T) (string, string) {
 	if _, err := exec.LookPath("gpg"); err != nil {

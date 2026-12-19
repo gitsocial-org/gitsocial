@@ -1,4 +1,4 @@
-// signer_keys.go - The signer keys of commits: the check with a key block that a forge published, else the check of git
+// signer_keys.go - The signer keys of commits: the check of an SSH signature, the check with a key block that a forge published, else the check of git
 package identity
 
 import (
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS core_forge_key_lookups (
 );
 `
 
-// SignerKeys returns the signer key of each hash that has one, by the hash as given: the fingerprint from a stored key block of a forge, else the key of git; a GPG commit of its author with no stored block gets a waiting row. A failed git read is an error, and the rows stay not read.
+// SignerKeys returns the signer key of each hash that has one, by the hash as given: the key of a good SSH signature, the fingerprint from a stored key block of a forge, else the key of git; a GPG commit of its author with no stored block gets a waiting row. A failed git read is an error, and the rows stay not read.
 func SignerKeys(dir string, repoURL protocol.RepoID, hashes []string) (map[string]string, error) {
 	return signerKeys(dir, repoURL, hashes, map[string]bool{})
 }
@@ -104,7 +104,7 @@ func storeKeyNow(commit protocol.CommitKey, key string) {
 	}
 }
 
-// readSignerKeys returns the key of each hash that a stored key block or git checks as good, and each GPG commit of its author whose key id has no stored block; git is asked only where its answer can differ from no key, and missing keeps the keyring answer of each key id for the next call.
+// readSignerKeys returns the key of each hash that the SSH check, a stored key block or git checks as good, and each GPG commit of its author whose key id has no stored block; git is asked only where its answer can differ from no key, and missing keeps the keyring answer of each key id for the next call.
 func readSignerKeys(dir string, hashes []string, missing map[string]bool) (map[string]string, []git.RawCommit, error) {
 	hashes = uniqueHashes(hashes)
 	keys := make(map[string]string, len(hashes))
@@ -120,6 +120,16 @@ func readSignerKeys(dir string, hashes []string, missing map[string]bool) (map[s
 	groups := map[string][]string{}
 	for _, raw := range raws {
 		if raw.Kind == git.NoSignature {
+			continue
+		}
+		if raw.Kind == git.SSHSignature {
+			key, err := sshSignerKey(raw.Payload, raw.Signature)
+			if err != nil {
+				log.Debug("check an ssh signature", "hash", raw.Hash, "error", err)
+				toGit = append(toGit, raw.Hash)
+				continue
+			}
+			keys[raw.Hash] = key
 			continue
 		}
 		keyID, err := forge.SignatureKeyID(raw.Signature)

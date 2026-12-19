@@ -123,7 +123,7 @@ func rawHashes(raws []git.RawCommit) []string {
 	return out
 }
 
-// TestSignerKeys_asksGitOnlyWhereItCanDiffer: git gets no hash for a commit with no signature, for a good check with a stored block and for a hash that the directory does not hold; one hash for each key id that the keyring does not have; with the key in the keyring, the first commit of the group and then each commit; and no hash for a key id whose answer an earlier call of the same backfill read.
+// TestSignerKeys_asksGitOnlyWhereItCanDiffer: git gets no hash for a commit with no signature, for a good check with a stored block, for a good SSH signature and for a hash that the directory does not hold; one hash for an SSH commit whose check gives an error; one hash for each key id that the keyring does not have; with the key in the keyring, the first commit of the group and then each commit; and no hash for a key id whose answer an earlier call of the same backfill read.
 func TestSignerKeys_asksGitOnlyWhereItCanDiffer(t *testing.T) {
 	const email = "signer@example.com"
 	repoURL := protocol.RepoID("https://order.example/team/repo")
@@ -156,6 +156,27 @@ func TestSignerKeys_asksGitOnlyWhereItCanDiffer(t *testing.T) {
 		keys, err := SignerKeys(dir, repoURL, hashes)
 		if err != nil || keys[hashes[0]] != commit.Fingerprint || keys[hashes[1]] != commit.Fingerprint || count() != 0 {
 			t.Errorf("SignerKeys() = %v, %v with %d hashes to git, want the fingerprint and none", keys, err, count())
+		}
+	})
+	t.Run("a good SSH signature", func(t *testing.T) {
+		setupTestCache(t)
+		dir := signingTestRepo(t, email)
+		commit := testutil.SSHSignedCommit(t, dir, "ed25519", "ssh")
+		count := countGitHashes(t, commit.Hash[:12])
+		keys, err := SignerKeys(dir, repoURL, []string{commit.Hash[:12]})
+		if err != nil || keys[commit.Hash[:12]] != commit.Fingerprint || count() != 0 {
+			t.Errorf("SignerKeys() = %v, %v with %d hashes to git, want the key %s and none", keys, err, count(), commit.Fingerprint)
+		}
+	})
+	t.Run("an SSH commit whose check gives an error", func(t *testing.T) {
+		setupTestCache(t)
+		dir := signingTestRepo(t, email)
+		commit := testutil.SSHSignedCommit(t, dir, "ed25519", "ssh")
+		bad := resignedSSHCommit(t, dir, commit.Hash, keyFileSigner(t, commit.KeyFile), func(p *sshSigParts) { p.afterSignature = []byte{0} })[:12]
+		count := countGitHashes(t, bad)
+		keys, err := SignerKeys(dir, repoURL, []string{bad})
+		if err != nil || len(keys) != 0 || count() != 1 {
+			t.Errorf("SignerKeys() = %v, %v with %d hashes to git, want no key and 1", keys, err, count())
 		}
 	})
 	t.Run("key ids that the keyring does not have", func(t *testing.T) {

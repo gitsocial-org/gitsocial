@@ -1,4 +1,4 @@
-// signing.go - GPG signing fixtures: keys in a GPG home of the test, signed commits and a commit with a copied signature
+// signing.go - GPG and SSH signing fixtures: keys of the test, signed commits, a commit with a copied signature and a commit with a changed signature
 package testutil
 
 import (
@@ -286,4 +286,74 @@ func packetHeaderLength(packet []byte) int {
 		}
 	}
 	return 1 + []int{1, 2, 4, 0}[packet[0]&0x03]
+}
+
+// SSHCommit is a commit that git signed with a key of ssh-keygen.
+type SSHCommit struct {
+	Hash        string
+	Fingerprint string // the SHA256 fingerprint that ssh-keygen -lf gives
+	KeyFile     string // the private key, with no passphrase
+}
+
+// SSHSignedCommit makes a key of the type with ssh-keygen in a temporary directory of the test, and writes a commit of the empty tree of the object format with the message in the repository at dir, signed by git with the key; it skips with no ssh-keygen.
+func SSHSignedCommit(t *testing.T, dir, keyType, message string) SSHCommit {
+	t.Helper()
+	if _, err := exec.LookPath("ssh-keygen"); err != nil {
+		t.Skip("no ssh-keygen")
+	}
+	key := filepath.Join(t.TempDir(), "key")
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", keyType, "-N", "", "-f", key).CombinedOutput(); err != nil {
+		t.Fatalf("ssh-keygen: %v\n%s", err, out)
+	}
+	out, err := exec.Command("ssh-keygen", "-lf", key+".pub").Output()
+	fields := strings.Fields(string(out))
+	if err != nil || len(fields) < 2 {
+		t.Fatalf("ssh-keygen -lf: %v, %q", err, out)
+	}
+	tree, err := git.ExecGit(dir, []string{"mktree"})
+	if err != nil {
+		t.Fatalf("write the empty tree: %v", err)
+	}
+	signed, err := git.ExecGit(dir, []string{"-c", "gpg.format=ssh", "-c", "user.signingkey=" + key, "commit-tree", strings.TrimSpace(tree.Stdout), "-S", "-m", message})
+	if err != nil {
+		t.Fatalf("ssh signed commit-tree: %v", err)
+	}
+	return SSHCommit{Hash: strings.TrimSpace(signed.Stdout), Fingerprint: fields[1], KeyFile: key}
+}
+
+// ChangedSignatureCommit writes a commit with the headers and the message of the commit source and the signature header of the name and the value that change gives for its own, and returns its full hash.
+func ChangedSignatureCommit(t *testing.T, dir, source string, change func(name, value string) (string, string)) string {
+	t.Helper()
+	// The message keeps its last newline, so the payload of the new commit is the payload of the source.
+	raw, err := exec.Command("git", "-C", dir, "cat-file", "commit", source).Output()
+	if err != nil {
+		t.Fatalf("read commit %s: %v", source, err)
+	}
+	headers, message, _ := strings.Cut(string(raw), "\n\n")
+	var kept []string
+	name, value, inSignature := "", "", false
+	for _, line := range strings.Split(headers, "\n") {
+		switch {
+		case strings.HasPrefix(line, "gpgsig ") || strings.HasPrefix(line, "gpgsig-sha256 "):
+			name, value, inSignature = strings.Cut(line, " ")
+			value += "\n"
+		case inSignature && strings.HasPrefix(line, " "):
+			value += strings.TrimPrefix(line, " ") + "\n"
+		default:
+			inSignature = false
+			kept = append(kept, line)
+		}
+	}
+	if name == "" {
+		t.Fatalf("commit %s has no signature header:\n%s", source, headers)
+	}
+	name, value = change(name, value)
+	header := name + " " + strings.ReplaceAll(strings.TrimSuffix(value, "\n"), "\n", "\n ")
+	write := exec.Command("git", "-C", dir, "hash-object", "-t", "commit", "-w", "--stdin")
+	write.Stdin = strings.NewReader(strings.Join(kept, "\n") + "\n" + header + "\n\n" + message)
+	hash, err := write.Output()
+	if err != nil {
+		t.Fatalf("write the commit with a changed signature: %v", err)
+	}
+	return strings.TrimSpace(string(hash))
 }

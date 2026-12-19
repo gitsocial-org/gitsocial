@@ -57,6 +57,24 @@ func TestBackfillSignerKeys_readsAllRows(t *testing.T) {
 	}
 }
 
+// TestBackfillSignerKeys_sshCommit: the backfill stores the key of an SSH commit with no allowed signers file and gives its candidate.
+func TestBackfillSignerKeys_sshCommit(t *testing.T) {
+	setupTestCache(t)
+	const email = "signer@example.com"
+	repoURL := protocol.RepoID("https://example.com/team/ssh")
+	dir := signingTestRepo(t, email)
+	commit := testutil.SSHSignedCommit(t, dir, "ed25519", "ssh")
+	insertTestCommit(t, repoURL, commit.Hash, email, time.Now())
+	updated, candidates := BackfillSignerKeys(dir, repoURL)
+	want := VerifyCandidate{RepoURL: repoURL, Hash: commit.Hash[:12], SignerKey: commit.Fingerprint, Email: email}
+	if updated != 1 || len(candidates) != 1 || candidates[0] != want {
+		t.Errorf("BackfillSignerKeys() = %d, %+v, want 1 and %+v", updated, candidates, want)
+	}
+	if got := storedSignerKeys(t, repoURL, commit.Hash); len(got) != 1 || got[0] != commit.Fingerprint {
+		t.Errorf("signer key = %v, want %s", got, commit.Fingerprint)
+	}
+}
+
 // TestBackfillSignerKeys_keepsAKeyThatWasSet: a key that is set after the read of a batch and before its write stays, and the batch writes no "no key" over it.
 func TestBackfillSignerKeys_keepsAKeyThatWasSet(t *testing.T) {
 	setupTestCache(t)
