@@ -480,9 +480,14 @@ func tryForgeGPG(ctx context.Context, repoURL protocol.RepoID, signerKey, email 
 	if err != nil || f == nil || owner == "" {
 		return nil
 	}
-	keys, err := f.FetchGPGKeys(ctx, owner)
+	block, err := f.FetchGPGKeys(ctx, owner)
 	if err != nil {
 		log.Debug("forge GPG fetch", "host", f.Host(), "user", owner, "error", err)
+		return nil
+	}
+	keys, err := forge.ParseGPGKeys(block)
+	if err != nil {
+		log.Debug("forge GPG keys", "host", f.Host(), "user", owner, "error", err)
 		return nil
 	}
 	signerNorm := NormalizeSignerKey(signerKey)

@@ -39,53 +39,72 @@ func NewGitHub() Forge {
 // Host returns the forge host this adapter answers for.
 func (g *gitHubForge) Host() string { return g.host }
 
-// FetchGPGKeys downloads <user>.gpg and parses the OpenPGP key block.
-// Each primary key contributes one GPGKey, carrying every UID email.
-// GitHub serves an ASCII-armored block by default; binary is also accepted.
-func (g *gitHubForge) FetchGPGKeys(ctx context.Context, user string) ([]GPGKey, error) {
-	url := g.web + "/" + user + ".gpg"
+// The size limits of an answer: a key block, and a body of the commits API.
+const (
+	keyBlockLimit   = 4 << 20
+	commitBodyLimit = 1 << 20
+)
+
+// FetchGPGKeys downloads <user>.gpg and returns the key block as text, armored or binary; ParseGPGKeys reads it.
+func (g *gitHubForge) FetchGPGKeys(ctx context.Context, user string) (string, error) {
+	body, err := g.get(ctx, g.web+"/"+user+".gpg", nil, keyBlockLimit)
+	if err != nil {
+		return "", err
+	}
+	return string(body), nil
+}
+
+// get sends a GET request and returns the body of a 200 answer, at most limit bytes; another answer gives the typed error of its status.
+func (g *gitHubForge) get(ctx context.Context, url string, header http.Header, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("build request: %w", err)
 	}
+	for name, values := range header {
+		req.Header[name] = values
+	}
 	resp, err := g.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("fetch %s: %w", url, err)
+		return nil, fmt.Errorf("fetch %s: %w: %w", url, ErrNoAnswer, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusForbidden && resp.Header.Get("X-RateLimit-Remaining") == "0" {
+		return nil, fmt.Errorf("rate-limited: %s: %w", url, ErrNoAnswer)
+	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("fetch %s: HTTP %d", url, resp.StatusCode)
+		return nil, statusError(url, resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit))
 	if err != nil {
-		return nil, fmt.Errorf("read body: %w", err)
+		return nil, fmt.Errorf("read body: %w: %w", ErrNoAnswer, err)
 	}
-	return parseGPGKeyring(body)
+	return body, nil
+}
+
+// statusError returns the error of an answer that is not 200: ErrNotFound for 404 and 422, ErrNoAnswer for 401, 403, 429 and 5xx.
+func statusError(url string, status int) error {
+	switch {
+	case status == http.StatusNotFound || status == http.StatusUnprocessableEntity:
+		return fmt.Errorf("fetch %s: HTTP %d: %w", url, status, ErrNotFound)
+	case status == http.StatusUnauthorized || status == http.StatusForbidden || status == http.StatusTooManyRequests || status >= 500:
+		return fmt.Errorf("fetch %s: HTTP %d: %w", url, status, ErrNoAnswer)
+	}
+	return fmt.Errorf("fetch %s: HTTP %d", url, status)
 }
 
 // FetchCommitVerification calls GET /repos/{owner}/{repo}/commits/{sha} and
 // returns the verification block + author identity.
 func (g *gitHubForge) FetchCommitVerification(ctx context.Context, owner, repo, sha string) (*CommitVerification, error) {
 	url := fmt.Sprintf("%s/repos/%s/%s/commits/%s", g.api, owner, repo, sha)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, fmt.Errorf("build request: %w", err)
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	header := http.Header{}
+	header.Set("Accept", "application/vnd.github+json")
+	header.Set("X-GitHub-Api-Version", "2022-11-28")
 	if token := resolveGitHubToken(); token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
+		header.Set("Authorization", "Bearer "+token)
 	}
-	resp, err := g.client.Do(req)
+	body, err := g.get(ctx, url, header, commitBodyLimit)
 	if err != nil {
-		return nil, fmt.Errorf("fetch %s: %w", url, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusForbidden && resp.Header.Get("X-RateLimit-Remaining") == "0" {
-		return nil, fmt.Errorf("rate-limited: %s", url)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("fetch %s: HTTP %d", url, resp.StatusCode)
+		return nil, err
 	}
 	var payload struct {
 		Commit struct {
@@ -105,8 +124,11 @@ func (g *gitHubForge) FetchCommitVerification(ctx context.Context, owner, repo, 
 			ID    int64  `json:"id"`
 		} `json:"author"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		return nil, fmt.Errorf("decode response: %w", err)
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, fmt.Errorf("decode response: %w: %w", ErrNoAnswer, err)
+	}
+	if payload.Commit.Verification.Reason == "gpgverify_unavailable" {
+		return nil, fmt.Errorf("verify %s: %w", url, ErrNoAnswer)
 	}
 	v := &CommitVerification{
 		Verified:       payload.Commit.Verification.Verified,
@@ -136,10 +158,10 @@ func resolveGitHubToken() string {
 	return ""
 }
 
-// parseGPGKeyring accepts armored or binary OpenPGP key data and returns one
+// ParseGPGKeys reads an armored or binary key block and returns one
 // GPGKey per primary key, carrying every UID email.
-func parseGPGKeyring(body []byte) ([]GPGKey, error) {
-	entities, err := readKeyRing(body)
+func ParseGPGKeys(block string) ([]GPGKey, error) {
+	entities, err := readKeyRing([]byte(block))
 	if err != nil {
 		return nil, err
 	}

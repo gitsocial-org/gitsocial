@@ -2,13 +2,19 @@
 package identity
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ProtonMail/go-crypto/openpgp"
+	"github.com/ProtonMail/go-crypto/openpgp/armor"
+	"github.com/ProtonMail/go-crypto/openpgp/packet"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/identity/forge"
@@ -444,7 +450,7 @@ func TestLookupPerSource_ExactSourceAndHost(t *testing.T) {
 // VerifyBinding without real network.
 type recordingForge struct {
 	host      string
-	gpgKeys   []forge.GPGKey
+	gpgBlock  string
 	gpgErr    error
 	gpgCalls  int
 	verResult *forge.CommitVerification
@@ -453,9 +459,31 @@ type recordingForge struct {
 }
 
 func (r *recordingForge) Host() string { return r.host }
-func (r *recordingForge) FetchGPGKeys(ctx context.Context, user string) ([]forge.GPGKey, error) {
+func (r *recordingForge) FetchGPGKeys(ctx context.Context, user string) (string, error) {
 	r.gpgCalls++
-	return r.gpgKeys, r.gpgErr
+	return r.gpgBlock, r.gpgErr
+}
+
+// testKeyBlock makes an OpenPGP key with a user id of the email and an encryption subkey, and returns its armored public block and the fingerprints of the key and the subkey.
+func testKeyBlock(t *testing.T, email string) (string, string, string) {
+	t.Helper()
+	entity, err := openpgp.NewEntity("Test", "", email, &packet.Config{Algorithm: packet.PubKeyAlgoEdDSA})
+	if err != nil {
+		t.Fatalf("NewEntity: %v", err)
+	}
+	var block bytes.Buffer
+	w, err := armor.Encode(&block, openpgp.PublicKeyType, nil)
+	if err != nil {
+		t.Fatalf("armor: %v", err)
+	}
+	if err := entity.Serialize(w); err != nil {
+		t.Fatalf("serialize the key: %v", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("close the armor: %v", err)
+	}
+	fingerprint := func(raw []byte) string { return strings.ToUpper(hex.EncodeToString(raw)) }
+	return block.String(), fingerprint(entity.PrimaryKey.Fingerprint), fingerprint(entity.Subkeys[0].PublicKey.Fingerprint)
 }
 func (r *recordingForge) FetchCommitVerification(ctx context.Context, owner, repo, sha string) (*forge.CommitVerification, error) {
 	r.verCalls++
@@ -539,7 +567,7 @@ func TestVerifyBinding_AllSourcesNegative_StoresPerSource(t *testing.T) {
 	rf := &recordingForge{
 		host:      host,
 		gpgErr:    nil,
-		gpgKeys:   nil, // empty → no match → nil binding from tryForgeGPG
+		gpgBlock:  "", // empty → no match → nil binding from tryForgeGPG
 		verResult: &forge.CommitVerification{Verified: false},
 	}
 	forge.Register(rf)
@@ -595,12 +623,9 @@ func TestVerifyBinding_forgeGPGSubkey(t *testing.T) {
 	setupTestCache(t)
 	const email = "alice@example.com"
 	const host = "subkey-test.forge.example"
-	const signer = "5555666677778888"
-	rf := &recordingForge{host: host, gpgKeys: []forge.GPGKey{{
-		Fingerprint: "11112222333344445555666677778888AAAABBBB",
-		Subkeys:     []string{"9999000011112222333344445555666677778888"},
-		Emails:      []string{email},
-	}}}
+	block, _, subkey := testKeyBlock(t, email)
+	signer := subkey[len(subkey)-16:]
+	rf := &recordingForge{host: host, gpgBlock: block}
 	forge.Register(rf)
 	repoURL := protocol.RepoID("https://" + host + "/alice/foo")
 	b, err := VerifyBinding(signer, email, repoURL, "")
@@ -670,7 +695,8 @@ func TestVerifyBinding_committerIsNotTheAuthor(t *testing.T) {
 
 // TestVerifyBinding_noreplyOfAnotherLogin: a key of the repository owner binds no noreply email of another login, and binds the noreply email of the owner also when the case of the login differs.
 func TestVerifyBinding_noreplyOfAnotherLogin(t *testing.T) {
-	const signer = "5555666677778888"
+	block, fingerprint, _ := testKeyBlock(t, "alice@example.com")
+	signer := fingerprint[len(fingerprint)-16:]
 	for _, tt := range []struct {
 		name, owner, email string
 		want               bool
@@ -682,7 +708,7 @@ func TestVerifyBinding_noreplyOfAnotherLogin(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			setupTestCache(t)
 			host := strings.ReplaceAll(tt.name, " ", "-") + ".noreply.example"
-			forge.Register(&recordingForge{host: host, gpgKeys: []forge.GPGKey{{Fingerprint: "11112222333344445555666677778888", Emails: []string{"alice@example.com"}}}})
+			forge.Register(&recordingForge{host: host, gpgBlock: block})
 			b, err := VerifyBinding(signer, tt.email, protocol.RepoID("https://"+host+"/"+tt.owner+"/foo"), "")
 			if err != nil || b == nil || b.Verified != tt.want {
 				t.Errorf("VerifyBinding() = %+v, %v, want verified %v", b, err, tt.want)

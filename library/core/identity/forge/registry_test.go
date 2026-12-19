@@ -9,8 +9,8 @@ import (
 type stubForge struct{ host string }
 
 func (s *stubForge) Host() string { return s.host }
-func (s *stubForge) FetchGPGKeys(ctx context.Context, user string) ([]GPGKey, error) {
-	return nil, nil
+func (s *stubForge) FetchGPGKeys(ctx context.Context, user string) (string, error) {
+	return "", nil
 }
 func (s *stubForge) FetchCommitVerification(ctx context.Context, owner, repo, sha string) (*CommitVerification, error) {
 	return nil, nil

@@ -5,10 +5,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ProtonMail/go-crypto/openpgp/armor"
@@ -47,6 +49,15 @@ func newTestKeyring(t *testing.T, name, email string) (armored, binary []byte, f
 	return armoredBuf.Bytes(), raw.Bytes(), strings.ToUpper(hex.EncodeToString(entity.PrimaryKey.Fingerprint))
 }
 
+// fetchKeys fetches the key block of the user and parses it.
+func fetchKeys(g *gitHubForge, user string) ([]GPGKey, error) {
+	block, err := g.FetchGPGKeys(context.Background(), user)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGPGKeys(block)
+}
+
 func TestGitHubFetchGPGKeys(t *testing.T) {
 	armored, binary, fingerprint := newTestKeyring(t, "Alice", "alice@example.com")
 
@@ -57,7 +68,7 @@ func TestGitHubFetchGPGKeys(t *testing.T) {
 			}
 			w.Write(armored)
 		})
-		keys, err := g.FetchGPGKeys(context.Background(), "alice")
+		keys, err := fetchKeys(g, "alice")
 		if err != nil {
 			t.Fatalf("FetchGPGKeys() error = %v", err)
 		}
@@ -77,7 +88,7 @@ func TestGitHubFetchGPGKeys(t *testing.T) {
 
 	t.Run("binary", func(t *testing.T) {
 		g := newTestGitHub(t, func(w http.ResponseWriter, _ *http.Request) { w.Write(binary) })
-		keys, err := g.FetchGPGKeys(context.Background(), "alice")
+		keys, err := fetchKeys(g, "alice")
 		if err != nil {
 			t.Fatalf("FetchGPGKeys() error = %v", err)
 		}
@@ -90,7 +101,7 @@ func TestGitHubFetchGPGKeys(t *testing.T) {
 		g := newTestGitHub(t, func(w http.ResponseWriter, _ *http.Request) {
 			http.Error(w, "no such user", http.StatusNotFound)
 		})
-		if _, err := g.FetchGPGKeys(context.Background(), "ghost"); err == nil || !strings.Contains(err.Error(), "HTTP 404") {
+		if _, err := fetchKeys(g, "ghost"); err == nil || !strings.Contains(err.Error(), "HTTP 404") {
 			t.Errorf("FetchGPGKeys() error = %v, want an HTTP 404 error", err)
 		}
 	})
@@ -99,14 +110,14 @@ func TestGitHubFetchGPGKeys(t *testing.T) {
 		g := newTestGitHub(t, func(w http.ResponseWriter, _ *http.Request) {
 			w.Write([]byte("not a key"))
 		})
-		if _, err := g.FetchGPGKeys(context.Background(), "alice"); err == nil || !strings.Contains(err.Error(), "parse keyring") {
+		if _, err := fetchKeys(g, "alice"); err == nil || !strings.Contains(err.Error(), "parse keyring") {
 			t.Errorf("FetchGPGKeys() error = %v, want a keyring parse error", err)
 		}
 	})
 
 	t.Run("empty account", func(t *testing.T) {
 		g := newTestGitHub(t, func(w http.ResponseWriter, _ *http.Request) {})
-		keys, err := g.FetchGPGKeys(context.Background(), "nokeys")
+		keys, err := fetchKeys(g, "nokeys")
 		if err != nil {
 			t.Fatalf("FetchGPGKeys() error = %v", err)
 		}
@@ -259,4 +270,82 @@ func TestUIDEmail(t *testing.T) {
 			t.Errorf("%s: uidEmail(%q) = %q, want %q", tt.name, tt.uid, got, tt.want)
 		}
 	}
+}
+
+// noKeysBlock is the answer of the forge for an account with no GPG key.
+const noKeysBlock = "-----BEGIN PGP PUBLIC KEY BLOCK-----\nNote: This user hasn't uploaded any GPG keys.\n\n\n=twTO\n-----END PGP PUBLIC KEY BLOCK-----\n"
+
+// TestGitHub_typedErrors: each status of the forge, a transport error, a timeout, a commits API body that does not parse or is over its limit, and the reason gpgverify_unavailable give their typed error; the block of an account with no key is no error, and a key block that does not parse is a block with no key and an untyped parse error.
+func TestGitHub_typedErrors(t *testing.T) {
+	t.Setenv("GITHUB_TOKEN", "test-token")
+	status := func(code int) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }
+	}
+	body := func(text string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(text)) }
+	}
+	slow := func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(2 * time.Second):
+		}
+	}
+	tests := []struct {
+		name          string
+		handler       http.HandlerFunc
+		keys, commits error
+		badBlock      bool
+	}{
+		{"404", status(http.StatusNotFound), ErrNotFound, ErrNotFound, false},
+		{"422", status(http.StatusUnprocessableEntity), ErrNotFound, ErrNotFound, false},
+		{"401", status(http.StatusUnauthorized), ErrNoAnswer, ErrNoAnswer, false},
+		{"403", status(http.StatusForbidden), ErrNoAnswer, ErrNoAnswer, false},
+		{"429", status(http.StatusTooManyRequests), ErrNoAnswer, ErrNoAnswer, false},
+		{"500", status(http.StatusInternalServerError), ErrNoAnswer, ErrNoAnswer, false},
+		{"503", status(http.StatusServiceUnavailable), ErrNoAnswer, ErrNoAnswer, false},
+		{"a timeout", slow, ErrNoAnswer, ErrNoAnswer, false},
+		{"a body that does not parse", body("{oops"), nil, ErrNoAnswer, true},
+		{"gpgverify_unavailable", body(`{"commit": {"verification": {"verified": false, "reason": "gpgverify_unavailable"}}}`), nil, ErrNoAnswer, true},
+		{"no keys", body(noKeysBlock), nil, ErrNoAnswer, false},
+		{"an empty answer", body(""), nil, ErrNoAnswer, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := newTestGitHub(t, tt.handler)
+			g.client.Timeout = 200 * time.Millisecond
+			block, err := g.FetchGPGKeys(context.Background(), "alice")
+			if tt.keys == nil && err != nil || tt.keys != nil && !errors.Is(err, tt.keys) {
+				t.Errorf("FetchGPGKeys() error = %v, want %v", err, tt.keys)
+			}
+			keys, err := ParseGPGKeys(block)
+			switch {
+			case tt.badBlock && (err == nil || errors.Is(err, ErrNoAnswer) || errors.Is(err, ErrNotFound)):
+				t.Errorf("ParseGPGKeys() = %v, %v, want an untyped parse error", keys, err)
+			case tt.keys == nil && !tt.badBlock && (err != nil || len(keys) != 0):
+				t.Errorf("ParseGPGKeys() = %v, %v, want no key and no error", keys, err)
+			}
+			if _, err := g.FetchCommitVerification(context.Background(), "owner", "repo", "abc"); !errors.Is(err, tt.commits) {
+				t.Errorf("FetchCommitVerification() error = %v, want %v", err, tt.commits)
+			}
+		})
+	}
+	t.Run("a commits API body over its limit", func(t *testing.T) {
+		padded := `{"pad": "` + strings.Repeat("x", 2<<20) + `", "commit": {"verification": {"verified": true}}, "author": {"login": "alice", "id": 1}}`
+		g := newTestGitHub(t, body(padded))
+		if v, err := g.FetchCommitVerification(context.Background(), "owner", "repo", "abc"); !errors.Is(err, ErrNoAnswer) {
+			t.Errorf("FetchCommitVerification() = %+v, %v, want %v", v, err, ErrNoAnswer)
+		}
+	})
+	t.Run("a transport error", func(t *testing.T) {
+		g := newTestGitHub(t, status(http.StatusOK))
+		closed := httptest.NewServer(http.NotFoundHandler())
+		closed.Close()
+		g.api, g.web = closed.URL, closed.URL
+		if _, err := g.FetchGPGKeys(context.Background(), "alice"); !errors.Is(err, ErrNoAnswer) {
+			t.Errorf("FetchGPGKeys() error = %v, want %v", err, ErrNoAnswer)
+		}
+		if _, err := g.FetchCommitVerification(context.Background(), "owner", "repo", "abc"); !errors.Is(err, ErrNoAnswer) {
+			t.Errorf("FetchCommitVerification() error = %v, want %v", err, ErrNoAnswer)
+		}
+	})
 }

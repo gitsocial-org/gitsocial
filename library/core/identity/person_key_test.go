@@ -39,17 +39,19 @@ func storedEmails(t *testing.T, table string) []string {
 
 // TestBindings_emailCase: a forge source matches an email in another case, the writer stores the key, and each reader finds the binding for each case of the email.
 func TestBindings_emailCase(t *testing.T) {
-	const fp = "CASEBINDINGFP0001"
+	block, fp, _ := testKeyBlock(t, "alice@example.com")
+	upperBlock, upperFP, _ := testKeyBlock(t, "ALICE@Example.com")
 	tests := []struct {
-		name, host, writeEmail string
-		forge                  *recordingForge
+		name, host, writeEmail, fp string
+		forge                      *recordingForge
 	}{
-		{"forge gpg", "case-gpg.example.com", "Alice@Example.com", &recordingForge{gpgKeys: []forge.GPGKey{{Fingerprint: fp, Emails: []string{"alice@example.com"}}}}},
-		{"forge gpg upper uid", "case-gpg-uid.example.com", "alice@example.com", &recordingForge{gpgKeys: []forge.GPGKey{{Fingerprint: fp, Emails: []string{"ALICE@Example.com"}}}}},
-		{"forge api", "case-api.example.com", "alice@example.com", &recordingForge{verResult: &forge.CommitVerification{Verified: true, AuthorEmail: "Alice@Example.COM", CommitterEmail: "Alice@Example.COM", AccountID: "1"}}},
+		{"forge gpg", "case-gpg.example.com", "Alice@Example.com", fp, &recordingForge{gpgBlock: block}},
+		{"forge gpg upper uid", "case-gpg-uid.example.com", "alice@example.com", upperFP, &recordingForge{gpgBlock: upperBlock}},
+		{"forge api", "case-api.example.com", "alice@example.com", fp, &recordingForge{verResult: &forge.CommitVerification{Verified: true, AuthorEmail: "Alice@Example.COM", CommitterEmail: "Alice@Example.COM", AccountID: "1"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			fp := tt.fp
 			setupTestCache(t)
 			tt.forge.host = tt.host
 			if tt.forge.verResult == nil {

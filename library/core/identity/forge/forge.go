@@ -3,9 +3,16 @@ package forge
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
+)
+
+// The two typed errors of a forge request; each other failure has an error of its own.
+var (
+	ErrNotFound = errors.New("the forge has no such object")
+	ErrNoAnswer = errors.New("the forge gave no answer")
 )
 
 // Forge is a per-host adapter that exposes the two endpoints needed for
@@ -13,7 +20,7 @@ import (
 // verification API.
 type Forge interface {
 	Host() string
-	FetchGPGKeys(ctx context.Context, user string) ([]GPGKey, error)
+	FetchGPGKeys(ctx context.Context, user string) (string, error) // the key block of the user, which ParseGPGKeys reads
 	FetchCommitVerification(ctx context.Context, owner, repo, sha string) (*CommitVerification, error)
 }
 
