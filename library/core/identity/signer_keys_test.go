@@ -250,3 +250,58 @@ func TestDeleteRepository_deletesTheWaitingRows(t *testing.T) {
 		t.Errorf("waiting rows = %v of the deleted repository and %v of the other, want none and one", got, kept)
 	}
 }
+
+// TestBackfillSignerKeys_newestFirst: a batch reads the newest commits that are not read, so the commits at the top of a list get their key first.
+func TestBackfillSignerKeys_newestFirst(t *testing.T) {
+	setupTestCache(t)
+	dir := signingTestRepo(t, "signer@example.com")
+	repoURL := protocol.RepoID("https://example.com/owner/repo")
+	start := time.Now().Add(-time.Hour)
+	byMinute := map[int]string{}
+	for _, minute := range []int{2, 0, 3, 1} {
+		if _, err := git.ExecGit(dir, []string{"commit", "--allow-empty", "-m", "m"}); err != nil {
+			t.Fatalf("git commit: %v", err)
+		}
+		hash, err := git.CommitHash(dir, "HEAD")
+		if err != nil {
+			t.Fatalf("CommitHash() error = %v", err)
+		}
+		byMinute[minute] = hash[:12]
+		email := string(rune('a'+minute)) + "@example.com" // the oldest commit has the first email of the author index
+		insertTestCommit(t, repoURL, hash, email, start.Add(time.Duration(minute)*time.Minute))
+	}
+	read := func() []string {
+		hashes, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+			rows, err := db.Query(`SELECT hash FROM core_commits WHERE repo_url = ? AND signer_key IS NOT NULL`, repoURL)
+			if err != nil {
+				return nil, err
+			}
+			defer rows.Close()
+			var out []string
+			for rows.Next() {
+				var h string
+				if err := rows.Scan(&h); err != nil {
+					return nil, err
+				}
+				out = append(out, h)
+			}
+			return out, rows.Err()
+		})
+		if err != nil {
+			t.Fatalf("read the commits with a signer key read: %v", err)
+		}
+		slices.Sort(hashes)
+		return hashes
+	}
+	want := make([]string, 0, 4)
+	for _, minute := range []int{3, 2, 1, 0} {
+		if updated, _ := backfillSignerKeys(dir, repoURL, 1); updated != 1 {
+			t.Fatalf("backfillSignerKeys() updated = %d, want 1", updated)
+		}
+		want = append(want, byMinute[minute])
+		slices.Sort(want)
+		if got := read(); !slices.Equal(got, want) {
+			t.Fatalf("after the batch of minute %d, read = %v, want %v", minute, got, want)
+		}
+	}
+}

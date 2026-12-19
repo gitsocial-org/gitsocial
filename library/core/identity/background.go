@@ -16,10 +16,13 @@ import (
 // fetches finish the rest.
 const backfillBatchLimit = 5000
 
-// BackfillSignerKeys populates signer_key for commits in this repo that were
-// fetched before signer extraction shipped. Returns (rows updated, candidates
-// for re-verification). Bounded by backfillBatchLimit per call.
+// BackfillSignerKeys reads the signer keys of one batch of the commits of the repository that are not read, the newest first, and returns the count of rows that it wrote and a candidate for each key.
 func BackfillSignerKeys(storageDir string, repoURL protocol.RepoID) (int, []VerifyCandidate) {
+	return backfillSignerKeys(storageDir, repoURL, backfillBatchLimit)
+}
+
+// backfillSignerKeys reads the signer keys of at most limit commits of the repository that are not read.
+func backfillSignerKeys(storageDir string, repoURL protocol.RepoID, limit int) (int, []VerifyCandidate) {
 	if storageDir == "" || repoURL == "" {
 		return 0, nil
 	}
@@ -30,7 +33,8 @@ func BackfillSignerKeys(storageDir string, repoURL protocol.RepoID) (int, []Veri
 		r, err := db.Query(`
 			SELECT hash, branch, author_email FROM core_commits
 			WHERE repo_url = ? AND signer_key IS NULL
-			LIMIT ?`, repoURL, backfillBatchLimit)
+			ORDER BY timestamp DESC
+			LIMIT ?`, repoURL, limit)
 		if err != nil {
 			return nil, err
 		}
