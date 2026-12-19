@@ -2,6 +2,7 @@
 package identity
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"strings"
@@ -61,7 +62,7 @@ func SignerKeys(dir string, repoURL protocol.RepoID, hashes []string) (map[strin
 	return keys, nil
 }
 
-// SignerKeyNow returns the signer key of one commit and, for a GPG commit of its author with no key, its key id; it writes no waiting row.
+// SignerKeyNow returns the signer key of one commit; a GPG commit of its author with no stored key block gets the lookup with this commit as the sample, and it returns the key id when the forge gave no block with it. It writes no waiting row.
 func SignerKeyNow(dir string, repoURL protocol.RepoID, hash string) (string, string, error) {
 	keys, waiting, err := readSignerKeys(dir, []string{hash})
 	if err != nil {
@@ -70,7 +71,18 @@ func SignerKeyNow(dir string, repoURL protocol.RepoID, hash string) (string, str
 	if key := keys[hash]; key != "" || len(waiting) == 0 {
 		return key, "", nil
 	}
-	keyID, _ := forge.SignatureKeyID(waiting[0].Signature) // readSignerKeys keeps only a signature with a key id
+	if f, _, _, err := forge.LookupForRepo(string(repoURL)); err != nil || f == nil {
+		return "", "", nil
+	}
+	raw := waiting[0]
+	keyID, _ := forge.SignatureKeyID(raw.Signature) // readSignerKeys keeps only a signature with a key id
+	ctx, cancel := context.WithTimeout(context.Background(), forgeLookupTime)
+	defer cancel()
+	lookupKeyID(ctx, dir, repoURL, []waitingCommit{{hash: hash, keyID: keyID, email: raw.AuthorEmail}})
+	fingerprint, stored, err := checkWithStoredBlocks(raw)
+	if err != nil || stored {
+		return fingerprint, "", nil
+	}
 	return "", keyID, nil
 }
 
@@ -166,13 +178,14 @@ func storedBlocks(keyID string) ([]string, error) {
 	})
 }
 
-// storeForgeBlock replaces the stored key block of the login on the host: one row for each key and subkey, or one row with no fingerprint for a block with no key.
+// storeForgeBlock replaces the stored key block of the login on the host: one row for each key and subkey, or one row with no fingerprint for a block with no key or that does not parse.
 func storeForgeBlock(host, login, block string) error {
 	var fingerprints []string
 	if strings.TrimSpace(block) != "" {
 		keys, err := forge.ParseGPGKeys(block)
 		if err != nil {
-			return fmt.Errorf("parse the key block of %s: %w", login, err)
+			log.Debug("a key block that does not parse has no key", "host", host, "user", login, "error", err)
+			block = ""
 		}
 		for _, k := range keys {
 			fingerprints = append(append(fingerprints, k.Fingerprint), k.Subkeys...)
@@ -211,11 +224,12 @@ func writeWaiting(commit protocol.CommitKey, keyID string) error {
 	})
 }
 
-// ResolveWaiting checks each waiting commit of the repository whose key id now has a stored key block: a good check sets its signer key on each branch, and each checked row is deleted. It returns a candidate for each commit that got a key.
+// ResolveWaiting runs the lookups of the waiting commits of the repository, then checks each one whose key id now has a stored key block: a good check sets its signer key on each branch, and each checked row is deleted. It returns a candidate for each commit that got a key.
 func ResolveWaiting(dir string, repoURL protocol.RepoID) []VerifyCandidate {
 	if dir == "" || repoURL == "" {
 		return nil
 	}
+	lookupWaiting(dir, repoURL)
 	hashes, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
 		rows, err := db.Query(`SELECT w.hash FROM core_signatures_waiting w WHERE w.repo_url = ? AND EXISTS (
 			SELECT 1 FROM core_forge_keys k WHERE k.fingerprint != '' AND substr(k.fingerprint, -16) = w.key_id)`, repoURL)

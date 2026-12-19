@@ -2,12 +2,17 @@
 package main
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/identity/forge"
 )
 
 // TestIDVerify_errorKeyHasExitCode1 checks that a result of id verify with an error key, a commit that git cannot read and a commit with no signature, is exit code 1, as text and with --json.
@@ -145,5 +150,71 @@ func TestIDVerify_revisionName(t *testing.T) {
 	}
 	if doc["signer_key"] != keyID || doc["signer_format"] != "gpg" || code != 0 {
 		t.Errorf("id verify HEAD --json = exit %d with %v, want exit 0 with the gpg key %s", code, doc, keyID)
+	}
+}
+
+// blockForge is a forge of a test host that gives the key block of each login it has and ErrNotFound for each other request.
+type blockForge struct {
+	host   string
+	blocks map[string]string
+}
+
+func (f blockForge) Host() string { return f.host }
+
+func (f blockForge) FetchGPGKeys(_ context.Context, user string) (string, error) {
+	if block, ok := f.blocks[user]; ok {
+		return block, nil
+	}
+	return "", forge.ErrNotFound
+}
+
+func (f blockForge) FetchCommitVerification(context.Context, string, string, string) (*forge.CommitVerification, error) {
+	return nil, forge.ErrNotFound
+}
+
+// TestIDVerify_forgeKey checks that id verify of a GPG commit whose key is in no keyring gives the key from the block of the forge and the binding of its noreply author, gives the error of the key id when the forge has no block with it, and leaves no waiting row.
+func TestIDVerify_forgeKey(t *testing.T) {
+	dir, keyID := gpgSignedRepo(t)
+	block, err := exec.Command("gpg", "--armor", "--export", keyID).Output()
+	if err != nil {
+		t.Fatalf("gpg --export: %v", err)
+	}
+	runGit(t, dir, "config", "user.email", "ada@users.noreply.github.com")
+	runGit(t, dir, "commit", "-q", "--allow-empty", "-S", "-m", "signed by ada")
+	head := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
+	runGit(t, dir, "config", "gpg.program", filepath.Join(t.TempDir(), "no-gpg"))
+	forge.Register(blockForge{host: "keys.forge.test", blocks: map[string]string{"ada": string(block)}})
+	forge.Register(blockForge{host: "nokeys.forge.test"})
+
+	runGit(t, dir, "remote", "add", "origin", "https://keys.forge.test/ada/repo")
+	stdout, _, code := runInProcess(t, dir, t.TempDir(), "--json", "id", "verify", "HEAD")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+		t.Fatalf("id verify --json: no JSON document: %v\n%s", err, stdout)
+	}
+	key, _ := doc["signer_key"].(string)
+	if len(key) != 40 || !strings.HasSuffix(key, keyID) || doc["verified"] != true || doc["source"] != "forge_gpg" || code != 0 {
+		t.Errorf("id verify --json = exit %d with %v, want exit 0 with the fingerprint of %s and the forge_gpg binding", code, doc, keyID)
+	}
+
+	runGit(t, dir, "remote", "set-url", "origin", "https://nokeys.forge.test/ada/repo")
+	cacheDir := t.TempDir()
+	stdout, _, code = runInProcess(t, dir, cacheDir, "--json", "id", "verify", "HEAD")
+	doc = nil
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+		t.Fatalf("id verify --json: no JSON document: %v\n%s", err, stdout)
+	}
+	if want := "commit " + head + ": the key " + keyID + " is not in the keyring, and the forge gave no key"; doc["error"] != want || code != 1 {
+		t.Errorf("id verify --json = exit %d with %v, want exit 1 with the error %q", code, doc, want)
+	}
+	if stdout, _, code := runInProcess(t, dir, cacheDir, "id", "verify", "HEAD"); code != 1 || !strings.Contains(stdout, "is not in the keyring, and the forge gave no key") {
+		t.Errorf("id verify = exit %d with %q, want exit 1 with the error", code, stdout)
+	}
+	waiting, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
+		var n int
+		return n, db.QueryRow(`SELECT COUNT(*) FROM core_signatures_waiting`).Scan(&n)
+	})
+	if err != nil || waiting != 0 {
+		t.Errorf("waiting rows after id verify = %d, %v, want none", waiting, err)
 	}
 }

@@ -100,15 +100,18 @@ documentation/IDENTITY.md.`,
 	}
 }
 
-// goodSignerKey returns the full hash of the commit that rev names and the key of its signature, and an error when the signature has no key.
+// goodSignerKey returns the full hash of the commit that rev names and the key of its signature, from git or from a key block of the forge, and an error when the signature has no key.
 func goodSignerKey(workdir string, repoURL protocol.RepoID, rev string) (string, string, error) {
 	hash, err := git.CommitHash(workdir, rev)
 	if err != nil {
 		return "", "", fmt.Errorf("read commit %s: %w", rev, err)
 	}
-	key, _, err := identity.SignerKeyNow(workdir, repoURL, hash)
+	key, keyID, err := identity.SignerKeyNow(workdir, repoURL, hash)
 	if err != nil {
 		return "", "", err
+	}
+	if key == "" && keyID != "" {
+		return "", "", fmt.Errorf("commit %s: the key %s is not in the keyring, and the forge gave no key", hash, keyID)
 	}
 	if key == "" {
 		return "", "", fmt.Errorf("commit %s has no good signature", hash)

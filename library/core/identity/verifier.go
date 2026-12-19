@@ -23,6 +23,10 @@ const (
 	bindingPositiveTTL = 24 * time.Hour
 	bindingNegativeTTL = 1 * time.Hour
 	bindingFetchTime   = 12 * time.Second
+	forgeBlockTTL      = 24 * time.Hour
+	forgeNoAnswerTTL   = 1 * time.Hour
+	waitingRetryTTL    = 24 * time.Hour
+	forgeLookupTime    = 10 * time.Second
 )
 
 // Source labels the path that produced a verified binding.
@@ -528,13 +532,7 @@ func tryForgeAPI(ctx context.Context, repoURL protocol.RepoID, sha, signerKey, e
 		log.Debug("forge commits API", "host", f.Host(), "owner", owner, "sha", sha, "error", err)
 		return nil
 	}
-	if !cv.Verified {
-		return nil
-	}
-	if cv.AuthorEmail != "" && !resolve.SamePerson(cv.AuthorEmail, email) {
-		return nil
-	}
-	if cv.CommitterEmail == "" || !resolve.SamePerson(cv.CommitterEmail, email) {
+	if !answerBinds(cv, email) {
 		return nil
 	}
 	return &Binding{
@@ -546,6 +544,11 @@ func tryForgeAPI(ctx context.Context, repoURL protocol.RepoID, sha, signerKey, e
 		ResolvedAt:     time.Now().UTC(),
 		Verified:       true,
 	}
+}
+
+// answerBinds reports whether a commits API answer binds the author email of the commit: verified, a committer that is the author, and an author of the answer that is empty or the author.
+func answerBinds(cv *forge.CommitVerification, email string) bool {
+	return cv.Verified && resolve.SamePerson(cv.CommitterEmail, email) && (cv.AuthorEmail == "" || resolve.SamePerson(cv.AuthorEmail, email))
 }
 
 // tryDNS attempts the domain-owner source — fetch the well-known endpoint and match the key.
