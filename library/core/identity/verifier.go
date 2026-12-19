@@ -322,11 +322,38 @@ func lookupPerSource(signerKey, email string, src Source, host string) *Binding 
 	return nil
 }
 
-// loadFreshBindings returns all non-expired binding rows for an (email, key)
-// pair. Match on key uses suffix logic (commit signer keys may be 16-char IDs;
-// stored fingerprints may be 40-char) — the caller filters further if needed.
-// DNS-source rows are excluded when DNS verification is disabled.
+// knownForgeBinding returns a positive binding of a forge source of the pair with no age limit, so a known pair sends no request, and nil when there is none.
+func knownForgeBinding(signerKey, email string) *Binding {
+	signerKey, email = NormalizeSignerKey(signerKey), NormalizeEmail(email)
+	if signerKey == "" || email == "" {
+		return nil
+	}
+	rows := loadBindings(email, signerKey)
+	for i := range rows {
+		if rows[i].Verified && (rows[i].Source == SourceForgeAPI || rows[i].Source == SourceForgeGPG) {
+			return &rows[i]
+		}
+	}
+	return nil
+}
+
+// loadFreshBindings returns the binding rows of the pair that are younger than the time limit of their result.
 func loadFreshBindings(email, signerKey string) []Binding {
+	var out []Binding
+	for _, b := range loadBindings(email, signerKey) {
+		ttl := bindingPositiveTTL
+		if !b.Verified {
+			ttl = bindingNegativeTTL
+		}
+		if b.ResolvedAt.IsZero() || time.Since(b.ResolvedAt) <= ttl {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// loadBindings returns each binding row of the pair with no age limit; a key matches by an end of 16 characters or more, and a domain row only when the domain source is on.
+func loadBindings(email, signerKey string) []Binding {
 	dnsFilter, dnsArgs := dnsSourceFilter()
 	args := make([]interface{}, 0, 5+len(dnsArgs))
 	args = append(args, email, signerKey, signerKey, signerKey, signerKey)
@@ -354,13 +381,6 @@ func loadFreshBindings(email, signerKey string) []Binding {
 				continue
 			}
 			t, _ := time.Parse(time.RFC3339, resolvedAt)
-			ttl := bindingPositiveTTL
-			if verified == 0 {
-				ttl = bindingNegativeTTL
-			}
-			if !t.IsZero() && time.Since(t) > ttl {
-				continue
-			}
 			b := Binding{
 				KeyFingerprint: fp,
 				Email:          em,
@@ -397,6 +417,9 @@ func VerifyBinding(signerKey, email string, repoURL protocol.RepoID, sha string)
 
 	if existing := LookupBinding(signerKey, email); existing != nil && existing.Verified {
 		return existing, nil
+	}
+	if known := knownForgeBinding(signerKey, email); known != nil {
+		return known, nil
 	}
 
 	flightKey := NormalizeSignerKey(signerKey) + "\x00" + email

@@ -4,6 +4,7 @@ package identity
 import (
 	"database/sql"
 	"sync"
+	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 
@@ -11,21 +12,40 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 )
 
-// backfillBatchLimit caps how many NULL-signer_key commits we backfill per
-// fetch call. Keeps first-fetch-after-upgrade latency bounded; subsequent
-// fetches finish the rest.
-const backfillBatchLimit = 5000
+// backfillBatchSize is the count of rows that one batch of the backfill reads.
+const backfillBatchSize = 5000
 
-// BackfillSignerKeys reads the signer keys of one batch of the commits of the repository that are not read, the newest first, and returns the count of rows that it wrote and a candidate for each key.
+// backfillTimeLimit ends the backfill of a call; the loop checks it between batches.
+const backfillTimeLimit = 30 * time.Second
+
+// BackfillSignerKeys reads the signer keys of the commits of the repository that are not read, the newest first, in batches until none is left or the time limit is over, and returns the count of rows that it wrote and a candidate for each key.
 func BackfillSignerKeys(storageDir string, repoURL protocol.RepoID) (int, []VerifyCandidate) {
-	return backfillSignerKeys(storageDir, repoURL, backfillBatchLimit)
+	return backfillSignerKeys(storageDir, repoURL, backfillBatchSize, backfillTimeLimit)
 }
 
-// backfillSignerKeys reads the signer keys of at most limit commits of the repository that are not read.
-func backfillSignerKeys(storageDir string, repoURL protocol.RepoID, limit int) (int, []VerifyCandidate) {
+// backfillSignerKeys runs batches of batchSize rows with one memo of the keyring answers, until no row is not read, a read fails, or the time limit is over after a batch.
+func backfillSignerKeys(storageDir string, repoURL protocol.RepoID, batchSize int, timeLimit time.Duration) (int, []VerifyCandidate) {
 	if storageDir == "" || repoURL == "" {
 		return 0, nil
 	}
+	start, missing := time.Now(), map[string]bool{}
+	updated := 0
+	var candidates []VerifyCandidate
+	for {
+		n, batch, read, err := backfillBatch(storageDir, repoURL, batchSize, missing)
+		updated += n
+		candidates = append(candidates, batch...)
+		if err != nil {
+			log.Debug("backfill signer keys", "repo", repoURL, "error", err)
+		}
+		if err != nil || read < batchSize || time.Since(start) >= timeLimit {
+			return updated, candidates
+		}
+	}
+}
+
+// backfillBatch reads the signer keys of at most batchSize rows of the repository that are not read, the newest first, and writes each one that is still not read; it returns the rows that it wrote, a candidate for each key, and the count of rows that it read.
+func backfillBatch(storageDir string, repoURL protocol.RepoID, batchSize int, missing map[string]bool) (int, []VerifyCandidate, int, error) {
 	type row struct {
 		hash, branch, email string
 	}
@@ -34,7 +54,7 @@ func backfillSignerKeys(storageDir string, repoURL protocol.RepoID, limit int) (
 			SELECT hash, branch, author_email FROM core_commits
 			WHERE repo_url = ? AND signer_key IS NULL
 			ORDER BY timestamp DESC
-			LIMIT ?`, repoURL, limit)
+			LIMIT ?`, repoURL, batchSize)
 		if err != nil {
 			return nil, err
 		}
@@ -50,48 +70,41 @@ func backfillSignerKeys(storageDir string, repoURL protocol.RepoID, limit int) (
 		return out, r.Err()
 	})
 	if err != nil || len(rows) == 0 {
-		return 0, nil
+		return 0, nil, 0, err
 	}
 	hashes := make([]string, 0, len(rows))
 	for _, r := range rows {
 		hashes = append(hashes, r.hash)
 	}
-	keys, err := SignerKeys(storageDir, repoURL, hashes)
+	keys, err := signerKeys(storageDir, repoURL, hashes, missing)
 	if err != nil {
-		log.Debug("backfill signer keys", "repo", repoURL, "error", err)
-		return 0, nil
+		return 0, nil, len(rows), err
 	}
 	updated := 0
 	candidates := make([]VerifyCandidate, 0, len(rows))
-	_ = cache.ExecLocked(func(db *sql.DB) error {
-		stmt, err := db.Prepare(`UPDATE core_commits SET signer_key = ? WHERE repo_url = ? AND hash = ? AND branch = ?`)
+	err = cache.ExecLocked(func(db *sql.DB) error {
+		stmt, err := db.Prepare(`UPDATE core_commits SET signer_key = ? WHERE repo_url = ? AND hash = ? AND branch = ? AND signer_key IS NULL`)
 		if err != nil {
 			return err
 		}
 		defer stmt.Close()
 		for _, r := range rows {
-			raw, ok := keys[r.hash]
-			if !ok || raw == "" {
-				// Unsigned: write empty string so we don't re-scan next fetch.
-				if _, err := stmt.Exec("", repoURL, r.hash, r.branch); err == nil {
-					updated++
-				}
+			key := keys[r.hash]
+			res, err := stmt.Exec(key, repoURL, r.hash, r.branch)
+			if err != nil {
 				continue
 			}
-			signer := raw
-			if _, err := stmt.Exec(signer, repoURL, r.hash, r.branch); err != nil {
+			if n, err := res.RowsAffected(); err != nil || n == 0 {
 				continue
 			}
 			updated++
-			if r.email != "" {
-				candidates = append(candidates, VerifyCandidate{
-					RepoURL: repoURL, Hash: r.hash, SignerKey: signer, Email: r.email,
-				})
+			if key != "" && r.email != "" {
+				candidates = append(candidates, VerifyCandidate{RepoURL: repoURL, Hash: r.hash, SignerKey: key, Email: r.email})
 			}
 		}
 		return nil
 	})
-	return updated, candidates
+	return updated, candidates, len(rows), err
 }
 
 // VerifyCandidate is one (commit, signer key, email) tuple submitted for

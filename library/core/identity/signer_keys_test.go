@@ -295,7 +295,7 @@ func TestBackfillSignerKeys_newestFirst(t *testing.T) {
 	}
 	want := make([]string, 0, 4)
 	for _, minute := range []int{3, 2, 1, 0} {
-		if updated, _ := backfillSignerKeys(dir, repoURL, 1); updated != 1 {
+		if updated, _ := backfillSignerKeys(dir, repoURL, 1, 0); updated != 1 {
 			t.Fatalf("backfillSignerKeys() updated = %d, want 1", updated)
 		}
 		want = append(want, byMinute[minute])

@@ -189,7 +189,7 @@ func preferContentBranches(storageDir string, commits []git.Commit) []git.Commit
 	return out
 }
 
-// backfillRepoSignerKeys retries the rows a failed signer lookup left NULL, a batch per call, and feeds each key it finds to the verifier.
+// backfillRepoSignerKeys retries the rows a failed signer lookup left NULL, in batches until none is left or the time limit is over, and feeds each key it finds to the verifier.
 func backfillRepoSignerKeys(storageDir string, repoURL protocol.RepoID) {
 	if storageDir == "" || repoURL == "" {
 		return

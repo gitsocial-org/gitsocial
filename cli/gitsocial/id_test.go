@@ -10,9 +10,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/identity/forge"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // TestIDVerify_errorKeyHasExitCode1 checks that a result of id verify with an error key, a commit that git cannot read and a commit with no signature, is exit code 1, as text and with --json.
@@ -216,5 +219,38 @@ func TestIDVerify_forgeKey(t *testing.T) {
 	})
 	if err != nil || waiting != 0 {
 		t.Errorf("waiting rows after id verify = %d, %v, want none", waiting, err)
+	}
+}
+
+// TestIDVerify_storesTheSignerKey checks that id verify of a commit whose row has no signer key read stores the key, so the commit has its badge.
+func TestIDVerify_storesTheSignerKey(t *testing.T) {
+	dir, keyID := gpgSignedRepo(t)
+	block, err := exec.Command("gpg", "--armor", "--export", keyID).Output()
+	if err != nil {
+		t.Fatalf("gpg --export: %v", err)
+	}
+	const email = "ada@users.noreply.github.com"
+	runGit(t, dir, "config", "user.email", email)
+	runGit(t, dir, "commit", "-q", "--allow-empty", "-S", "-m", "signed by ada")
+	head := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
+	runGit(t, dir, "config", "gpg.program", filepath.Join(t.TempDir(), "no-gpg"))
+	forge.Register(blockForge{host: "stored.forge.test", blocks: map[string]string{"ada": string(block)}})
+	runGit(t, dir, "remote", "add", "origin", "https://stored.forge.test/ada/repo")
+	cacheDir := t.TempDir()
+	cache.Reset()
+	if err := cache.Open(cacheDir); err != nil {
+		t.Fatalf("cache.Open: %v", err)
+	}
+	commit := protocol.CommitKey{RepoURL: protocol.NormalizeURL("https://stored.forge.test/ada/repo"), Hash: head[:12]}
+	if err := cache.InsertCommits([]cache.Commit{{Hash: commit.Hash, RepoURL: commit.RepoURL, Branch: "main", AuthorName: "Ada", AuthorEmail: email, Message: "signed by ada", Timestamp: time.Now()}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	stdout, _, code := runInProcess(t, dir, cacheDir, "--json", "id", "verify", "HEAD")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil || doc["verified"] != true || code != 0 {
+		t.Fatalf("id verify --json = exit %d with %s, %v, want exit 0 and verified", code, stdout, err)
+	}
+	if !identity.IsVerifiedCommit(commit, email) {
+		t.Error("IsVerifiedCommit() after id verify = false, want the badge")
 	}
 }

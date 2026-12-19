@@ -67,13 +67,14 @@ func signerKeys(dir string, repoURL protocol.RepoID, hashes []string, missing ma
 	return keys, nil
 }
 
-// SignerKeyNow returns the signer key of one commit; a GPG commit of its author with no stored key block gets the lookup with this commit as the sample, and it returns the key id when the forge gave no block with it. It writes no waiting row.
+// SignerKeyNow returns the signer key of one commit and stores it on the rows of the commit; a GPG commit of its author with no stored key block gets the lookup with this commit as the sample, and it returns the key id when the forge gave no block with it. It writes no waiting row.
 func SignerKeyNow(dir string, repoURL protocol.RepoID, hash string) (string, string, error) {
 	keys, waiting, err := readSignerKeys(dir, []string{hash}, map[string]bool{})
 	if err != nil {
 		return "", "", err
 	}
 	if key := keys[hash]; key != "" || len(waiting) == 0 {
+		storeKeyNow(protocol.CommitKey{RepoURL: repoURL, Hash: hash}, key)
 		return key, "", nil
 	}
 	if f, _, _, err := forge.LookupForRepo(string(repoURL)); err != nil || f == nil {
@@ -86,9 +87,21 @@ func SignerKeyNow(dir string, repoURL protocol.RepoID, hash string) (string, str
 	lookupKeyID(ctx, dir, repoURL, []waitingCommit{{hash: hash, keyID: keyID, email: raw.AuthorEmail}})
 	fingerprint, stored, err := checkWithStoredBlocks(raw)
 	if err != nil || stored {
+		storeKeyNow(protocol.CommitKey{RepoURL: repoURL, Hash: hash}, fingerprint)
 		return fingerprint, "", nil
 	}
 	return "", keyID, nil
+}
+
+// storeKeyNow sets the key that SignerKeyNow found on each row of the commit, also on a row that is "no key".
+func storeKeyNow(commit protocol.CommitKey, key string) {
+	short, err := protocol.NormalizeHash(commit.Hash)
+	if key == "" || commit.RepoURL == "" || err != nil {
+		return
+	}
+	if err := setSignerKey(protocol.CommitKey{RepoURL: commit.RepoURL, Hash: short}, key); err != nil {
+		log.Debug("store the signer key of id verify", "repo", commit.RepoURL, "hash", commit.Hash, "error", err)
+	}
 }
 
 // readSignerKeys returns the key of each hash that a stored key block or git checks as good, and each GPG commit of its author whose key id has no stored block; git is asked only where its answer can differ from no key, and missing keeps the keyring answer of each key id for the next call.
