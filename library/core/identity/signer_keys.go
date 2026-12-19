@@ -1,4 +1,4 @@
-// signer_keys.go - The signer keys of commits: the check of git, else the check with a key block that a forge published
+// signer_keys.go - The signer keys of commits: the check with a key block that a forge published, else the check of git
 package identity
 
 import (
@@ -47,9 +47,14 @@ CREATE TABLE IF NOT EXISTS core_forge_key_lookups (
 );
 `
 
-// SignerKeys returns the signer key of each hash that has one, by the hash as given: the key of git, else the fingerprint from a stored key block of a forge; a GPG commit of its author with no stored block gets a waiting row. A failed git read is an error, and the rows stay not read.
+// SignerKeys returns the signer key of each hash that has one, by the hash as given: the fingerprint from a stored key block of a forge, else the key of git; a GPG commit of its author with no stored block gets a waiting row. A failed git read is an error, and the rows stay not read.
 func SignerKeys(dir string, repoURL protocol.RepoID, hashes []string) (map[string]string, error) {
-	keys, waiting, err := readSignerKeys(dir, hashes)
+	return signerKeys(dir, repoURL, hashes, map[string]bool{})
+}
+
+// signerKeys is SignerKeys with the keyring answers of the key ids that an earlier call of the same backfill read.
+func signerKeys(dir string, repoURL protocol.RepoID, hashes []string, missing map[string]bool) (map[string]string, error) {
+	keys, waiting, err := readSignerKeys(dir, hashes, missing)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +69,7 @@ func SignerKeys(dir string, repoURL protocol.RepoID, hashes []string) (map[strin
 
 // SignerKeyNow returns the signer key of one commit; a GPG commit of its author with no stored key block gets the lookup with this commit as the sample, and it returns the key id when the forge gave no block with it. It writes no waiting row.
 func SignerKeyNow(dir string, repoURL protocol.RepoID, hash string) (string, string, error) {
-	keys, waiting, err := readSignerKeys(dir, []string{hash})
+	keys, waiting, err := readSignerKeys(dir, []string{hash}, map[string]bool{})
 	if err != nil {
 		return "", "", err
 	}
@@ -86,45 +91,96 @@ func SignerKeyNow(dir string, repoURL protocol.RepoID, hash string) (string, str
 	return "", keyID, nil
 }
 
-// readSignerKeys returns the key of each hash that git or a stored key block checks as good, and each GPG commit of its author whose key id has no stored block.
-func readSignerKeys(dir string, hashes []string) (map[string]string, []git.RawCommit, error) {
+// readSignerKeys returns the key of each hash that a stored key block or git checks as good, and each GPG commit of its author whose key id has no stored block; git is asked only where its answer can differ from no key, and missing keeps the keyring answer of each key id for the next call.
+func readSignerKeys(dir string, hashes []string, missing map[string]bool) (map[string]string, []git.RawCommit, error) {
 	hashes = uniqueHashes(hashes)
 	keys := make(map[string]string, len(hashes))
 	if dir == "" || len(hashes) == 0 {
 		return keys, nil, nil
 	}
-	gitKeys, err := git.GetCommitSignerKeys(dir, hashes)
+	raws, err := git.ReadRawCommits(dir, hashes)
 	if err != nil {
 		return nil, nil, err
 	}
-	var rest []string
-	for _, h := range hashes {
-		if key := NormalizeSignerKey(gitKeys[h]); key != "" {
-			keys[h] = key
-		} else {
-			rest = append(rest, h)
-		}
-	}
-	raws, err := git.ReadRawCommits(dir, rest)
-	if err != nil {
-		return nil, nil, err
-	}
-	var waiting []git.RawCommit
-	for _, raw := range gpgCommits(raws) {
-		if !resolve.SamePerson(raw.CommitterEmail, raw.AuthorEmail) {
+	var toGit, keyIDs []string
+	var mayWait []git.RawCommit
+	groups := map[string][]string{}
+	for _, raw := range raws {
+		if raw.Kind == git.NoSignature {
 			continue
 		}
-		fingerprint, stored, err := checkWithStoredBlocks(raw)
-		switch {
-		case err != nil:
-			log.Debug("check a signature with the stored key blocks", "hash", raw.Hash, "error", err)
-		case fingerprint != "":
-			keys[raw.Hash] = fingerprint
-		case !stored:
+		keyID, err := forge.SignatureKeyID(raw.Signature)
+		if raw.Kind != git.GPGSignature || err != nil {
+			toGit = append(toGit, raw.Hash)
+			continue
+		}
+		if resolve.SamePerson(raw.CommitterEmail, raw.AuthorEmail) {
+			fingerprint, stored, err := checkWithStoredBlocks(raw)
+			if err != nil {
+				log.Debug("check a signature with the stored key blocks", "hash", raw.Hash, "error", err)
+			}
+			if fingerprint != "" {
+				keys[raw.Hash] = fingerprint
+				continue
+			}
+			if err != nil || stored {
+				toGit = append(toGit, raw.Hash)
+				continue
+			}
+			mayWait = append(mayWait, raw)
+		}
+		if groups[keyID] == nil {
+			keyIDs = append(keyIDs, keyID)
+		}
+		groups[keyID] = append(groups[keyID], raw.Hash)
+	}
+	if err := askKeyring(dir, keyIDs, groups, missing); err != nil {
+		return nil, nil, err
+	}
+	for _, keyID := range keyIDs {
+		if !missing[keyID] {
+			toGit = append(toGit, groups[keyID]...)
+		}
+	}
+	gitKeys, err := git.GetCommitSignerKeys(dir, toGit)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, h := range toGit {
+		if key := NormalizeSignerKey(gitKeys[h]); key != "" {
+			keys[h] = key
+		}
+	}
+	var waiting []git.RawCommit
+	for _, raw := range mayWait {
+		if keys[raw.Hash] == "" {
 			waiting = append(waiting, raw)
 		}
 	}
 	return keys, waiting, nil
+}
+
+// askKeyring sets in missing whether the keyring does not have the key of each key id that missing does not hold: gpg must report that key id as not in the keyring for the first commit of its group.
+func askKeyring(dir string, keyIDs []string, groups map[string][]string, missing map[string]bool) error {
+	var samples []string
+	for _, keyID := range keyIDs {
+		if _, ok := missing[keyID]; !ok {
+			samples = append(samples, groups[keyID][0])
+		}
+	}
+	if len(samples) == 0 {
+		return nil
+	}
+	answers, err := git.MissingKeyIDs(dir, samples)
+	if err != nil {
+		return err
+	}
+	for _, keyID := range keyIDs {
+		if _, ok := missing[keyID]; !ok {
+			missing[keyID] = strings.EqualFold(answers[groups[keyID][0]], keyID)
+		}
+	}
+	return nil
 }
 
 // gpgCommits returns the GPG commits of the raw commits, in their order.
