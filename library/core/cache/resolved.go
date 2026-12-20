@@ -16,6 +16,10 @@ import (
 const ResolvedCommonColumns = `v.repo_url, v.hash, v.branch,
        v.author_name, v.author_email, v.resolved_message, v.raw_message, v.timestamp`
 
+// ResolvedEditorColumns are the name and the email of the editor of the latest edit of a row of a resolved view aliased v, the columns that the view of social calls editor_name and editor_email.
+const ResolvedEditorColumns = `(SELECT ed.resolved_editor_name FROM core_commits ed WHERE ed.repo_url = v.repo_url AND ed.hash = v.hash AND ed.branch = v.branch),
+       (SELECT ed.resolved_editor_email FROM core_commits ed WHERE ed.repo_url = v.repo_url AND ed.hash = v.hash AND ed.branch = v.branch)`
+
 // ResolvedFlagColumns are the resolved-state flag columns shared by every
 // extension's resolved-view SELECT. Expects the view aliased as v.
 const ResolvedFlagColumns = `v.edits, v.is_virtual, v.is_retracted, v.has_edits`

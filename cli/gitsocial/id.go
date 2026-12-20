@@ -155,11 +155,11 @@ endpoint of its domain.`,
 	}
 }
 
-// FormatAuthorWithVerification returns "Name <badge> <email>" when the signing key of the commit is bound to the email, else "Name <email>", with no badge from the name.
-func FormatAuthorWithVerification(name, email string, commit protocol.CommitKey) string {
+// FormatAuthorWithVerification returns "Name <badge> <email>" with the email that a mark of identity.VerifiedItem covers, else "Name <email>", with no badge from the name.
+func FormatAuthorWithVerification(name, email, markEmail string) string {
 	name = text.WithoutBadge(name)
-	if commit.RepoURL != "" && email != "" && commit.Hash != "" && identity.IsVerifiedCommit(commit, email) {
-		return fmt.Sprintf("%s %s <%s>", name, text.Badge, email)
+	if markEmail != "" {
+		return fmt.Sprintf("%s %s <%s>", name, text.Badge, markEmail)
 	}
 	return fmt.Sprintf("%s <%s>", name, email)
 }

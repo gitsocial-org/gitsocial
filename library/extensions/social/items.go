@@ -11,6 +11,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -35,7 +36,7 @@ type SocialItem struct {
 	AuthorEmail string
 	EditorName  string
 	EditorEmail string
-	// Latest edit commit's ref, which annotateVerified verifies against the editor or the author.
+	// Latest edit commit's ref, whose marks identity.VerifiedItemBatch reads.
 	EditRepoURL      protocol.RepoID
 	EditHash         string
 	EditBranch       string
@@ -837,7 +838,7 @@ func getEditHistory(ws gitmsg.Workspace, key protocol.CommitKey) ([]SocialItem, 
 	return items, nil
 }
 
-// GetEditHistoryPosts returns all versions of a post, matched by repository and hash, as Post structs.
+// GetEditHistoryPosts returns all versions of a post, matched by repository and hash, as Post structs; a row has the mark of its own commit and git author.
 func GetEditHistoryPosts(ws gitmsg.Workspace, key protocol.CommitKey) ([]Post, error) {
 	items, err := getEditHistory(ws, key)
 	if err != nil {
@@ -845,9 +846,10 @@ func GetEditHistoryPosts(ws gitmsg.Workspace, key protocol.CommitKey) ([]Post, e
 	}
 	var posts []Post
 	for _, item := range items {
-		posts = append(posts, SocialItemToPost(item))
+		post := SocialItemToPost(item)
+		post.Display.IsVerified = identity.IsVerifiedCommit(protocol.CommitKey{RepoURL: post.Repository, Hash: post.Display.CommitHash}, post.Author.Email)
+		posts = append(posts, post)
 	}
-	annotateVerified(posts)
 	return posts, nil
 }
 

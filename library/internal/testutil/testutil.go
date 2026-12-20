@@ -442,3 +442,46 @@ func ArrivalBatches(order string, times []int64, branches []string) [][]int {
 	}
 	return batches
 }
+
+// BoundCommit inserts the row of a commit with a signer key of its own and a positive binding of that key to its git author email, as a fetch and a pass of the forge leave them.
+func BoundCommit(t *testing.T, c cache.Commit) {
+	t.Helper()
+	SignedCommit(t, c, c.AuthorEmail)
+}
+
+// SignedCommit inserts the row of a commit with a signer key of its own and, for an email that is not empty, a positive binding of that key to the email.
+func SignedCommit(t *testing.T, c cache.Commit, bound string) {
+	t.Helper()
+	key := "AB12" + strings.ToUpper(c.Hash)
+	c.SignerKey = &key
+	if err := cache.InsertCommits([]cache.Commit{c}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	if bound == "" {
+		return
+	}
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO core_verified_bindings (key_fingerprint, email, source, forge_host, verified, resolved_at) VALUES (?, ?, 'forge_gpg', 'example.test', 1, ?)`,
+			key, bound, time.Now().UTC().Format(time.RFC3339))
+		return err
+	}); err != nil {
+		t.Fatalf("insert binding: %v", err)
+	}
+}
+
+// EditedByAnother inserts, each with a binding, an item of Ann that Bob edited and an item of Ann with no edit in the repository and the branch of base, and returns their references.
+func EditedByAnother(t *testing.T, base cache.Commit, ext, itemType string) (edited, plain string) {
+	t.Helper()
+	branch := base.Branch
+	header := `GitMsg: ext="` + ext + `"; type="` + itemType + `"; `
+	at := time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)
+	for _, c := range []cache.Commit{
+		{Hash: "a10000000001", AuthorName: "Ann", AuthorEmail: "ann@example.test", Timestamp: at, Message: "Crash\n\n" + header + `state="open"; v="0.1.0"`},
+		{Hash: "a20000000001", AuthorName: "Bob", AuthorEmail: "bob@example.test", Timestamp: at.Add(time.Hour), Message: "Crash\n\n" + header + `edits="#commit:a10000000001@` + branch + `"; state="open"; v="0.1.0"`},
+		{Hash: "a10000000002", AuthorName: "Ann", AuthorEmail: "ann@example.test", Timestamp: at, Message: "Leak\n\n" + header + `state="open"; v="0.1.0"`},
+	} {
+		c.RepoURL, c.Branch = base.RepoURL, branch
+		BoundCommit(t, c)
+	}
+	return string(base.RepoURL) + "#commit:a10000000001@" + branch, string(base.RepoURL) + "#commit:a10000000002@" + branch
+}

@@ -298,6 +298,7 @@ func prToCardWithOptions(pr review.PullRequest, opts prToCardOptions) tuicore.Ca
 			Title:            pr.Subject,
 			Subtitle:         subtitleParts,
 			IsEdited:         pr.IsEdited,
+			EditedBy:         pr.EditorName,
 			HasProposedEdits: pr.HasProposedEdits,
 			IsRetracted:      pr.IsRetracted,
 		},

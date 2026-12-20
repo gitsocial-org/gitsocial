@@ -19,7 +19,6 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/identity/forge"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
-	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
@@ -625,30 +624,6 @@ func TestVerifyBinding_forgeGPGSubkey(t *testing.T) {
 	}
 	if rf.gpgCalls != 0 {
 		t.Errorf("forge GPG requests = %d, want none", rf.gpgCalls)
-	}
-}
-
-// TestVerifyTarget_copyHasNoCommit: a copy with an adopter has no commit that verifies its shown author, also when its adopts field names a commit of the same repository, and another item, a copy with no adopter included, verifies its own commit.
-func TestVerifyTarget_copyHasNoCommit(t *testing.T) {
-	item := protocol.CommitKey{RepoURL: "https://example.test/team/up", Hash: "c0b000000001"}
-	ann, maint := resolve.Author{Name: "Ann", Email: "ann@example.test"}, &resolve.Author{Name: "Maintainer", Email: "maint@example.test"}
-	for _, tt := range []struct {
-		name, adopts string
-		adopter      *resolve.Author
-		want         protocol.CommitKey
-	}{
-		{"an adopted copy", "https://example.test/bob/fork#commit:b0b000000001@gitmsg/pm", maint, protocol.CommitKey{}},
-		{"an adopts field in the same repository", "#commit:b0b000000002", maint, protocol.CommitKey{}},
-		{"a copy with no adopter", "https://example.test/bob/fork#commit:b0b000000001@gitmsg/pm", nil, item},
-		{"an item with no adopts field", "", nil, item},
-		{"an adopts field that names no commit", "#branch:main", maint, item},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			commit, email := VerifyTarget(item, tt.adopts, tt.adopter, ann)
-			if commit != tt.want || email != ann.Email {
-				t.Errorf("VerifyTarget() = %+v, %q, want %+v, %q", commit, email, tt.want, ann.Email)
-			}
-		})
 	}
 }
 

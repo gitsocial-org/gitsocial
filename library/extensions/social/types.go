@@ -44,7 +44,7 @@ type Display struct {
 	FollowsYou         bool
 	IsNotificationRead bool
 	IsVerified         bool
-	// IsEditorVerified marks a latest edit signed by a distinct editor's verified key.
+	// IsEditorVerified marks a latest edit by another person that identity.VerifiedItem covers.
 	IsEditorVerified bool
 	Badge            string
 	UserEmail        string // Current user's email for own-post detection in rendering
@@ -66,7 +66,7 @@ type Post struct {
 	EditOf          string
 	EditorName      string
 	EditorEmail     string
-	// Latest edit commit's ref, which annotateVerified verifies against the editor or the author.
+	// Latest edit commit's ref, whose marks identity.VerifiedItemBatch reads.
 	EditRepoURL      protocol.RepoID
 	EditHash         string
 	EditBranch       string

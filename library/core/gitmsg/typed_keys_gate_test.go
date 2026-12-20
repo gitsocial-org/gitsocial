@@ -193,6 +193,7 @@ func looseHashAllowed() map[string]string {
 		"library/core/gitmsg.UserRef":                           "the search of a user reference: a hash prefix in one repository or in each",
 		"library/core/gitmsg.userRefParts":                      "a text format: the repository part and the hash prefix of a user reference",
 		"library/core/identity.SignerKeyNow":                    "a forge call for the verification of a commit",
+		"library/core/identity.itemMarks":                       "the attested email of a version of one item, by the hash of its entry",
 		"library/core/identity.VerifyBinding":                   "a forge call for the verification of a commit",
 		"library/core/identity.tryForgeAPI":                     "a forge call for the verification of a commit",
 		"library/core/notifications.MarkAsRead":                 "the event key of the read state",

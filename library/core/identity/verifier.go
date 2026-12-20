@@ -161,14 +161,6 @@ func FindUserSignerKey(repoURL protocol.RepoID, email string) string {
 	return key
 }
 
-// VerifyTarget returns the commit and the email that verify the shown author of an item: its own commit, and no commit for a copy that has an adopter and an adopts field that names a commit.
-func VerifyTarget(item protocol.CommitKey, adopts string, adopter *resolve.Author, shown resolve.Author) (protocol.CommitKey, string) {
-	if _, ok := resolve.RefKey(adopts, item.RepoURL); ok && adopter != nil {
-		return protocol.CommitKey{}, shown.Email
-	}
-	return item, shown.Email
-}
-
 // IsVerifiedCommit returns true when the commit's stored signer key is bound
 // to the author email via a positive verified record. The single SQL roundtrip
 // is suitable for per-card render lookups.
@@ -208,63 +200,6 @@ func IsVerifiedCommit(commit protocol.CommitKey, email string) bool {
 		return n == 1, nil
 	})
 	return err == nil && found
-}
-
-// IsVerifiedCommitBatch resolves verification for many commits in a single
-// query. Returns a map keyed by commit hash with true when a positive binding
-// covers (commit signer key, email). Hashes with no positive binding are
-// absent from the map. Empty inputs return an empty map.
-func IsVerifiedCommitBatch(repoURL protocol.RepoID, hashes []string, email string) map[string]bool {
-	out := make(map[string]bool)
-	if repoURL == "" || email == "" || len(hashes) == 0 {
-		return out
-	}
-	email = NormalizeEmail(email)
-	dnsFilter, dnsArgs := dnsSourceFilter()
-	dnsFilter = strings.Replace(dnsFilter, " AND source", " AND b.source", 1)
-
-	placeholders := make([]string, len(hashes))
-	for i := range hashes {
-		placeholders[i] = "?"
-	}
-	args := []interface{}{email}
-	args = append(args, dnsArgs...)
-	args = append(args, repoURL)
-	for _, h := range hashes {
-		args = append(args, h)
-	}
-
-	query := `
-		SELECT DISTINCT c.hash FROM core_commits c
-		JOIN core_verified_bindings b
-		  ON b.email = ?
-		 AND b.verified = 1
-		 AND (c.signer_key = b.key_fingerprint
-		      OR (length(b.key_fingerprint) >= 16 AND c.signer_key LIKE '%' || b.key_fingerprint)
-		      OR (length(c.signer_key) >= 16 AND b.key_fingerprint LIKE '%' || c.signer_key))` + dnsFilter + `
-		WHERE c.repo_url = ? AND c.signer_key IS NOT NULL
-		  AND c.hash IN (` + strings.Join(placeholders, ",") + `)`
-
-	verified, err := cache.QueryLocked(func(db *sql.DB) (map[string]bool, error) {
-		rows, err := db.Query(query, args...)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		result := make(map[string]bool)
-		for rows.Next() {
-			var h string
-			if err := rows.Scan(&h); err != nil {
-				return nil, err
-			}
-			result[h] = true
-		}
-		return result, rows.Err()
-	})
-	if err != nil {
-		return out
-	}
-	return verified
 }
 
 // LookupBinding returns the best stored binding for display: a positive row of each age, forge_api before forge_gpg before dns, else the latest negative row younger than 1 hour, else nil.

@@ -25,7 +25,7 @@ func TestSocialCards_markTheUserOfTheValue(t *testing.T) {
 		return item
 	}
 	result := func() tuicore.DisplayItem {
-		return searchItemToDisplayItem(ws, search.Item{RepoURL: ws.RepoURL, Hash: "aaa111222333", Branch: "gitmsg/social", AuthorName: "Me", AuthorEmail: me, Content: "text", Timestamp: at, Type: "post", Extension: "social"}, false, nil)
+		return searchItemToDisplayItem(ws, search.Item{RepoURL: ws.RepoURL, Hash: "aaa111222333", Branch: "gitmsg/social", AuthorName: "Me", AuthorEmail: me, Content: "text", Timestamp: at, Type: "post", Extension: "social"}, false, nil, "")
 	}
 	for name, item := range map[string]func() tuicore.DisplayItem{"timeline load": timeline, "search result": result} {
 		got := item()

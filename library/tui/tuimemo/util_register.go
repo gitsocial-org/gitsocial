@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
@@ -234,12 +235,20 @@ func memoToCard(d memoItemData) tuicore.Card {
 	return card
 }
 
-// memoVerified returns the email that the binding of a memo commit covers, else ""; a memo of a local tier repository has no binding.
-func memoVerified(m memo.Memo) string {
-	if strings.HasPrefix(string(m.Repository), "local:") {
-		return ""
+// memosVerified returns the email of the author mark of each memo, which shows no editor; a memo of a local tier repository has no binding.
+func memosVerified(memos []memo.Memo) []string {
+	keys := make([]protocol.CommitKey, len(memos))
+	for i, m := range memos {
+		if !strings.HasPrefix(string(m.Repository), "local:") {
+			keys[i] = protocol.CommitKey{RepoURL: m.Repository, Hash: protocol.RefHash(m.ID)}
+		}
 	}
-	return tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: m.Repository, Hash: protocol.RefHash(m.ID)}, m.Author.Email)
+	marks := identity.VerifiedItemBatch(keys)
+	verified := make([]string, len(memos))
+	for i := range memos {
+		verified[i] = identity.AuthorMarkWithNoEditor(marks[keys[i]])
+	}
+	return verified
 }
 
 // handleMemoMessages dispatches memo extension messages (form submit results).

@@ -52,6 +52,8 @@ type ReviewItem struct {
 	ActorTime        time.Time
 	GitAuthorName    string
 	GitAuthorEmail   string
+	EditorName       string // the editor of the latest edit when another person, as resolve.Editor gives it
+	EditorEmail      string
 	EditOf           string
 	IsRetracted      bool
 	IsEdited         bool
@@ -77,7 +79,8 @@ const reviewExtColumns = `v.type, v.state, v.draft, v.base, v.base_tip, v.head, 
        v.pull_request_repo_url, v.pull_request_hash, v.pull_request_branch,
        v.commit_ref, v.file, v.old_line, v.new_line, v.old_line_end, v.new_line_end,
        v.review_state, v.suggestion,
-       v.labels, v.actor_name, v.actor_email, v.actor_timestamp, v.git_author_name, v.git_author_email`
+       v.labels, v.actor_name, v.actor_email, v.actor_timestamp, v.git_author_name, v.git_author_email,
+       ` + cache.ResolvedEditorColumns
 
 var baseSelectFromView = cache.ResolvedSelect("review_items_resolved", reviewExtColumns)
 
@@ -661,17 +664,19 @@ func scanReviewRow(s cache.RowScanner, extra ...any) (*ReviewItem, error) {
 	var prRepoURL sql.Null[protocol.RepoID]
 	var prHash, prBranch, commitRef, file, reviewState, labels, actorTime sql.NullString
 	var oldLine, newLine, oldLineEnd, newLineEnd sql.NullInt64
+	var editorName, editorEmail sql.NullString
 	dest := []any{
 		&item.Type, &state, &item.Draft, &base, &baseTip, &head, &headTip, &dependsOn, &closes, &reviewers,
 		&prRepoURL, &prHash, &prBranch,
 		&commitRef, &file, &oldLine, &newLine, &oldLineEnd, &newLineEnd,
 		&reviewState, &item.Suggestion,
-		&labels, &item.ActorName, &item.ActorEmail, &actorTime, &item.GitAuthorName, &item.GitAuthorEmail,
+		&labels, &item.ActorName, &item.ActorEmail, &actorTime, &item.GitAuthorName, &item.GitAuthorEmail, &editorName, &editorEmail,
 	}
 	meta, err := cache.ScanResolved(s, append(dest, extra...)...)
 	if err != nil {
 		return nil, err
 	}
+	item.EditorName, item.EditorEmail = editorName.String, editorEmail.String
 	item.State, item.Base, item.BaseTip, item.Head, item.HeadTip = state.String, base.String, baseTip.String, head.String, headTip.String
 	item.DependsOn, item.Closes, item.Reviewers, item.Labels = dependsOn.String, closes.String, reviewers.String, labels.String
 	item.PullRequestRepoURL, item.PullRequestHash, item.PullRequestBranch = prRepoURL.V, prHash.String, prBranch.String
@@ -737,6 +742,7 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 	}
 	pr.Origin = item.Origin
 	pr.Adopts = item.Adopts
+	pr.EditorName, pr.EditorEmail = item.EditorName, item.EditorEmail
 	if item.ShowsOriginal {
 		pr.Adopter = &resolve.Author{Name: item.GitAuthorName, Email: item.GitAuthorEmail}
 	}

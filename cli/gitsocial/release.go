@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
@@ -593,7 +594,8 @@ func printReleaseDetails(out io.Writer, ws gitmsg.Workspace, rel release.Release
 		fmt.Fprintln(out, "Pre-release: yes")
 	}
 
-	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(rel.Author.Name, rel.Author.Email, protocol.CommitKey{RepoURL: rel.Repository, Hash: protocol.ParseRef(rel.ID).Value}))
+	marks := identity.VerifiedItem(protocol.CommitKey{RepoURL: rel.Repository, Hash: protocol.ParseRef(rel.ID).Value})
+	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(rel.Author.Name, rel.Author.Email, identity.AuthorMarkWithNoEditor(marks)))
 	fmt.Fprintf(out, "Created: %s\n", rel.Timestamp.Format(time.RFC3339))
 
 	if len(rel.Labels) > 0 {

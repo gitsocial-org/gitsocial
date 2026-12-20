@@ -80,12 +80,12 @@ func TestBindings_emailCase(t *testing.T) {
 				if !IsVerifiedCommit(protocol.CommitKey{RepoURL: repoURL, Hash: "abc123def456"}, email) {
 					t.Errorf("IsVerifiedCommit(%q) = false", email)
 				}
-				if got := IsVerifiedCommitBatch(repoURL, []string{"abc123def456"}, email); !got["abc123def456"] {
-					t.Errorf("IsVerifiedCommitBatch(%q) = %v", email, got)
-				}
 				if got := LookupBinding(fp, email); got == nil || !got.Verified {
 					t.Errorf("LookupBinding(%q) = %+v", email, got)
 				}
+			}
+			if got := VerifiedItem(protocol.CommitKey{RepoURL: repoURL, Hash: "abc123def456"}); got.Author == "" {
+				t.Errorf("VerifiedItem() = %+v, want the author mark", got)
 			}
 		})
 	}

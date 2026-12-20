@@ -79,6 +79,8 @@ type PullRequest struct {
 	Origin           *protocol.Origin
 	Adopts           string          // the fork pull request this copy adopts, GITMSG.md 1.5
 	Adopter          *resolve.Author // the git author of a copy that shows the author of its original, set when resolve.Adopted finds its section
+	EditorName       string          `json:"-"` // the editor of the latest edit when another person; no key of the JSON output
+	EditorEmail      string          `json:"-"`
 }
 
 type Feedback struct {

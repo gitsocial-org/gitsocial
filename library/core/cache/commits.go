@@ -327,6 +327,13 @@ func withoutAdopted(e resolve.Entry) resolve.Entry {
 	return e
 }
 
+// CommitEntry returns the resolve entry of a commit with its hash, the entry that the insert reads for the shown author.
+func CommitEntry(c Commit) resolve.Entry {
+	e := commitEntry(c, protocol.ParseMessage(c.Message))
+	e.Hash = c.Hash
+	return e
+}
+
 // commitEntry returns the resolve entry of a commit with its parsed message.
 func commitEntry(c Commit, msg *protocol.Message) resolve.Entry {
 	e := parsedEntry(c.AuthorName, c.AuthorEmail, msg)

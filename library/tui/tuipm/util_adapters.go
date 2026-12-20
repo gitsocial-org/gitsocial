@@ -111,6 +111,7 @@ func issueToCardWithOptions(issue pm.Issue, opts issueToCardOptions) tuicore.Car
 			Icon:             protocol.TypeGlyph("issue", string(issue.State)),
 			IsAssigned:       isAssigned,
 			IsEdited:         issue.IsEdited,
+			EditedBy:         issue.EditorName,
 			HasProposedEdits: issue.HasProposedEdits,
 			IsRetracted:      issue.IsRetracted,
 		},
@@ -122,6 +123,11 @@ func issueToCardWithOptions(issue pm.Issue, opts issueToCardOptions) tuicore.Car
 // issuesToItems converts []pm.Issue to []tuicore.DisplayItem using universal Item
 func issuesToItems(issues []pm.Issue, userEmail string, contributorNames map[string]string, showEmail bool) []tuicore.DisplayItem {
 	items := make([]tuicore.DisplayItem, len(issues))
+	keys := make([]protocol.CommitKey, len(issues))
+	for i, issue := range issues {
+		keys[i] = protocol.CommitKey{RepoURL: issue.Repository, Hash: protocol.RefHash(issue.ID)}
+	}
+	marks := identity.VerifiedItemBatch(keys)
 	for i, issue := range issues {
 		item := tuicore.NewItem(issue.ID, "pm", "issue", issue.Timestamp, issueItemData{
 			Issue:            issue,
@@ -129,7 +135,7 @@ func issuesToItems(issues []pm.Issue, userEmail string, contributorNames map[str
 			UserEmail:        userEmail,
 			ContributorNames: contributorNames,
 		})
-		item.VerifiedEmail = tuicore.VerifiedCommit(identity.VerifyTarget(protocol.CommitKey{RepoURL: issue.Repository, Hash: protocol.RefHash(issue.ID)}, issue.Adopts, issue.Adopter, issue.Author))
+		item.VerifiedEmail, item.EditorVerifiedEmail = marks[keys[i]].Author, marks[keys[i]].Editor
 		items[i] = item
 	}
 	return items
@@ -232,6 +238,11 @@ type milestoneItemData struct {
 // milestonesToItems converts []pm.Milestone to []tuicore.DisplayItem using universal Item
 func milestonesToItems(milestones []pm.Milestone, userEmail string, showEmail bool, workspaceURL protocol.RepoID) []tuicore.DisplayItem {
 	items := make([]tuicore.DisplayItem, len(milestones))
+	keys := make([]protocol.CommitKey, len(milestones))
+	for i, m := range milestones {
+		keys[i] = protocol.CommitKey{RepoURL: m.Repository, Hash: protocol.RefHash(m.ID)}
+	}
+	marks := identity.VerifiedItemBatch(keys)
 	for i, m := range milestones {
 		item := tuicore.NewItem(m.ID, "pm", "milestone", m.Timestamp, milestoneItemData{
 			Milestone:    m,
@@ -239,7 +250,7 @@ func milestonesToItems(milestones []pm.Milestone, userEmail string, showEmail bo
 			ShowEmail:    showEmail,
 			WorkspaceURL: workspaceURL,
 		})
-		item.VerifiedEmail = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: m.Repository, Hash: protocol.RefHash(m.ID)}, m.Author.Email)
+		item.VerifiedEmail = identity.AuthorMarkWithNoEditor(marks[keys[i]])
 		items[i] = item
 	}
 	return items
@@ -343,6 +354,11 @@ type sprintItemData struct {
 // sprintsToItems converts []pm.Sprint to []tuicore.DisplayItem using universal Item
 func sprintsToItems(sprints []pm.Sprint, userEmail string, showEmail bool, workspaceURL protocol.RepoID) []tuicore.DisplayItem {
 	items := make([]tuicore.DisplayItem, len(sprints))
+	keys := make([]protocol.CommitKey, len(sprints))
+	for i, s := range sprints {
+		keys[i] = protocol.CommitKey{RepoURL: s.Repository, Hash: protocol.RefHash(s.ID)}
+	}
+	marks := identity.VerifiedItemBatch(keys)
 	for i, s := range sprints {
 		item := tuicore.NewItem(s.ID, "pm", "sprint", s.Timestamp, sprintItemData{
 			Sprint:       s,
@@ -350,7 +366,7 @@ func sprintsToItems(sprints []pm.Sprint, userEmail string, showEmail bool, works
 			ShowEmail:    showEmail,
 			WorkspaceURL: workspaceURL,
 		})
-		item.VerifiedEmail = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: s.Repository, Hash: protocol.RefHash(s.ID)}, s.Author.Email)
+		item.VerifiedEmail = identity.AuthorMarkWithNoEditor(marks[keys[i]])
 		items[i] = item
 	}
 	return items

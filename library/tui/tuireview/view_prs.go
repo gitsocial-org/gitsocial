@@ -59,8 +59,10 @@ func loadPRs(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 	}
 	prs, hasMore := tuicore.TrimPage(res.Data, q.Limit)
 	keys := make([]review.PRKey, len(prs))
+	commits := make([]protocol.CommitKey, len(prs))
 	for i, pr := range prs {
-		keys[i] = review.PRKey{CommitKey: protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.RefHash(pr.ID)}, Reviewers: pr.Reviewers}
+		commits[i] = protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.RefHash(pr.ID)}
+		keys[i] = review.PRKey{CommitKey: commits[i], Reviewers: pr.Reviewers}
 	}
 	summaries := review.GetBatchReviewSummaries(ws, keys)
 	for i := range prs {
@@ -69,10 +71,11 @@ func loadPRs(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 		}
 	}
 	unpushed := review.UnpushedHeads(ws, prs)
+	marks := identity.VerifiedItemBatch(commits)
 	page := tuicore.PagedPage{Rows: make([]tuicore.PagedRow, len(prs)), HasMore: hasMore}
 	for i, pr := range prs {
 		item := tuicore.NewItem(pr.ID, "review", "pull-request", pr.Timestamp, prItemData{PR: pr, ShowEmail: q.ShowEmail, UserEmail: ws.Email, WorkspaceURL: ws.RepoURL, HeadUnpushed: unpushed[pr.ID]})
-		item.VerifiedEmail = tuicore.VerifiedCommit(identity.VerifyTarget(protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.RefHash(pr.ID)}, pr.Adopts, pr.Adopter, pr.Author))
+		item.VerifiedEmail, item.EditorVerifiedEmail = marks[commits[i]].Author, marks[commits[i]].Editor
 		page.Rows[i] = tuicore.PagedRow{Item: item, Texts: []string{pr.Subject}, Mine: ws.Email == "" || resolve.SamePerson(pr.Author.Email, ws.Email)}
 	}
 	if len(prs) > 0 {

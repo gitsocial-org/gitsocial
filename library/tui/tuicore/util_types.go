@@ -10,7 +10,6 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
-	"github.com/gitsocial-org/gitsocial/library/core/identity"
 )
 
 // ItemType identifies the extension and type of a DisplayItem for navigation routing.
@@ -80,15 +79,16 @@ type ItemResolver func(itemID string) (DisplayItem, bool)
 // Item is a universal DisplayItem that wraps any extension data.
 // It uses registered CardRenderers to convert to Card format.
 type Item struct {
-	ID            string    // Canonical ref: repo#commit:hash@branch
-	Ext           string    // Extension: "social", "pm", etc.
-	Type          string    // Type within extension: "post", "issue", etc.
-	Time          time.Time // Item timestamp
-	Data          any       // Extension-specific data (social.Post, pm.Issue, etc.)
-	OriginalExt   string    // For cross-extension refs (e.g., social comment on pm issue)
-	OriginalType  string
-	OriginalID    string // ID of the referenced item for cross-extension navigation
-	VerifiedEmail string // the email that a binding gives the signer key of the commit, as the load found it; "" for no mark
+	ID                  string    // Canonical ref: repo#commit:hash@branch
+	Ext                 string    // Extension: "social", "pm", etc.
+	Type                string    // Type within extension: "post", "issue", etc.
+	Time                time.Time // Item timestamp
+	Data                any       // Extension-specific data (social.Post, pm.Issue, etc.)
+	OriginalExt         string    // For cross-extension refs (e.g., social comment on pm issue)
+	OriginalType        string
+	OriginalID          string // ID of the referenced item for cross-extension navigation
+	VerifiedEmail       string // the email that the author mark of identity.VerifiedItem covers, as the load found it; "" for no mark
+	EditorVerifiedEmail string // the email that the editor mark covers, for a card that shows the editor
 }
 
 // ItemID returns the item's unique identifier.
@@ -111,15 +111,10 @@ func (i Item) ToCard(resolver ItemResolver) Card {
 	if i.VerifiedEmail != "" {
 		card.Header.VerifiedEmail = i.VerifiedEmail
 	}
-	return card
-}
-
-// VerifiedCommit returns the email when the commit of an item has a signing key that a binding gives to it, else ""; a load calls it, never a render.
-func VerifiedCommit(key protocol.CommitKey, email string) string {
-	if key.RepoURL == "" || email == "" || !identity.IsVerifiedCommit(key, email) {
-		return ""
+	if i.EditorVerifiedEmail != "" {
+		card.Header.EditorVerifiedEmail = i.EditorVerifiedEmail
 	}
-	return email
+	return card
 }
 
 // Timestamp returns the item's creation time.

@@ -445,11 +445,7 @@ func (v *memosView) loadMemos() tea.Cmd {
 		if !res.Success {
 			return memosLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
-		verified := make([]string, len(res.Data))
-		for i, m := range res.Data {
-			verified[i] = memoVerified(m)
-		}
-		return memosLoadedMsg{memos: res.Data, verified: verified, title: memoRepoPath(variant, sessionID), ws: ws}
+		return memosLoadedMsg{memos: res.Data, verified: memosVerified(res.Data), title: memoRepoPath(variant, sessionID), ws: ws}
 	}
 }
 

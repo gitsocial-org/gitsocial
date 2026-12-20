@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -54,10 +55,15 @@ func loadReleases(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 		return tuicore.PagedPage{Err: fmt.Errorf("%s", res.Error.Text())}
 	}
 	releases, hasMore := tuicore.TrimPage(res.Data, q.Limit)
+	keys := make([]protocol.CommitKey, len(releases))
+	for i, rel := range releases {
+		keys[i] = protocol.CommitKey{RepoURL: rel.Repository, Hash: protocol.RefHash(rel.ID)}
+	}
+	marks := identity.VerifiedItemBatch(keys)
 	page := tuicore.PagedPage{Rows: make([]tuicore.PagedRow, len(releases)), HasMore: hasMore}
 	for i, rel := range releases {
 		item := tuicore.NewItem(rel.ID, "release", "release", rel.Timestamp, releaseItemData{Release: rel, ShowEmail: q.ShowEmail, UserEmail: ws.Email, WorkspaceURL: ws.RepoURL})
-		item.VerifiedEmail = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: rel.Repository, Hash: protocol.RefHash(rel.ID)}, rel.Author.Email)
+		item.VerifiedEmail = identity.AuthorMarkWithNoEditor(marks[keys[i]])
 		page.Rows[i] = tuicore.PagedRow{Item: item, Texts: []string{rel.Subject, rel.Version, rel.Tag}}
 	}
 	if len(releases) > 0 {

@@ -1,0 +1,157 @@
+// item_marks_test.go - Tests that the CLI detail shows the marks of the version that shows
+package main
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
+	"github.com/gitsocial-org/gitsocial/library/extensions/release"
+	"github.com/gitsocial-org/gitsocial/library/extensions/review"
+)
+
+const marksRepo = protocol.RepoID("https://example.test/team/up")
+
+// insertSignedVersion inserts a row signed by a key of its own with a positive binding to its git author email.
+func insertSignedVersion(t *testing.T, hash, branch, name, email, message string) {
+	t.Helper()
+	key := "AB12" + strings.ToUpper(hash)
+	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: marksRepo, Branch: branch, AuthorName: name, AuthorEmail: email, Message: message, Timestamp: time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC), SignerKey: &key}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO core_verified_bindings (key_fingerprint, email, source, forge_host, verified, resolved_at) VALUES (?, ?, 'forge_gpg', 'example.test', 1, ?)`, key, email, time.Now().UTC().Format(time.RFC3339))
+		return err
+	}); err != nil {
+		t.Fatalf("insert binding: %v", err)
+	}
+}
+
+// insertEditedItem inserts an item of Ann and an edit of Bob, each signed with a binding, and returns the reference of the item.
+func insertEditedItem(t *testing.T, ext, itemType, branch string, insert func(hash string) error) string {
+	t.Helper()
+	header := `GitMsg: ext="` + ext + `"; type="` + itemType + `"; `
+	insertSignedVersion(t, "a10000000001", branch, "Ann", "ann@example.test", "Crash\n\n"+header+`state="open"; v="0.1.0"`)
+	insertSignedVersion(t, "a20000000001", branch, "Bob", "bob@example.test", "Crash\n\n"+header+`edits="#commit:a10000000001@`+branch+`"; state="open"; v="0.1.0"`)
+	for _, hash := range []string{"a10000000001", "a20000000001"} {
+		if err := insert(hash); err != nil {
+			t.Fatalf("insert %s: %v", ext, err)
+		}
+	}
+	return string(marksRepo) + "#commit:a10000000001@" + branch
+}
+
+// openMarksCache opens a cache of the test.
+func openMarksCache(t *testing.T) {
+	t.Helper()
+	cache.Reset()
+	if err := cache.Open(t.TempDir()); err != nil {
+		t.Fatalf("cache.Open: %v", err)
+	}
+	t.Cleanup(cache.Reset)
+}
+
+// TestCLI_showsTheEditorMark: the detail of an issue and of a pull request that another person edited and signed shows the author and the editor, each with the mark.
+func TestCLI_showsTheEditorMark(t *testing.T) {
+	ws := gitmsg.Workspace{RepoURL: marksRepo}
+	want := []string{"Author: Ann \u26bf <ann@example.test>\n", "Edited by: Bob \u26bf <bob@example.test>\n"}
+	t.Run("issue", func(t *testing.T) {
+		openMarksCache(t)
+		ref := insertEditedItem(t, "pm", "issue", "gitmsg/pm", func(hash string) error {
+			return pm.InsertPMItem(pm.PMItem{RepoURL: marksRepo, Hash: hash, Branch: "gitmsg/pm", Type: "issue", State: "open"})
+		})
+		var out bytes.Buffer
+		printIssueDetails(&out, pm.GetIssue(ws, ref).Data)
+		for _, line := range want {
+			if !strings.Contains(out.String(), line) {
+				t.Errorf("detail:\n%s\nwant %q", out.String(), line)
+			}
+		}
+	})
+	t.Run("pull request", func(t *testing.T) {
+		openMarksCache(t)
+		ref := insertEditedItem(t, "review", "pull-request", "gitmsg/review", func(hash string) error {
+			return review.InsertReviewItem(review.ReviewItem{RepoURL: marksRepo, Hash: hash, Branch: "gitmsg/review", Type: "pull-request", State: "open"})
+		})
+		var out bytes.Buffer
+		printPRDetails(&out, ws, review.GetPR(ws, ref).Data, false)
+		for _, line := range want {
+			if !strings.Contains(out.String(), line) {
+				t.Errorf("detail:\n%s\nwant %q", out.String(), line)
+			}
+		}
+	})
+}
+
+// TestCLI_hiddenEditorNoMark: the detail of a release, which does not show its editor, has no author mark when another person edited it.
+func TestCLI_hiddenEditorNoMark(t *testing.T) {
+	openMarksCache(t)
+	ref := insertEditedItem(t, "release", "release", "gitmsg/release", func(hash string) error {
+		return release.InsertReleaseItem(release.ReleaseItem{RepoURL: marksRepo, Hash: hash, Branch: "gitmsg/release", Version: "1.0.0"})
+	})
+	var out bytes.Buffer
+	printReleaseDetails(&out, gitmsg.Workspace{RepoURL: marksRepo}, release.Release{ID: ref, Repository: marksRepo, Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
+	if strings.Contains(out.String(), "\u26bf") {
+		t.Errorf("detail of a release that another person edited has the author mark:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "Author: Ann <ann@example.test>\n") {
+		t.Errorf("detail:\n%s\nwant the author with no mark", out.String())
+	}
+}
+
+// TestCLI_signedIssueShowsTheBadge: an issue that the user writes with commit.gpgsign and an SSH key that the domain file binds shows the mark in pm issue show after id verify.
+func TestCLI_signedIssueShowsTheBadge(t *testing.T) {
+	t.Setenv("GITSOCIAL_PERSONAL_REPO", t.TempDir()+"/personal")
+	enabled := identity.IsDNSVerificationEnabled()
+	t.Cleanup(func() { identity.SetDNSVerificationEnabled(enabled) })
+	if _, err := exec.LookPath("ssh-keygen"); err != nil {
+		t.Skip("no ssh-keygen")
+	}
+	dir := initCLITestRepo(t)
+	runGit(t, dir, "remote", "remove", "origin")
+	keyFile := filepath.Join(t.TempDir(), "key")
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", keyFile).CombinedOutput(); err != nil {
+		t.Fatalf("ssh-keygen: %v\n%s", err, out)
+	}
+	public, err := os.ReadFile(keyFile + ".pub")
+	if err != nil {
+		t.Fatalf("read the public key: %v", err)
+	}
+	fields := strings.Fields(string(public))
+	key := fields[0] + " " + fields[1]
+	for _, pair := range [][2]string{{"gpg.format", "ssh"}, {"user.signingkey", keyFile}, {"user.email", "alice@example.test"}, {"user.name", "Alice"}, {"commit.gpgsign", "true"}} {
+		runGit(t, dir, "config", pair[0], pair[1])
+	}
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "settings", "set", "identity.dns_verification", "true")
+	domainServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"identities":{"alice":{"key":"` + key + `"}}}`))
+	})
+	id := createdID(t, dir, cacheDir, "pm", "issue", "create", "Crash")
+	hash := protocol.ParseRef(id).Value
+	mustRunCLI(t, dir, cacheDir, "id", "verify", hash)
+	stdout := mustRunCLI(t, dir, cacheDir, "pm", "issue", "show", id)
+	if want := "Author: Alice \u26bf <alice@example.test>\n"; !strings.Contains(stdout, want) {
+		t.Errorf("pm issue show:\n%s\nwant %q", stdout, want)
+	}
+	var shown map[string]any
+	if err := json.Unmarshal([]byte(mustRunCLI(t, dir, cacheDir, "--json", "pm", "issue", "show", id)), &shown); err != nil {
+		t.Fatalf("parse the JSON: %v", err)
+	}
+	if _, ok := shown["EditorName"]; ok {
+		t.Errorf("the JSON of pm issue show has the new key EditorName: %v", shown)
+	}
+}

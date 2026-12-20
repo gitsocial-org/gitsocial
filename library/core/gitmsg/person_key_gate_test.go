@@ -53,7 +53,6 @@ func personKeyAllowed() map[string]string {
 		"1 library/core/notifications.ExtractMentions strings.ToLower m.Email":             "the stored form of a mention row: the mention pattern is ASCII, so the lower case is the key of a person",
 		"3 library/core/identity.IsVerified email =":                                       bindingColumn,
 		"3 library/core/identity.IsVerifiedCommit b.email =":                               bindingColumn,
-		"3 library/core/identity.IsVerifiedCommitBatch b.email =":                          bindingColumn,
 		"3 library/core/identity.loadBindings email =":                                     bindingColumn,
 		"3 library/core/identity.writeDomainResult email =":                                bindingColumn,
 		"3 library/core/notifications.mentionProvider.GetNotifications m.email =":          keyColumn,

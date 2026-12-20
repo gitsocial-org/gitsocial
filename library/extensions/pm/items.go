@@ -54,6 +54,8 @@ type PMItem struct {
 	IsVirtual        bool
 	GitAuthorName    string
 	GitAuthorEmail   string
+	EditorName       string // the editor of the latest edit when another person, as resolve.Editor gives it
+	EditorEmail      string
 	// Derived from social_interactions
 	Comments int
 	// Adopts names the original this copy adopts, read from its raw message
@@ -73,7 +75,7 @@ var baseSelectFromView = cache.ResolvedSelect("pm_items_resolved", `v.type, v.st
        v.sprint_repo_url, v.sprint_hash, v.sprint_branch,
        v.parent_repo_url, v.parent_hash, v.parent_branch,
        v.root_repo_url, v.root_hash, v.root_branch,
-       v.labels, v.git_author_name, v.git_author_email`)
+       v.labels, v.git_author_name, v.git_author_email, `+cache.ResolvedEditorColumns)
 
 // InsertPMItem inserts or updates a PM item and its pm_assignees rows in one transaction.
 func InsertPMItem(item PMItem) error {
@@ -609,6 +611,7 @@ func scanResolvedRow(s cache.RowScanner) (*PMItem, error) {
 	var item PMItem
 	var assignees, due, startDate, endDate, labels sql.NullString
 	var milestone, sprint, parent, root [3]sql.NullString
+	var editorName, editorEmail sql.NullString
 	meta, err := cache.ScanResolved(s,
 		&item.Type, &item.State,
 		&assignees, &due, &startDate, &endDate,
@@ -616,11 +619,12 @@ func scanResolvedRow(s cache.RowScanner) (*PMItem, error) {
 		&sprint[0], &sprint[1], &sprint[2],
 		&parent[0], &parent[1], &parent[2],
 		&root[0], &root[1], &root[2],
-		&labels, &item.GitAuthorName, &item.GitAuthorEmail,
+		&labels, &item.GitAuthorName, &item.GitAuthorEmail, &editorName, &editorEmail,
 	)
 	if err != nil {
 		return nil, err
 	}
+	item.EditorName, item.EditorEmail = editorName.String, editorEmail.String
 	item.Assignees, item.Due, item.StartDate, item.EndDate, item.Labels = assignees.String, due.String, startDate.String, endDate.String, labels.String
 	setItemRefs(&item, milestone, sprint, parent, root)
 	item.RepoURL, item.Hash, item.Branch = meta.RepoURL, meta.Hash, meta.Branch
@@ -837,6 +841,7 @@ func PMItemToIssue(item PMItem) Issue {
 		Origin:           item.Origin,
 	}
 	issue.Adopts = item.Adopts
+	issue.EditorName, issue.EditorEmail = item.EditorName, item.EditorEmail
 	if item.ShowsOriginal {
 		issue.Adopter = &resolve.Author{Name: item.GitAuthorName, Email: item.GitAuthorEmail}
 	}

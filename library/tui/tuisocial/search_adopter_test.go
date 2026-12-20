@@ -16,16 +16,16 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
-// TestSearchCard_adoptedCopyKeepsItsAdopter: the issue and the pull request card of a search result of an adopted copy carry its adopts field and its adopter, so identity.VerifyTarget reads the item as a copy.
+// TestSearchCard_adoptedCopyKeepsItsAdopter: the issue and the pull request card of a search result of an adopted copy carry its adopts field and its adopter, so the item reads as a copy.
 func TestSearchCard_adoptedCopyKeepsItsAdopter(t *testing.T) {
 	adopter := &resolve.Author{Name: "Maintainer", Email: "maint@example.test"}
 	item := search.Item{RepoURL: "https://example.test/team/up", Hash: "c0de00000003", AuthorName: "Ann", AuthorEmail: "ann@example.test",
 		Adopts: "https://example.test/ann/fork#commit:a11000000003", Adopter: adopter}
 	const id = "https://example.test/team/up#commit:c0de00000003"
-	if got := searchItemToPMDisplayItem(item, id, "s", "").(tuicore.Item).Data.(pm.Issue); got.Adopts != item.Adopts || got.Adopter != adopter {
+	if got := searchItemToPMDisplayItem(item, id, "s", "", "").(tuicore.Item).Data.(pm.Issue); got.Adopts != item.Adopts || got.Adopter != adopter {
 		t.Errorf("issue Adopts %q, Adopter %+v, want those of the result", got.Adopts, got.Adopter)
 	}
-	if got := searchItemToReviewDisplayItem(item, id, "s", "").(tuicore.Item).Data.(review.PullRequest); got.Adopts != item.Adopts || got.Adopter != adopter {
+	if got := searchItemToReviewDisplayItem(item, id, "s", "", "").(tuicore.Item).Data.(review.PullRequest); got.Adopts != item.Adopts || got.Adopter != adopter {
 		t.Errorf("pull request Adopts %q, Adopter %+v, want those of the result", got.Adopts, got.Adopter)
 	}
 }
@@ -45,13 +45,13 @@ func TestSearchCard_copyHasNoAuthorMark(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("insert binding: %v", err)
 	}
-	item := search.Item{RepoURL: "https://example.test/team/up", Hash: "c0de00000004", AuthorName: "Ann", AuthorEmail: "ann@example.test",
+	item := search.Item{RepoURL: "https://example.test/team/up", Hash: "c0de00000004", AuthorName: "Ann", AuthorEmail: "ann@example.test", Extension: "pm", Type: "issue",
 		Adopts: "https://example.test/ann/fork#commit:a11000000004@gitmsg/pm", Adopter: &resolve.Author{Name: "Maintainer", Email: "maint@example.test"}}
-	const id = "https://example.test/team/up#commit:c0de00000004"
-	if searchItemToPMDisplayItem(item, id, "s", "").(tuicore.Item).VerifiedEmail != "" {
+	if searchCard(item).VerifiedEmail != "" {
 		t.Error("issue card of the adopted copy is verified by the commit that its adopts field names, want no mark")
 	}
-	if searchItemToReviewDisplayItem(item, id, "s", "").(tuicore.Item).VerifiedEmail != "" {
+	item.Extension, item.Type = "review", "pull-request"
+	if searchCard(item).VerifiedEmail != "" {
 		t.Error("pull request card of the adopted copy is verified by the commit that its adopts field names, want no mark")
 	}
 }
@@ -71,8 +71,7 @@ func TestSearchCard_verifiedIssueGivesTheEmail(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("insert binding: %v", err)
 	}
-	item := search.Item{RepoURL: "https://example.test/team/up", Hash: "c0de00000005", AuthorName: "Ann", AuthorEmail: "ann@example.test"}
-	display := searchItemToPMDisplayItem(item, "https://example.test/team/up#commit:c0de00000005", "s", "").(tuicore.Item)
+	display := searchCard(search.Item{RepoURL: "https://example.test/team/up", Hash: "c0de00000005", AuthorName: "Ann", AuthorEmail: "ann@example.test", Extension: "pm", Type: "issue"})
 	if display.VerifiedEmail != "ann@example.test" {
 		t.Errorf("issue item VerifiedEmail = %q, want ann@example.test", display.VerifiedEmail)
 	}

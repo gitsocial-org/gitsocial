@@ -276,7 +276,7 @@ func GetTimelinePosts(ws gitmsg.Workspace, options *GetPostsOptions) Result[[]Po
 		}
 		posts = append(posts, post)
 	}
-	annotateVerified(posts)
+	markItems(posts)
 	return success(posts)
 }
 
@@ -333,7 +333,7 @@ func GetRepositoryPosts(ws gitmsg.Workspace, repo protocol.RepoID, branch string
 		}
 		posts = append(posts, post)
 	}
-	annotateVerified(posts)
+	markItems(posts)
 	return success(posts)
 }
 
@@ -351,7 +351,7 @@ func GetListPosts(ws gitmsg.Workspace, listID string, options *GetPostsOptions) 
 	for _, item := range items {
 		posts = append(posts, timelinePost(item))
 	}
-	annotateVerified(posts)
+	markItems(posts)
 	return success(posts)
 }
 
@@ -366,7 +366,7 @@ func GetPost(ws gitmsg.Workspace, ref string) Result[Post] {
 	}
 	posts := []Post{SocialItemToPost(*item)}
 	posts[0].Display.IsWorkspacePost = item.RepoURL == ws.RepoURL
-	annotateVerified(posts)
+	markItems(posts)
 	return success(posts[0])
 }
 
@@ -436,77 +436,19 @@ func GetThread(ws gitmsg.Workspace, ref string) Result[[]Post] {
 		result = append(result, rootPost)
 	}
 	result = append(result, sorted...)
-	annotateVerified(result)
+	markItems(result)
 	return success(result)
 }
 
-// annotateVerified stamps Display.IsVerified and IsEditorVerified in two batched passes.
-func annotateVerified(posts []Post) {
-	canonVerified := batchVerify(posts, func(p *Post) (protocol.CommitKey, string) {
-		if p.Repository == "" || p.Author.Email == "" || p.Display.CommitHash == "" {
-			return protocol.CommitKey{}, ""
-		}
-		return protocol.CommitKey{RepoURL: p.Repository, Hash: p.Display.CommitHash}, p.Author.Email
-	})
-	editVerified := batchVerify(posts, func(p *Post) (protocol.CommitKey, string) {
-		if p.EditHash == "" || p.EditRepoURL == "" {
-			return protocol.CommitKey{}, ""
-		}
-		email := p.EditorEmail
-		if email == "" {
-			email = p.Author.Email
-		}
-		return protocol.CommitKey{RepoURL: p.EditRepoURL, Hash: p.EditHash}, email
-	})
+// markItems sets Display.IsVerified and IsEditorVerified of each post from identity.VerifiedItemBatch.
+func markItems(posts []Post) {
+	keys := make([]protocol.CommitKey, len(posts))
+	for i, p := range posts {
+		keys[i] = protocol.CommitKey{RepoURL: p.Repository, Hash: p.Display.CommitHash}
+	}
+	marks := identity.VerifiedItemBatch(keys)
 	for i := range posts {
-		if posts[i].EditHash == "" {
-			posts[i].Display.IsVerified = canonVerified[i]
-			continue
-		}
-		if posts[i].EditorEmail == "" {
-			posts[i].Display.IsVerified = canonVerified[i] && editVerified[i]
-			continue
-		}
-		posts[i].Display.IsVerified = canonVerified[i]
-		posts[i].Display.IsEditorVerified = editVerified[i]
+		m := marks[keys[i]]
+		posts[i].Display.IsVerified, posts[i].Display.IsEditorVerified = m.Author != "", m.Editor != ""
 	}
-}
-
-// batchVerify runs one IsVerifiedCommitBatch per repository and email group that key names.
-func batchVerify(posts []Post, key func(*Post) (protocol.CommitKey, string)) []bool {
-	groups := make(map[protocol.RepoID]map[string][]int)
-	hashes := make([]string, len(posts))
-	for i := range posts {
-		commit, email := key(&posts[i])
-		if commit.RepoURL == "" || commit.Hash == "" || email == "" {
-			continue
-		}
-		person := identity.NormalizeEmail(email)
-		if person == "" {
-			continue
-		}
-		byEmail := groups[commit.RepoURL]
-		if byEmail == nil {
-			byEmail = make(map[string][]int)
-			groups[commit.RepoURL] = byEmail
-		}
-		byEmail[person] = append(byEmail[person], i)
-		hashes[i] = commit.Hash
-	}
-	out := make([]bool, len(posts))
-	for repo, byEmail := range groups {
-		for email, indices := range byEmail {
-			groupHashes := make([]string, 0, len(indices))
-			for _, i := range indices {
-				groupHashes = append(groupHashes, hashes[i])
-			}
-			res := identity.IsVerifiedCommitBatch(repo, groupHashes, email)
-			for _, i := range indices {
-				if res[hashes[i]] {
-					out[i] = true
-				}
-			}
-		}
-	}
-	return out
 }

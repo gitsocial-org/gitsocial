@@ -1613,12 +1613,15 @@ func printIssueLine(out io.Writer, issue pm.Issue) {
 func printIssueDetails(out io.Writer, issue pm.Issue) {
 	stateDisplay := resolve.ItemState(string(issue.State))
 
-	commit, email := identity.VerifyTarget(protocol.CommitKey{RepoURL: issue.Repository, Hash: protocol.ParseRef(issue.ID).Value}, issue.Adopts, issue.Adopter, issue.Author)
+	marks := identity.VerifiedItem(protocol.CommitKey{RepoURL: issue.Repository, Hash: protocol.ParseRef(issue.ID).Value})
 	fmt.Fprintf(out, "Issue: %s\n", issue.ID)
 	fmt.Fprintf(out, "State: %s\n", stateDisplay)
 	fmt.Fprintf(out, "Subject: %s\n", issue.Subject)
-	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(issue.Author.Name, email, commit))
+	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(issue.Author.Name, issue.Author.Email, marks.Author))
 	fmt.Fprintf(out, "Created: %s\n", issue.Timestamp.Format(time.RFC3339))
+	if issue.EditorName != "" {
+		fmt.Fprintf(out, "Edited by: %s\n", FormatAuthorWithVerification(issue.EditorName, issue.EditorEmail, marks.Editor))
+	}
 	if issue.Adopts != "" {
 		fmt.Fprintf(out, "Adopted from: %s\n", issue.Adopts)
 	}
