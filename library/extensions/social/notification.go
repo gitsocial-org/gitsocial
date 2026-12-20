@@ -49,7 +49,7 @@ const notifiableItems = `
 	  )
 `
 
-// getNotifications retrieves notifications for interactions on workspace posts and threads the user participates in, the activity events and the follows.
+// getNotifications retrieves notifications for interactions on workspace posts and threads the user participates in, each item with its marks, the activity events and the follows.
 func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notification, error) {
 	if ws.RepoURL == "" {
 		return nil, nil
@@ -142,9 +142,14 @@ func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notific
 		return nil, err
 	}
 
+	posts := make([]Post, len(items))
+	for i, row := range items {
+		posts[i] = SocialItemToPost(row.item)
+	}
+	markItems(posts)
 	notifications := make([]Notification, 0, len(items))
-	for _, row := range items {
-		post := SocialItemToPost(row.item)
+	for i, row := range items {
+		post := posts[i]
 		targetID := ""
 		if row.item.OriginalRepoURL.Valid && row.item.OriginalHash != "" {
 			targetID = protocol.CreateRef(protocol.RefTypeCommit, row.item.OriginalHash, row.item.OriginalRepoURL.V, "")

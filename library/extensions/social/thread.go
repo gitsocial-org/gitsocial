@@ -19,7 +19,7 @@ var commentsQuery = baseDirectSelect + `
 		  AND (c.stale_since IS NULL OR c.is_virtual = 1)
 		ORDER BY c.effective_timestamp DESC`
 
-// GetComments reads the live comments on an item, on any branch of its reference, sorted into the reply tree under rootRef.
+// GetComments reads the live comments on an item, on any branch of its reference, sorted into the reply tree under rootRef, each with its marks.
 func GetComments(item protocol.CommitKey, rootRef string) ([]Post, error) {
 	items, err := cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
 		// The empty workspace URL leaves the FollowsYou mark unset, as each comment reader already does.
@@ -41,6 +41,7 @@ func GetComments(item protocol.CommitKey, rootRef string) ([]Post, error) {
 	if len(posts) > 0 {
 		posts = sortThreadTree(rootRef, posts)
 	}
+	markItems(posts)
 	return posts, nil
 }
 

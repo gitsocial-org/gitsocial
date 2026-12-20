@@ -64,7 +64,7 @@ func listRepositories(ws gitmsg.Workspace) ([]protocol.RepoID, error) {
 	})
 }
 
-// activityEvents reads the timeline rows of one repository with their read state: the source of a fork drops a copy of a workspace commit.
+// activityEvents reads the timeline rows of one repository with their read state and marks: the source of a fork drops a copy of a workspace commit.
 func activityEvents(ws gitmsg.Workspace, repoURL protocol.RepoID, isFork bool, setAt time.Time, unreadOnly bool) ([]Notification, error) {
 	where, sourceArgs := repoTimelineWhere(repoURL)
 	if isFork {
@@ -79,7 +79,7 @@ func activityEvents(ws gitmsg.Workspace, repoURL protocol.RepoID, isFork bool, s
 		query += " WHERE r.hash IS NULL"
 	}
 	args := slices.Concat([]interface{}{ws.RepoURL}, sourceArgs, []interface{}{setAt.UTC().Format(time.RFC3339), resolve.PersonKey(ws.Email)})
-	return cache.QueryLocked(func(db *sql.DB) ([]Notification, error) {
+	events, err := cache.QueryLocked(func(db *sql.DB) ([]Notification, error) {
 		rows, err := db.Query(query, args...)
 		if err != nil {
 			return nil, err
@@ -109,6 +109,18 @@ func activityEvents(ws gitmsg.Workspace, repoURL protocol.RepoID, isFork bool, s
 		}
 		return events, rows.Err()
 	})
+	if err != nil {
+		return nil, err
+	}
+	posts := make([]Post, len(events))
+	for i, e := range events {
+		posts[i] = *e.Item
+	}
+	markItems(posts)
+	for i := range events {
+		events[i].Item = &posts[i]
+	}
+	return events, nil
 }
 
 // activityKind returns the kind of the item of a timeline row: the header type for pm and review, the extension for release and memo, a commit for a code branch commit with no header, else the post type.
