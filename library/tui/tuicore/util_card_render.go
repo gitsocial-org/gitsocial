@@ -513,6 +513,13 @@ func renderHeader(header CardHeader, selectionBar string, opts CardOptions) stri
 			rest += " ✎"
 		}
 	}
+	if header.AdopterName != "" {
+		adoptedBy := text.WithoutBadge(header.AdopterName)
+		rest += " · adopted by " + adoptedBy
+		if header.AdopterVerifiedEmail != "" {
+			rest += " " + SafeIcon(text.Badge) + verifiedEmailText(header.AdopterVerifiedEmail, adoptedBy)
+		}
+	}
 	if rest != "" {
 		str.WriteString(Dim.Render(rest))
 	}

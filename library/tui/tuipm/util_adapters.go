@@ -136,6 +136,9 @@ func issuesToItems(issues []pm.Issue, userEmail string, contributorNames map[str
 			ContributorNames: contributorNames,
 		})
 		item.VerifiedEmail, item.EditorVerifiedEmail = marks[keys[i]].Author, marks[keys[i]].Editor
+		if issue.Adopter != nil {
+			item.AdopterName, item.AdopterVerifiedEmail = issue.Adopter.Name, marks[keys[i]].Adopter
+		}
 		items[i] = item
 	}
 	return items

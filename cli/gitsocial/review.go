@@ -1338,6 +1338,9 @@ func printPRDetails(out io.Writer, ws gitmsg.Workspace, pr review.PullRequest, f
 	if pr.Adopts != "" {
 		fmt.Fprintf(out, "Adopted from: %s\n", pr.Adopts)
 	}
+	if pr.Adopter != nil {
+		fmt.Fprintf(out, "Adopted by: %s\n", FormatAuthorWithVerification(pr.Adopter.Name, pr.Adopter.Email, marks.Adopter))
+	}
 	var observation *review.PRObservation
 	if pr.State == review.PRStateOpen {
 		observation = review.ObserveLivePR(ws, pr)

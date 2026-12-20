@@ -25,15 +25,22 @@ import (
 
 const marksRepo = protocol.RepoID("https://example.test/team/up")
 
-// insertSignedVersion inserts a row signed by a key of its own with a positive binding to its git author email.
+// insertSignedVersion inserts a row of the repository of the test signed by a key of its own with a positive binding to its git author email.
 func insertSignedVersion(t *testing.T, hash, branch, name, email, message string) {
 	t.Helper()
-	key := "AB12" + strings.ToUpper(hash)
-	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: marksRepo, Branch: branch, AuthorName: name, AuthorEmail: email, Message: message, Timestamp: time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC), SignerKey: &key}}); err != nil {
+	insertSignedRow(t, cache.Commit{Hash: hash, RepoURL: marksRepo, Branch: branch, AuthorName: name, AuthorEmail: email, Message: message, Timestamp: time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)})
+}
+
+// insertSignedRow inserts a row signed by a key of its own with a positive binding to its git author email; the CLI cannot import the fixtures of library/internal.
+func insertSignedRow(t *testing.T, c cache.Commit) {
+	t.Helper()
+	key := "AB12" + strings.ToUpper(c.Hash)
+	c.SignerKey = &key
+	if err := cache.InsertCommits([]cache.Commit{c}); err != nil {
 		t.Fatalf("InsertCommits: %v", err)
 	}
 	if err := cache.ExecLocked(func(db *sql.DB) error {
-		_, err := db.Exec(`INSERT INTO core_verified_bindings (key_fingerprint, email, source, forge_host, verified, resolved_at) VALUES (?, ?, 'forge_gpg', 'example.test', 1, ?)`, key, email, time.Now().UTC().Format(time.RFC3339))
+		_, err := db.Exec(`INSERT INTO core_verified_bindings (key_fingerprint, email, source, forge_host, verified, resolved_at) VALUES (?, ?, 'forge_gpg', 'example.test', 1, ?)`, key, c.AuthorEmail, time.Now().UTC().Format(time.RFC3339))
 		return err
 	}); err != nil {
 		t.Fatalf("insert binding: %v", err)
@@ -153,5 +160,62 @@ func TestCLI_signedIssueShowsTheBadge(t *testing.T) {
 	}
 	if _, ok := shown["EditorName"]; ok {
 		t.Errorf("the JSON of pm issue show has the new key EditorName: %v", shown)
+	}
+}
+
+// insertCopy inserts the original of Ann in her fork, signed with a binding, and a copy of it in the repository of the test by the git author, signed with a binding when signed, and returns the reference of the copy.
+func insertCopy(t *testing.T, ext, itemType, branch, name, email string, signed bool) string {
+	t.Helper()
+	original := "https://example.test/ann/fork#commit:a11000000003@" + branch
+	header := `GitMsg: ext="` + ext + `"; type="` + itemType + `"; `
+	insertSignedRow(t, cache.Commit{Hash: "a11000000003", RepoURL: "https://example.test/ann/fork", Branch: branch, AuthorName: "Ann", AuthorEmail: "ann@example.test", Message: "Adopted\n\n" + header + `state="open"; v="0.1.0"`, Timestamp: time.Date(2025, 6, 1, 11, 0, 0, 0, time.UTC)})
+	c := cache.Commit{Hash: "c0de00000003", RepoURL: marksRepo, Branch: branch, AuthorName: name, AuthorEmail: email, Timestamp: time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC),
+		Message: "Adopted\n\n" + header + `adopts="` + original + `"; state="open"; v="0.1.0"` + "\n" +
+			`GitMsg-Ref: ext="` + ext + `"; type="` + itemType + `"; author="Ann"; email="ann@example.test"; time="2025-03-01T10:00:00Z"; ref="` + original + `"; v="0.1.0"` + "\n > Adopted"}
+	if signed {
+		insertSignedRow(t, c)
+	} else if err := cache.InsertCommits([]cache.Commit{c}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	return string(marksRepo) + "#commit:c0de00000003@" + branch
+}
+
+// TestCLI_showsTheAdopterMark: pm issue show and review pr show of a copy show its adopter after the line of the original, with the mark and its email when the copy is signed with a binding; a copy of Mallory that names a signed item of Ann shows no mark.
+func TestCLI_showsTheAdopterMark(t *testing.T) {
+	ws := gitmsg.Workspace{RepoURL: marksRepo}
+	for _, tt := range []struct {
+		name, author, email string
+		signed              bool
+		want                string
+	}{
+		{"signed copy", "Maintainer", "maint@example.test", true, "Adopted by: Maintainer \u26bf <maint@example.test>\n"},
+		{"unsigned copy", "Maintainer", "maint@example.test", false, "Adopted by: Maintainer <maint@example.test>\n"},
+		{"forged copy", "Mallory", "mallory@example.test", false, "Adopted by: Mallory <mallory@example.test>\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, kind := range []string{"issue", "pull request"} {
+				openMarksCache(t)
+				var out bytes.Buffer
+				if kind == "issue" {
+					ref := insertCopy(t, "pm", "issue", "gitmsg/pm", tt.author, tt.email, tt.signed)
+					if err := pm.InsertPMItem(pm.PMItem{RepoURL: marksRepo, Hash: "c0de00000003", Branch: "gitmsg/pm", Type: "issue", State: "open"}); err != nil {
+						t.Fatalf("InsertPMItem: %v", err)
+					}
+					printIssueDetails(&out, pm.GetIssue(ws, ref).Data)
+				} else {
+					ref := insertCopy(t, "review", "pull-request", "gitmsg/review", tt.author, tt.email, tt.signed)
+					if err := review.InsertReviewItem(review.ReviewItem{RepoURL: marksRepo, Hash: "c0de00000003", Branch: "gitmsg/review", Type: "pull-request", State: "open"}); err != nil {
+						t.Fatalf("InsertReviewItem: %v", err)
+					}
+					printPRDetails(&out, ws, review.GetPR(ws, ref).Data, false)
+				}
+				if !strings.Contains(out.String(), "Adopted from: https://example.test/ann/fork#commit:a11000000003@") || !strings.Contains(out.String(), tt.want) {
+					t.Errorf("%s detail:\n%s\nwant the line of the original and %q", kind, out.String(), tt.want)
+				}
+				if !tt.signed && strings.Contains(out.String(), "\u26bf") {
+					t.Errorf("%s detail of an unsigned copy shows the mark:\n%s", kind, out.String())
+				}
+			}
+		})
 	}
 }

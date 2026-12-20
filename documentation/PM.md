@@ -40,6 +40,7 @@ gitsocial pm issue comments <ref>
 - `pm issue list -s all` and the `F` key of the TUI issue list show the issues in each state, a canceled issue included.
 - An issue with no `type` field is an issue. A filter by the state `canceled`, as in `pm milestone list -s canceled` or `-f state:canceled`, and a search in that state match both spellings of the state.
 - An issue closes when a pull request whose `--closes` names it is merged.
+- `pm issue show` of an adopted copy prints `Adopted from: <ref>` and then `Adopted by: Name <email>`, the person who adopted it, or `Adopted by: Name ⚿ <email>` when the copy has a signature with a binding to that person ([IDENTITY.md](IDENTITY.md)).
 - A subject of an issue, or a title of a milestone or a sprint, that is empty or only space characters is refused with `issue subject cannot be empty` (or `milestone title`, `sprint title`) and exit code 2 by `create` and `edit`, and with the same text by the accept of a proposal. An `--update` of the import keeps the subject when the forge title is empty or only space characters. The TUI forms refuse an empty field, and a field of only space characters with the same text. Nothing is written. A close or a state edit of an item of another writer with an empty subject works from the CLI, and in the TUI from the close key of a detail view and a move on the board; the edit form of the TUI always sends its subject field and requires one, so it does not save that item.
 
 ## Milestones and sprints

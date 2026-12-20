@@ -2,6 +2,7 @@
 package tuipm
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -61,5 +62,39 @@ func TestSprintCard_hiddenEditorNoMark(t *testing.T) {
 	}
 	if got := items[1].(tuicore.Item).VerifiedEmail; got != "ann@example.test" {
 		t.Errorf("sprint with no edit: author mark %q, want ann@example.test", got)
+	}
+}
+
+// TestIssueCard_adopterMark: the card of a copy shows its adopter in the place of the editor, with the mark and its email when the copy is signed with a binding; a copy of Mallory that names a signed issue of Ann shows no mark.
+func TestIssueCard_adopterMark(t *testing.T) {
+	const repo = "https://example.test/team/up"
+	for _, tt := range []struct {
+		name, author, email string
+		signed              bool
+		want                string
+	}{
+		{"signed copy", "Maintainer", "maint@example.test", true, "adopted by Maintainer \u26bf <maint@example.test>"},
+		{"unsigned copy", "Maintainer", "maint@example.test", false, "adopted by Maintainer"},
+		{"forged copy", "Mallory", "mallory@example.test", false, "adopted by Mallory"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			testutil.OpenTempCache(t, "")
+			ref := testutil.AdoptedCopy(t, cache.Commit{RepoURL: repo, Branch: "gitmsg/pm", AuthorName: tt.author, AuthorEmail: tt.email}, "pm", "issue", tt.signed)
+			if err := pm.InsertPMItem(pm.PMItem{RepoURL: repo, Hash: "c0de00000003", Branch: "gitmsg/pm", Type: "issue", State: "open"}); err != nil {
+				t.Fatalf("InsertPMItem() error = %v", err)
+			}
+			res := pm.GetIssue(gitmsg.Workspace{RepoURL: repo}, ref)
+			if !res.Success {
+				t.Fatalf("GetIssue() = %s", res.Error.Message)
+			}
+			card := issuesToItems([]pm.Issue{res.Data}, "", nil, false)[0].(tuicore.Item).ToCard(nil)
+			rendered := tuicore.RenderCard(card, tuicore.CardOptions{Width: 200, WrapWidth: 199})
+			if !strings.Contains(rendered, tt.want) {
+				t.Errorf("card:\n%s\nwant %q", rendered, tt.want)
+			}
+			if !tt.signed && strings.Contains(rendered, "\u26bf") {
+				t.Errorf("card of an unsigned copy shows the mark:\n%s", rendered)
+			}
+		})
 	}
 }

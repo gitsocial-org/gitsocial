@@ -2,6 +2,7 @@
 package tuireview
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -31,5 +32,37 @@ func TestPRCard_editorMark(t *testing.T) {
 	header := page.Rows[0].Item.ToCard(nil).Header
 	if header.VerifiedEmail != "ann@example.test" || header.EditedBy != "Bob" || header.EditorVerifiedEmail != "bob@example.test" {
 		t.Errorf("header: author mark %q, editor %q, editor mark %q, want ann@example.test, Bob, bob@example.test", header.VerifiedEmail, header.EditedBy, header.EditorVerifiedEmail)
+	}
+}
+
+// TestPRCard_adopterMark: the list card of a copy shows its adopter in the place of the editor, with the mark and its email when the copy is signed with a binding; a copy of Mallory that names a signed pull request of Ann shows no mark.
+func TestPRCard_adopterMark(t *testing.T) {
+	for _, tt := range []struct {
+		name, author, email string
+		signed              bool
+		want                string
+	}{
+		{"signed copy", "Maintainer", "maint@example.test", true, "adopted by Maintainer \u26bf <maint@example.test>"},
+		{"unsigned copy", "Maintainer", "maint@example.test", false, "adopted by Maintainer"},
+		{"forged copy", "Mallory", "mallory@example.test", false, "adopted by Mallory"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := newPRWorkspace(t)
+			testutil.AdoptedCopy(t, cache.Commit{RepoURL: prListURL, Branch: "gitmsg/review", AuthorName: tt.author, AuthorEmail: tt.email}, "review", "pull-request", tt.signed)
+			if err := review.InsertReviewItem(review.ReviewItem{RepoURL: prListURL, Hash: "c0de00000003", Branch: "gitmsg/review", Type: "pull-request", State: "open"}); err != nil {
+				t.Fatalf("InsertReviewItem() error = %v", err)
+			}
+			page := loadPRs(dir, tuicore.PagedQuery{Limit: 10})
+			if page.Err != nil || len(page.Rows) != 1 {
+				t.Fatalf("loadPRs() = %d rows, %v, want 1", len(page.Rows), page.Err)
+			}
+			rendered := tuicore.RenderCard(page.Rows[0].Item.ToCard(nil), tuicore.CardOptions{Width: 200, WrapWidth: 199})
+			if !strings.Contains(rendered, tt.want) {
+				t.Errorf("card:\n%s\nwant %q", rendered, tt.want)
+			}
+			if !tt.signed && strings.Contains(rendered, "\u26bf") {
+				t.Errorf("card of an unsigned copy shows the mark:\n%s", rendered)
+			}
+		})
 	}
 }

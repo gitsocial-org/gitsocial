@@ -1625,6 +1625,9 @@ func printIssueDetails(out io.Writer, issue pm.Issue) {
 	if issue.Adopts != "" {
 		fmt.Fprintf(out, "Adopted from: %s\n", issue.Adopts)
 	}
+	if issue.Adopter != nil {
+		fmt.Fprintf(out, "Adopted by: %s\n", FormatAuthorWithVerification(issue.Adopter.Name, issue.Adopter.Email, marks.Adopter))
+	}
 
 	if len(issue.Labels) > 0 {
 		var labelStrs []string

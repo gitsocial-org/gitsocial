@@ -400,8 +400,7 @@ func ShownAuthorCommits(base cache.Commit, ext, itemType string) []cache.Commit 
 	messages := []string{
 		"Imported by email\n\n" + header + `origin-author-email="bob@example.test"; origin-platform="github"; origin-time="not-a-date"; state="open"; v="0.1.0"`,
 		"Imported by name\n\n" + header + `origin-author-name="Carol"; origin-platform="github"; origin-time="2025-03-01T12:00:00+02:00"; state="open"; v="0.1.0"`,
-		"Adopted\n\n" + header + `adopts="https://example.test/ann/fork#commit:a11000000003@` + branch + `"; state="open"; v="0.1.0"` + "\n" +
-			`GitMsg-Ref: ext="` + ext + `"; type="` + itemType + `"; author="Ann"; email="ann@example.test"; time="2025-03-01T10:00:00Z"; ref="https://example.test/ann/fork#commit:a11000000003@` + branch + `"; v="0.1.0"` + "\n > Adopted",
+		CopyMessage(ext, itemType, branch),
 	}
 	commits := make([]cache.Commit, len(messages))
 	for i, message := range messages {
@@ -484,4 +483,27 @@ func EditedByAnother(t *testing.T, base cache.Commit, ext, itemType string) (edi
 		BoundCommit(t, c)
 	}
 	return string(base.RepoURL) + "#commit:a10000000001@" + branch, string(base.RepoURL) + "#commit:a10000000002@" + branch
+}
+
+// CopyMessage returns the message of an adopted copy of the original a11000000003 of Ann in her fork, with the section of the original.
+func CopyMessage(ext, itemType, branch string) string {
+	original := "https://example.test/ann/fork#commit:a11000000003@" + branch
+	return "Adopted\n\nGitMsg: ext=\"" + ext + "\"; type=\"" + itemType + "\"; adopts=\"" + original + "\"; state=\"open\"; v=\"0.1.0\"\n" +
+		`GitMsg-Ref: ext="` + ext + `"; type="` + itemType + `"; author="Ann"; email="ann@example.test"; time="2025-03-01T10:00:00Z"; ref="` + original + `"; v="0.1.0"` + "\n > Adopted"
+}
+
+// AdoptedCopy inserts the original of Ann in her fork, signed with a binding, and the copy c0de00000003 of it in the repository and the branch of base by the git author of base, signed with a binding when signed, and returns the reference of the copy.
+func AdoptedCopy(t *testing.T, base cache.Commit, ext, itemType string, signed bool) string {
+	t.Helper()
+	branch := base.Branch
+	at := time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)
+	BoundCommit(t, cache.Commit{Hash: "a11000000003", RepoURL: "https://example.test/ann/fork", Branch: branch, AuthorName: "Ann", AuthorEmail: "ann@example.test", Timestamp: at.Add(-time.Hour),
+		Message: "Adopted\n\nGitMsg: ext=\"" + ext + "\"; type=\"" + itemType + "\"; state=\"open\"; v=\"0.1.0\""})
+	c := cache.Commit{Hash: "c0de00000003", RepoURL: base.RepoURL, Branch: branch, AuthorName: base.AuthorName, AuthorEmail: base.AuthorEmail, Timestamp: at, Message: CopyMessage(ext, itemType, branch)}
+	if signed {
+		BoundCommit(t, c)
+	} else if err := cache.InsertCommits([]cache.Commit{c}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	return string(base.RepoURL) + "#commit:c0de00000003@" + branch
 }

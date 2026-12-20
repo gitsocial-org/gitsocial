@@ -76,6 +76,9 @@ func loadPRs(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 	for i, pr := range prs {
 		item := tuicore.NewItem(pr.ID, "review", "pull-request", pr.Timestamp, prItemData{PR: pr, ShowEmail: q.ShowEmail, UserEmail: ws.Email, WorkspaceURL: ws.RepoURL, HeadUnpushed: unpushed[pr.ID]})
 		item.VerifiedEmail, item.EditorVerifiedEmail = marks[commits[i]].Author, marks[commits[i]].Editor
+		if pr.Adopter != nil {
+			item.AdopterName, item.AdopterVerifiedEmail = pr.Adopter.Name, marks[commits[i]].Adopter
+		}
 		page.Rows[i] = tuicore.PagedRow{Item: item, Texts: []string{pr.Subject}, Mine: ws.Email == "" || resolve.SamePerson(pr.Author.Email, ws.Email)}
 	}
 	if len(prs) > 0 {

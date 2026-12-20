@@ -79,16 +79,18 @@ type ItemResolver func(itemID string) (DisplayItem, bool)
 // Item is a universal DisplayItem that wraps any extension data.
 // It uses registered CardRenderers to convert to Card format.
 type Item struct {
-	ID                  string    // Canonical ref: repo#commit:hash@branch
-	Ext                 string    // Extension: "social", "pm", etc.
-	Type                string    // Type within extension: "post", "issue", etc.
-	Time                time.Time // Item timestamp
-	Data                any       // Extension-specific data (social.Post, pm.Issue, etc.)
-	OriginalExt         string    // For cross-extension refs (e.g., social comment on pm issue)
-	OriginalType        string
-	OriginalID          string // ID of the referenced item for cross-extension navigation
-	VerifiedEmail       string // the email that the author mark of identity.VerifiedItem covers, as the load found it; "" for no mark
-	EditorVerifiedEmail string // the email that the editor mark covers, for a card that shows the editor
+	ID                   string    // Canonical ref: repo#commit:hash@branch
+	Ext                  string    // Extension: "social", "pm", etc.
+	Type                 string    // Type within extension: "post", "issue", etc.
+	Time                 time.Time // Item timestamp
+	Data                 any       // Extension-specific data (social.Post, pm.Issue, etc.)
+	OriginalExt          string    // For cross-extension refs (e.g., social comment on pm issue)
+	OriginalType         string
+	OriginalID           string // ID of the referenced item for cross-extension navigation
+	VerifiedEmail        string // the email that the author mark of identity.VerifiedItem covers, as the load found it; "" for no mark
+	EditorVerifiedEmail  string // the email that the editor mark covers, for a card that shows the editor
+	AdopterName          string // the adopter of a copy, for a card that shows the adopter
+	AdopterVerifiedEmail string // the email that the adopter mark covers
 }
 
 // ItemID returns the item's unique identifier.
@@ -113,6 +115,9 @@ func (i Item) ToCard(resolver ItemResolver) Card {
 	}
 	if i.EditorVerifiedEmail != "" {
 		card.Header.EditorVerifiedEmail = i.EditorVerifiedEmail
+	}
+	if i.AdopterName != "" {
+		card.Header.AdopterName, card.Header.AdopterVerifiedEmail = i.AdopterName, i.AdopterVerifiedEmail
 	}
 	return card
 }
@@ -297,22 +302,24 @@ func (c Card) Links(showStats bool) []CardLink {
 
 // CardHeader contains the title line information
 type CardHeader struct {
-	Title               string       // "Author Name" or "Issue #123"
-	TitleLink           *Location    // Navigation target when title is clicked
-	Subtitle            []HeaderPart // Structured subtitle parts joined with " · "
-	Badge               string       // Optional: "reposted", "replied", "closed", etc.
-	Icon                string       // TypeGlyph of the item, or a notification mark: "@", "*", "!"
-	IsMe                bool         // True if authored by current user (cyan title)
-	IsMutualFollow      bool         // True if mutual follow (gold title)
-	IsOwnRepo           bool         // True if item is from the workspace repository (cyan title)
-	IsAssigned          bool         // True if assigned to current user (purple title)
-	IsEdited            bool         // True if post has been edited
-	EditedBy            string       // Display name of last editor when distinct from the author
-	HasProposedEdits    bool         // True if a cross-repo edit proposes changes awaiting the owner's review
-	IsRetracted         bool         // True if post has been deleted
-	IsStale             bool         // True if commit no longer exists in live branch
-	VerifiedEmail       string       // the email that the binding of the commit covers; the ⚿ mark shows when it is set
-	EditorVerifiedEmail string       // the editor email that the binding of the latest edit by a distinct editor covers; the ⚿ mark next to EditedBy
+	Title                string       // "Author Name" or "Issue #123"
+	TitleLink            *Location    // Navigation target when title is clicked
+	Subtitle             []HeaderPart // Structured subtitle parts joined with " · "
+	Badge                string       // Optional: "reposted", "replied", "closed", etc.
+	Icon                 string       // TypeGlyph of the item, or a notification mark: "@", "*", "!"
+	IsMe                 bool         // True if authored by current user (cyan title)
+	IsMutualFollow       bool         // True if mutual follow (gold title)
+	IsOwnRepo            bool         // True if item is from the workspace repository (cyan title)
+	IsAssigned           bool         // True if assigned to current user (purple title)
+	IsEdited             bool         // True if post has been edited
+	EditedBy             string       // Display name of last editor when distinct from the author
+	HasProposedEdits     bool         // True if a cross-repo edit proposes changes awaiting the owner's review
+	IsRetracted          bool         // True if post has been deleted
+	IsStale              bool         // True if commit no longer exists in live branch
+	VerifiedEmail        string       // the email that the binding of the commit covers; the ⚿ mark shows when it is set
+	EditorVerifiedEmail  string       // the editor email that the binding of the latest edit by a distinct editor covers; the ⚿ mark next to EditedBy
+	AdopterName          string       // the git author of a copy that shows the author of its original, after the editor
+	AdopterVerifiedEmail string       // the email that the adopter mark covers; the ⚿ mark next to AdopterName
 }
 
 // BadgeStyle returns the style for the verified ⚿ badge, mirroring the
