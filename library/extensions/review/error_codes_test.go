@@ -26,7 +26,7 @@ func writeRawPR(t *testing.T, dir, subject string, opts CreatePROptions) string 
 	if err != nil {
 		t.Fatalf("write the pull request: %v", err)
 	}
-	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}, git.Unsigned); err != nil {
 		t.Fatalf("cache the pull request: %v", err)
 	}
 	return hash
@@ -668,7 +668,7 @@ func TestUpdatePR_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 	if err != nil {
 		t.Fatalf("write the pull request: %v", err)
 	}
-	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}, git.Unsigned); err != nil {
 		t.Fatalf("cache the pull request: %v", err)
 	}
 	subject := "Renamed"

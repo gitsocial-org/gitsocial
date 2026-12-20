@@ -212,7 +212,8 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		return failure[Post](result.InvalidArgument, err.Error())
 	}
 
-	hash, stored, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message, time.Time{})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, stored, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message, time.Time{}, signing)
 	if err != nil {
 		return failureWithDetails[Post]("COMMIT_ERROR", "create commit", err)
 	}
@@ -222,7 +223,7 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 	original := parseSocialRefField(originalID, "", branch)
 	replyTo := parseSocialRefField(replyToID, "", branch)
 
-	recordSocialCommit(SocialItem{
+	recordSocialCommit(ws, SocialItem{
 		RepoURL:         repoURL,
 		Hash:            hash,
 		Branch:          branch,
@@ -233,7 +234,7 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		ReplyToRepoURL:  replyTo.RepoURL,
 		ReplyToHash:     replyTo.Hash,
 		ReplyToBranch:   replyTo.Branch,
-	}, stored, author, authorTime)
+	}, stored, author, authorTime, signing)
 
 	return success(Post{
 		ID:              protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
@@ -372,6 +373,7 @@ type EditPostOptions struct {
 	Labels     *[]string
 	Origin     *protocol.Origin // the origin of the edit, such as the forge of an import
 	AuthorTime time.Time        // the author time of the edit, such as the forge time of an import; zero is the time of the commit
+	Imported   bool             // a write of the forge import, which has no signature
 }
 
 // EditPost creates a new version of an existing post with updated content.
@@ -429,9 +431,11 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		fields["labels"] = labelStr
 	}
 	var editTime time.Time
+	imported := false
 	if opts != nil {
 		protocol.ApplyOrigin(fields, opts.Origin)
 		editTime = opts.AuthorTime
+		imported = opts.Imported
 	}
 
 	header := protocol.Header{
@@ -449,12 +453,13 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		cache.WaitForSecondAfterLatestVersion(canonical)
 	}
 
-	hash, stored, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message, editTime)
+	signing := gitmsg.SigningOf(ws, imported)
+	hash, stored, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message, editTime, signing)
 	if err != nil {
 		return failureWithDetails[Post]("COMMIT_ERROR", "create commit", err)
 	}
 
-	recordSocialCommit(SocialItem{
+	recordSocialCommit(ws, SocialItem{
 		RepoURL:         repoURL,
 		Hash:            hash,
 		Branch:          branch,
@@ -465,7 +470,7 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		ReplyToRepoURL:  targetItem.ReplyToRepoURL,
 		ReplyToHash:     targetItem.ReplyToHash,
 		ReplyToBranch:   targetItem.ReplyToBranch,
-	}, stored, author, authorTime)
+	}, stored, author, authorTime, signing)
 
 	return success(Post{
 		ID:              protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
@@ -529,12 +534,13 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 	}
 
 	cache.WaitForSecondAfterLatestVersion(canonical)
-	hash, stored, author, authorTime, _, err := commitSocialMessage(ws, branch, message, time.Time{})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, stored, author, authorTime, _, err := commitSocialMessage(ws, branch, message, time.Time{}, signing)
 	if err != nil {
 		return failureWithDetails[bool]("COMMIT_ERROR", "create commit", err)
 	}
 
-	recordSocialCommit(SocialItem{
+	recordSocialCommit(ws, SocialItem{
 		RepoURL:         repoURL,
 		Hash:            hash,
 		Branch:          branch,
@@ -545,7 +551,7 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 		ReplyToRepoURL:  targetItem.ReplyToRepoURL,
 		ReplyToHash:     targetItem.ReplyToHash,
 		ReplyToBranch:   targetItem.ReplyToBranch,
-	}, stored, author, authorTime)
+	}, stored, author, authorTime, signing)
 
 	return success(true)
 }

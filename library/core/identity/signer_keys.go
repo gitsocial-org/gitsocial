@@ -93,7 +93,20 @@ func SignerKeyNow(dir string, repoURL protocol.RepoID, hash string) (string, str
 	return "", keyID, nil
 }
 
-// storeKeyNow sets the key that SignerKeyNow found on each row of the commit, also on a row that is "no key".
+// StoreKeyOfWrite stores the signer key of a commit that a writer of the user made and cached, with the local read and no request, so its item has the key with no fetch; a GPG commit with no stored key block gets a waiting row, an unsigned write reads nothing, and a failure is a warn line.
+func StoreKeyOfWrite(dir string, commit protocol.CommitKey, signing git.Signing) {
+	if signing != git.Signed {
+		return
+	}
+	keys, err := SignerKeys(dir, commit.RepoURL, []string{commit.Hash})
+	if err != nil {
+		log.Warn("store the signer key of a write", "repo", commit.RepoURL, "hash", commit.Hash, "error", err)
+		return
+	}
+	storeKeyNow(commit, keys[commit.Hash])
+}
+
+// storeKeyNow sets the key that SignerKeyNow or a write found on each row of the commit, also on a row that is "no key".
 func storeKeyNow(commit protocol.CommitKey, key string) {
 	short, err := protocol.NormalizeHash(commit.Hash)
 	if key == "" || commit.RepoURL == "" || err != nil {

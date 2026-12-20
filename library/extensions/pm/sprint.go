@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -38,13 +39,14 @@ func CreateSprint(ws gitmsg.Workspace, title, body string, opts CreateSprintOpti
 	if err != nil {
 		return result.Err[Sprint](result.InvalidArgument, err.Error())
 	}
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return result.Err[Sprint]("COMMIT_FAILED", err.Error())
 	}
 
 	repoURL := ws.RepoURL
-	if err := cacheSprintFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheSprintFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[Sprint]("CACHE_FAILED", err.Error())
 	}
 
@@ -138,12 +140,13 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 		return result.Err[Sprint](result.InvalidArgument, err.Error())
 	}
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return result.Err[Sprint]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheSprintFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheSprintFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[Sprint]("CACHE_FAILED", err.Error())
 	}
 
@@ -196,11 +199,12 @@ func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 
@@ -266,8 +270,8 @@ func buildSprintContent(title, body string, state SprintState, start, end time.T
 	return protocol.FormatMessage(content, header, refs)
 }
 
-// cacheSprintFromCommit caches one sprint commit as a core commit, its mentions and a PM item.
-func cacheSprintFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
+// cacheSprintFromCommit caches one sprint commit as a core commit, its mentions and a PM item, and stores the signer key of a signed write.
+func cacheSprintFromCommit(ws gitmsg.Workspace, row cache.RowKey, signing git.Signing) error {
 	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(ws.Dir, hash)
 	if err != nil {
@@ -285,6 +289,7 @@ func cacheSprintFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	}}); err != nil {
 		return fmt.Errorf("insert commit: %w", err)
 	}
+	identity.StoreKeyOfWrite(ws.Dir, row.CommitKey, signing)
 
 	msg := protocol.ParseMessage(commit.Message)
 	notifications.MentionProcessor()(*commit, msg, repoURL, branch)

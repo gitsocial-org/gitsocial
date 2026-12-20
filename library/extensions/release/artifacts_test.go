@@ -171,7 +171,7 @@ func TestExportArtifacts_nameOutsideTheDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}, git.Unsigned); err != nil {
 		t.Fatal(err)
 	}
 	parent := t.TempDir()

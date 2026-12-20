@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -58,6 +59,7 @@ type EditReleaseOptions struct {
 	Labels      *[]string
 	Origin      *protocol.Origin // the origin of the edit on its source platform; nil writes none
 	AuthorTime  time.Time        // the author time of the edit, such as the forge time of an import; zero is the time of the commit
+	Imported    bool             // a write of the forge import, which has no signature
 	// Attribution, when set, is appended as a provenance GitMsg-Ref (e.g. an acceptance
 	// recording "accepted from <fork> by <author>"). Not set by normal edits.
 	Attribution *protocol.Ref
@@ -79,13 +81,14 @@ func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateRelease
 		}
 	}
 	branch := ReleaseBranch
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return result.Err[Release]("COMMIT_FAILED", err.Error())
 	}
 
 	repoURL := ws.RepoURL
-	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[Release]("CACHE_FAILED", err.Error())
 	}
 
@@ -192,12 +195,13 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 	if opts.AuthorTime.IsZero() {
 		cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	}
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, AuthorTime: opts.AuthorTime, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, opts.Imported)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, AuthorTime: opts.AuthorTime, Signing: signing})
 	if err != nil {
 		return result.Err[Release]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[Release]("CACHE_FAILED", err.Error())
 	}
 
@@ -232,11 +236,12 @@ func RetractRelease(ws gitmsg.Workspace, releaseRef string) Result[bool] {
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 	return result.Ok(true)
@@ -440,8 +445,8 @@ func buildReleaseContent(subject, body string, opts CreateReleaseOptions, editsR
 	return protocol.FormatMessage(content, header, refs)
 }
 
-// cacheReleaseFromCommit caches one release commit as a core commit, its mentions and a release item.
-func cacheReleaseFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
+// cacheReleaseFromCommit caches one release commit as a core commit, its mentions and a release item, and stores the signer key of a signed write.
+func cacheReleaseFromCommit(ws gitmsg.Workspace, row cache.RowKey, signing git.Signing) error {
 	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(ws.Dir, hash)
 	if err != nil {
@@ -459,6 +464,7 @@ func cacheReleaseFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	}}); err != nil {
 		return fmt.Errorf("insert commit: %w", err)
 	}
+	identity.StoreKeyOfWrite(ws.Dir, row.CommitKey, signing)
 
 	msg := protocol.ParseMessage(commit.Message)
 	notifications.MentionProcessor()(*commit, msg, repoURL, branch)

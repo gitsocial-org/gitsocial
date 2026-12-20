@@ -58,11 +58,12 @@ func CreateFeedback(ws gitmsg.Workspace, content string, opts CreateFeedbackOpti
 	if err != nil {
 		return result.Err[Feedback](result.InvalidArgument, err.Error())
 	}
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: commitContent, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: commitContent, Signing: signing})
 	if err != nil {
 		return result.Err[Feedback]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[Feedback]("CACHE_FAILED", err.Error())
 	}
 
@@ -153,12 +154,13 @@ func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedback
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: commitContent, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: commitContent, Signing: signing})
 	if err != nil {
 		return result.Err[Feedback]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[Feedback]("CACHE_FAILED", err.Error())
 	}
 
@@ -192,11 +194,12 @@ func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 	return result.Ok(true)

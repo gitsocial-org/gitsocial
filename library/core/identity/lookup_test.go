@@ -492,3 +492,21 @@ func TestResolveWaiting_writesTheBinding(t *testing.T) {
 		}
 	})
 }
+
+// TestStoreKeyOfWrite_sendsNoRequest: a signed GPG write of the user whose key has no stored block sends no request to the forge, and leaves a waiting row for the next fetch.
+func TestStoreKeyOfWrite_sendsNoRequest(t *testing.T) {
+	const email = "ada@users.noreply.github.com"
+	f := &lookupForge{blocks: map[string]string{}, answers: map[string]*forge.CommitVerification{}}
+	dir, home, repoURL := waitingRepo(t, f, "ada", email)
+	commit := testutil.GPGSignedCommit(t, home, dir, "signed\n", testutil.GPGKeyOptions{})
+	f.blocks["ada"] = commit.Block
+	insertTestCommit(t, repoURL, commit.Hash, email, time.Now())
+	withNoGPG(t, dir)
+	StoreKeyOfWrite(dir, protocol.CommitKey{RepoURL: repoURL, Hash: commit.Hash[:12]}, git.Signed)
+	if logins, shas := f.requests(); len(logins) != 0 || len(shas) != 0 {
+		t.Errorf("requests = %v, %v, want none", logins, shas)
+	}
+	if got := waitingHashes(t, repoURL); !slices.Equal(got, []string{commit.Hash[:12]}) {
+		t.Errorf("waiting rows = %v, want %s", got, commit.Hash[:12])
+	}
+}

@@ -234,7 +234,7 @@ func TestUpdateIssue_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 	if err != nil {
 		t.Fatalf("write the issue: %v", err)
 	}
-	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}, git.Unsigned); err != nil {
 		t.Fatalf("cache the issue: %v", err)
 	}
 	if r := RetractIssue(gitmsg.ReadWorkspace(workdir), blocked.Data.ID); !r.Success {

@@ -45,7 +45,7 @@ func TestMemoWriters_refuseAnEmptySubject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("commit: %v", err)
 	}
-	if err := cacheMemoFromCommit(ws.Dir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: MemoBranch}, TierProject); err != nil {
+	if err := cacheMemoFromCommit(ws.Dir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: MemoBranch}, TierProject, git.Unsigned); err != nil {
 		t.Fatalf("cache: %v", err)
 	}
 	body := "Notes"

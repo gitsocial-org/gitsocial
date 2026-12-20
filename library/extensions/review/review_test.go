@@ -375,7 +375,7 @@ func TestPROperations(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}
-		err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: hash}, Branch: "gitmsg/review"})
+		err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: hash}, Branch: "gitmsg/review"}, git.Unsigned)
 		if err != nil {
 			t.Fatalf("cacheReviewFromCommit() error = %v", err)
 		}
@@ -395,7 +395,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("CacheReviewFromCommit_gitError", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		err := cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: "nonexistenthash"}, Branch: "gitmsg/review"})
+		err := cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: "nonexistenthash"}, Branch: "gitmsg/review"}, git.Unsigned)
 		if err == nil {
 			t.Error("should fail with invalid hash")
 		}
@@ -409,7 +409,7 @@ func TestPROperations(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}
-		err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: hash}, Branch: "gitmsg/review"})
+		err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: hash}, Branch: "gitmsg/review"}, git.Unsigned)
 		if err != nil {
 			t.Fatalf("cacheReviewFromCommit() error = %v", err)
 		}
@@ -480,7 +480,7 @@ func TestCacheReviewFromCommit_cacheError(t *testing.T) {
 		cache.Open(testCacheDir)
 	})
 
-	err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: hash}, Branch: "gitmsg/review"})
+	err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: hash}, Branch: "gitmsg/review"}, git.Unsigned)
 	if err == nil {
 		t.Error("should fail with cache not open")
 	}
@@ -555,7 +555,7 @@ func TestCommitFailedPaths(t *testing.T) {
 	t.Run("CacheReviewFromCommit_gitGetCommitError", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		err := cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: "abc123456789"}, Branch: "gitmsg/review"})
+		err := cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: "abc123456789"}, Branch: "gitmsg/review"}, git.Unsigned)
 		if err == nil {
 			t.Error("should fail when workdir is not a git repo")
 		}
@@ -679,7 +679,7 @@ func TestMergeOperations(t *testing.T) {
 		if err != nil {
 			t.Fatalf("write the pull request: %v", err)
 		}
-		if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
+		if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}, git.Unsigned); err != nil {
 			t.Fatalf("cache the pull request: %v", err)
 		}
 		if mergeRes := MergePR(gitmsg.ReadWorkspace(dir), hash, MergeStrategyFF); !mergeRes.Success {

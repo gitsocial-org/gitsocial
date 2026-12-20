@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
@@ -53,11 +54,12 @@ func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOption
 	if err != nil {
 		return result.Err[Memo](writeErrorCode(err, "TIER_INIT_FAILED"), err.Error())
 	}
-	hash, err := git.CreateCommitOnBranch(repoDir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := tierSigning(ws, tier)
+	hash, err := git.CreateCommitOnBranch(repoDir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, tier); err != nil {
+	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, tier, signing); err != nil {
 		return result.Err[Memo]("CACHE_FAILED", err.Error())
 	}
 	item, err := GetMemoItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
@@ -134,11 +136,12 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 		return result.Err[Memo](result.InvalidArgument, err.Error())
 	}
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(repoDir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := tierSigning(ws, sourceTier)
+	hash, err := git.CreateCommitOnBranch(repoDir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, sourceTier); err != nil {
+	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, sourceTier, signing); err != nil {
 		return result.Err[Memo]("CACHE_FAILED", err.Error())
 	}
 	item, err := GetMemoItem(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
@@ -178,14 +181,23 @@ func RetractMemo(ws gitmsg.Workspace, memoRef string) Result[bool] {
 		return result.Err[bool](result.InvalidArgument, err.Error())
 	}
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(repoDir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := tierSigning(ws, sourceTier)
+	hash, err := git.CreateCommitOnBranch(repoDir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, sourceTier); err != nil {
+	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, sourceTier, signing); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 	return result.Ok(true)
+}
+
+// tierSigning returns the signing of a write of the user on a tier: a project memo by gitmsg.SigningOf, a memo of a repository of the machine with no signature.
+func tierSigning(ws gitmsg.Workspace, tier Tier) git.Signing {
+	if tier == TierProject {
+		return gitmsg.SigningOf(ws, false)
+	}
+	return git.Unsigned
 }
 
 // memoRepository returns the repository path and the cache identity that an edit of a memo writes to: the session repository of the memo itself for the session tier, else the repository of the tier.
@@ -256,8 +268,8 @@ func labelsEqual(a, b []string) bool {
 	return social.JoinLabels(a) == social.JoinLabels(b)
 }
 
-// cacheMemoFromCommit reads a freshly-written commit and inserts it into cache, with its mentions for the project tier.
-func cacheMemoFromCommit(repoDir string, row cache.RowKey, tier Tier) error {
+// cacheMemoFromCommit reads a freshly-written commit and inserts it into cache, with its mentions for the project tier, and stores the signer key of a signed write.
+func cacheMemoFromCommit(repoDir string, row cache.RowKey, tier Tier, signing git.Signing) error {
 	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(repoDir, hash)
 	if err != nil {
@@ -274,6 +286,7 @@ func cacheMemoFromCommit(repoDir string, row cache.RowKey, tier Tier) error {
 	}}); err != nil {
 		return fmt.Errorf("insert commit: %w", err)
 	}
+	identity.StoreKeyOfWrite(repoDir, row.CommitKey, signing)
 
 	msg := protocol.ParseMessage(commit.Message)
 	if tier == TierProject {

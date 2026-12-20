@@ -80,7 +80,7 @@ func TestCacheReleaseFromCommit_typeRule(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}
-		if err := cacheReleaseFromCommit(gitmsg.ReadWorkspace(workdir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: ReleaseBranch}); err != nil {
+		if err := cacheReleaseFromCommit(gitmsg.ReadWorkspace(workdir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: ReleaseBranch}, git.Unsigned); err != nil {
 			t.Fatalf("cacheReleaseFromCommit() error = %v", err)
 		}
 	}
@@ -103,7 +103,7 @@ func TestCacheReleaseFromCommit_refKey(t *testing.T) {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
 	ws := gitmsg.ReadWorkspace(workdir)
-	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}); err != nil {
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}, git.Unsigned); err != nil {
 		t.Fatalf("cacheReleaseFromCommit: %v", err)
 	}
 	v, err := cache.GetCanonical(protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash})

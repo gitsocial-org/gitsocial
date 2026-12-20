@@ -110,7 +110,7 @@ func TestAdoptPR_storedValueWithALineBreak(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cacheReviewFromCommit(bws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: bws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReviewFromCommit(bws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: bws.RepoURL, Hash: hash}, Branch: branch}, git.Unsigned); err != nil {
 		t.Fatal(err)
 	}
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {

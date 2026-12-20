@@ -45,7 +45,7 @@ func TestPRWriters_refuseAnEmptySubject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("commit: %v", err)
 	}
-	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReviewBranch}); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReviewBranch}, git.Unsigned); err != nil {
 		t.Fatalf("cache: %v", err)
 	}
 	if res := ConvertToDraft(ws, protocol.CreateRef(protocol.RefTypeCommit, hash, "", ReviewBranch)); !res.Success {

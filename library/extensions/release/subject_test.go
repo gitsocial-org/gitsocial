@@ -44,7 +44,7 @@ func TestReleaseWriters_refuseAnEmptySubject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("commit: %v", err)
 	}
-	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}); err != nil {
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}, git.Unsigned); err != nil {
 		t.Fatalf("cache: %v", err)
 	}
 	body := "Notes"

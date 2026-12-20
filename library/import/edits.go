@@ -99,7 +99,7 @@ func editPM(opts Options, plan *PMPlan, mapping *MappingFile, created map[string
 		if forge && opts.Verbose {
 			fmt.Printf("  pm  update milestone: %s\n", m.Title)
 		}
-		upd.AuthorTime = editTime(opts.Workspace, hash, time.Time{})
+		upd.AuthorTime, upd.Imported = editTime(opts.Workspace, hash, time.Time{}), true
 		if res := pm.UpdateMilestone(opts.Workspace, itemRef(hash), upd); !res.Success {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: m.ExternalID, Type: "milestone-edit", Message: res.Error.Message})
 			continue
@@ -136,6 +136,7 @@ func editPM(opts Options, plan *PMPlan, mapping *MappingFile, created map[string
 		if forge && opts.Verbose {
 			fmt.Printf("  pm  update issue #%d: %s\n", issue.Number, issue.Title)
 		}
+		upd.Imported = true
 		res := pm.UpdateIssue(opts.Workspace, itemRef(hash), upd)
 		// A parent that the writer refuses does not stop the other fields of the edit.
 		if !res.Success && res.Error.Code == pm.CodeInvalidParent && upd.Parent != nil && hasFieldsBesidesParent(upd) {
@@ -354,7 +355,7 @@ func editReview(opts Options, plan *ReviewPlan, mapping *MappingFile, created ma
 		if forge && opts.Verbose {
 			fmt.Printf("  review  update PR #%d: %s\n", pr.Number, pr.Title)
 		}
-		upd.AuthorTime = editTime(opts.Workspace, hash, prEventTime(pr, upd))
+		upd.AuthorTime, upd.Imported = editTime(opts.Workspace, hash, prEventTime(pr, upd)), true
 		if res := review.UpdatePR(opts.Workspace, itemRef(hash), upd); !res.Success {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: pr.ExternalID, Type: "pr-edit", Message: res.Error.Message})
 			continue
@@ -536,7 +537,7 @@ func updateRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats 
 			fmt.Printf("  release  update: %s\n", r.Name)
 		}
 		upd.Origin = buildStateChangeOrigin("", "", time.Time{}, platform, opts.RepoURL, platformPath(platform, "release", r.Tag))
-		upd.AuthorTime = editTime(opts.Workspace, hash, time.Time{})
+		upd.AuthorTime, upd.Imported = editTime(opts.Workspace, hash, time.Time{}), true
 		if res := releasepkg.EditRelease(opts.Workspace, itemRef(hash), upd); !res.Success {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: r.ExternalID, Type: "release-update", Message: res.Error.Message})
 			continue
@@ -573,7 +574,7 @@ func updateSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 			fmt.Printf("  social  update post: %s\n", text.Fit(post.Content, 60))
 		}
 		origin := buildStateChangeOrigin("", "", time.Time{}, platform, opts.RepoURL, platformPath(platform, "post", post.ExternalID))
-		if res := social.EditPost(opts.Workspace, itemRef(hash), post.Content, &social.EditPostOptions{Origin: origin, AuthorTime: editTime(opts.Workspace, hash, time.Time{})}); !res.Success {
+		if res := social.EditPost(opts.Workspace, itemRef(hash), post.Content, &social.EditPostOptions{Origin: origin, AuthorTime: editTime(opts.Workspace, hash, time.Time{}), Imported: true}); !res.Success {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: post.ExternalID, Type: "social-update", Message: res.Error.Message})
 			continue
 		}

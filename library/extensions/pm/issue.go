@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
@@ -57,11 +58,12 @@ func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOpti
 	if err != nil {
 		return result.Err[Issue](result.InvalidArgument, err.Error())
 	}
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return result.Err[Issue]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[Issue]("CACHE_FAILED", err.Error())
 	}
 
@@ -152,6 +154,7 @@ type UpdateIssueOptions struct {
 	Body       *string
 	Origin     *protocol.Origin
 	AuthorTime time.Time // the author time of the edit, such as the forge time of an import; zero is the time of the commit
+	Imported   bool      // a write of the forge import, which has no signature
 	// Attribution, when set, is appended as a provenance GitMsg-Ref (e.g. an acceptance
 	// recording "accepted from <fork> by <author>"). Not set by normal edits.
 	Attribution *protocol.Ref
@@ -323,12 +326,13 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 	if opts.AuthorTime.IsZero() && !adopt {
 		cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	}
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, AuthorTime: opts.AuthorTime, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, opts.Imported)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, AuthorTime: opts.AuthorTime, Signing: signing})
 	if err != nil {
 		return result.Err[Issue]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[Issue]("CACHE_FAILED", err.Error())
 	}
 	if adopt {
@@ -393,11 +397,12 @@ func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 
@@ -483,8 +488,8 @@ func buildIssueContentWithEdits(subject, body string, opts CreateIssueOptions, e
 	return protocol.FormatMessage(content, header, refs)
 }
 
-// cacheIssueFromCommit caches one issue commit as a core commit, its mentions and a PM item.
-func cacheIssueFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
+// cacheIssueFromCommit caches one issue commit as a core commit, its mentions and a PM item, and stores the signer key of a signed write.
+func cacheIssueFromCommit(ws gitmsg.Workspace, row cache.RowKey, signing git.Signing) error {
 	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(ws.Dir, hash)
 	if err != nil {
@@ -503,6 +508,7 @@ func cacheIssueFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	}}); err != nil {
 		return fmt.Errorf("insert commit: %w", err)
 	}
+	identity.StoreKeyOfWrite(ws.Dir, row.CommitKey, signing)
 
 	msg := protocol.ParseMessage(commit.Message)
 	notifications.MentionProcessor()(*commit, msg, repoURL, branch)

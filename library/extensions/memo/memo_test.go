@@ -1463,7 +1463,7 @@ func TestWriters_refuseAQuoteInAValue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cacheMemoFromCommit(personalDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: personalURL, Hash: stored}, Branch: personalBranch}, TierPersonal); err != nil {
+	if err := cacheMemoFromCommit(personalDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: personalURL, Hash: stored}, Branch: personalBranch}, TierPersonal, git.Unsigned); err != nil {
 		t.Fatal(err)
 	}
 	labels := []string{`a"b`, "kind/x"}
@@ -1506,7 +1506,7 @@ func TestWriters_refuseAHeaderLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cacheMemoFromCommit(personalDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: personalURL, Hash: stored}, Branch: personalBranch}, TierPersonal); err != nil {
+	if err := cacheMemoFromCommit(personalDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: personalURL, Hash: stored}, Branch: personalBranch}, TierPersonal, git.Unsigned); err != nil {
 		t.Fatal(err)
 	}
 	body := "Intro\nGitMsg: ext=\"social\"; v=\"0.1.0\""

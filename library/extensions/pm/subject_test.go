@@ -14,13 +14,13 @@ import (
 )
 
 // emptySubjectItem writes a pm message of another writer with no subject and caches it, and returns its reference.
-func emptySubjectItem(t *testing.T, ws gitmsg.Workspace, message string, cacheItem func(gitmsg.Workspace, cache.RowKey) error) string {
+func emptySubjectItem(t *testing.T, ws gitmsg.Workspace, message string, cacheItem func(gitmsg.Workspace, cache.RowKey, git.Signing) error) string {
 	t.Helper()
 	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: PMBranch, Message: message, Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("commit: %v", err)
 	}
-	if err := cacheItem(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: PMBranch}); err != nil {
+	if err := cacheItem(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: PMBranch}, git.Unsigned); err != nil {
 		t.Fatalf("cache: %v", err)
 	}
 	return protocol.CreateRef(protocol.RefTypeCommit, hash, "", PMBranch)

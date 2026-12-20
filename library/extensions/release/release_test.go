@@ -470,7 +470,7 @@ func TestCacheReleaseFromCommit_nonRelease(t *testing.T) {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
 
-	err = cacheReleaseFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: hash}, Branch: "gitmsg/release"})
+	err = cacheReleaseFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: hash}, Branch: "gitmsg/release"}, git.Unsigned)
 	if err != nil {
 		t.Fatalf("cacheReleaseFromCommit() error = %v", err)
 	}
@@ -493,7 +493,7 @@ func TestCacheReleaseFromCommit_cacheError(t *testing.T) {
 		cache.Open(testCacheDir)
 	})
 
-	err = cacheReleaseFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: hash}, Branch: "gitmsg/release"})
+	err = cacheReleaseFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: hash}, Branch: "gitmsg/release"}, git.Unsigned)
 	if err == nil {
 		t.Error("should fail with cache not open")
 	}
@@ -510,7 +510,7 @@ func TestCacheReleaseFromCommit_crossRepoEdit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
-	cacheReleaseFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: origHash}, Branch: branch})
+	cacheReleaseFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: origHash}, Branch: branch}, git.Unsigned)
 
 	crossRepoRef := "https://github.com/other/repo#commit:" + origHash + "@" + branch
 	editContent := "Edited\n\n" + `GitMsg: ext="release"; tag="v1.0.1"; edits="` + crossRepoRef + `"; v="0.1.0"`
@@ -518,7 +518,7 @@ func TestCacheReleaseFromCommit_crossRepoEdit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
-	if err := cacheReleaseFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: editHash}, Branch: branch}); err != nil {
+	if err := cacheReleaseFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: editHash}, Branch: branch}, git.Unsigned); err != nil {
 		t.Fatalf("cacheReleaseFromCommit() error = %v", err)
 	}
 }
@@ -757,7 +757,7 @@ func TestEditRelease_versionForm(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
-	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}); err != nil {
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}, git.Unsigned); err != nil {
 		t.Fatalf("cacheReleaseFromCommit() error = %v", err)
 	}
 	body, same := "Notes", "nightly"
@@ -866,7 +866,7 @@ func TestEditRelease_tagOfAnotherRelease(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
-	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}); err != nil {
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}, git.Unsigned); err != nil {
 		t.Fatalf("cacheReleaseFromCommit() error = %v", err)
 	}
 	body, tag, version := "Notes", "nightly", "nightly"
@@ -957,7 +957,7 @@ func TestEditRelease_artifactNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}); err != nil {
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}, git.Unsigned); err != nil {
 		t.Fatal(err)
 	}
 	subject, same, sameURL := "Edited", []string{"../x"}, "javascript:x"

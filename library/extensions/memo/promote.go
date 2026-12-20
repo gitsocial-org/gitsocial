@@ -59,11 +59,12 @@ func PromoteMemo(ws gitmsg.Workspace, memoRef string, target Tier) Result[Memo] 
 	if terr != nil {
 		return result.Err[Memo]("TIER_INIT_FAILED", terr.Error())
 	}
-	hash, err := git.CreateCommitOnBranch(repoDir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := tierSigning(ws, target)
+	hash, err := git.CreateCommitOnBranch(repoDir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, target); err != nil {
+	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, target, signing); err != nil {
 		return result.Err[Memo]("CACHE_FAILED", err.Error())
 	}
 	item, err := GetMemoItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})

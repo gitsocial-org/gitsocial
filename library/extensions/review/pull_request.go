@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -73,11 +74,12 @@ func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) R
 	if err != nil {
 		return result.Err[PullRequest](result.InvalidArgument, err.Error())
 	}
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[PullRequest]("CACHE_FAILED", err.Error())
 	}
 
@@ -208,6 +210,7 @@ type UpdatePROptions struct {
 	MergeHead   *string
 	Origin      *protocol.Origin
 	AuthorTime  time.Time     // the author time of the edit, such as the forge time of an import; zero is the time of the commit
+	Imported    bool          // a write of the forge import, which has no signature
 	Attribution *protocol.Ref // a provenance reference, set by an acceptance and by nothing else
 }
 
@@ -369,12 +372,13 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 	if opts.AuthorTime.IsZero() {
 		cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	}
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, AuthorTime: opts.AuthorTime, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, opts.Imported)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, AuthorTime: opts.AuthorTime, Signing: signing})
 	if err != nil {
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[PullRequest]("CACHE_FAILED", err.Error())
 	}
 
@@ -453,11 +457,12 @@ func homeForkPR(ws gitmsg.Workspace, prRef string, existing *ReviewItem, pr Pull
 	if err != nil {
 		return "", &result.Error{Code: result.InvalidArgument, Message: "copy fork PR: " + err.Error()}
 	}
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return "", &result.Error{Code: "COMMIT_FAILED", Message: "copy fork PR: " + err.Error()}
 	}
-	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return "", &result.Error{Code: "COMMIT_FAILED", Message: "cache copied PR: " + err.Error()}
 	}
 	return hash, nil
@@ -886,11 +891,12 @@ func RetractPR(ws gitmsg.Workspace, prRef string) Result[bool] {
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: signing})
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, signing); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 	return result.Ok(true)
@@ -1096,8 +1102,8 @@ func buildPRContentWithState(subject, body string, opts CreatePROptions, editsRe
 	return protocol.FormatMessage(content, header, refs)
 }
 
-// cacheReviewFromCommit inserts a freshly written commit, its mentions and the review item it carries.
-func cacheReviewFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
+// cacheReviewFromCommit inserts a freshly written commit, its mentions and the review item it carries, and stores the signer key of a signed write.
+func cacheReviewFromCommit(ws gitmsg.Workspace, row cache.RowKey, signing git.Signing) error {
 	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(ws.Dir, hash)
 	if err != nil {
@@ -1118,6 +1124,7 @@ func cacheReviewFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	}}); err != nil {
 		return fmt.Errorf("insert commit: %w", err)
 	}
+	identity.StoreKeyOfWrite(ws.Dir, row.CommitKey, signing)
 
 	msg := protocol.ParseMessage(commit.Message)
 	notifications.MentionProcessor()(*commit, msg, repoURL, branch)

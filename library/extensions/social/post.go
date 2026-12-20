@@ -145,17 +145,18 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 		return failure[Post](result.InvalidArgument, err.Error())
 	}
 
-	hash, stored, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message, time.Time{})
+	signing := gitmsg.SigningOf(ws, false)
+	hash, stored, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message, time.Time{}, signing)
 	if err != nil {
 		return failureWithDetails[Post]("COMMIT_ERROR", "create commit", err)
 	}
 
-	recordSocialCommit(SocialItem{
+	recordSocialCommit(ws, SocialItem{
 		RepoURL: repoURL,
 		Hash:    hash,
 		Branch:  branch,
 		Type:    "post",
-	}, stored, author, authorTime)
+	}, stored, author, authorTime, signing)
 
 	return success(Post{
 		ID:              protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
@@ -211,9 +212,9 @@ func WriteBranch(ws gitmsg.Workspace) (string, error) {
 	return gitmsg.GetExtBranch(ws.Dir, "social"), nil
 }
 
-// commitSocialMessage commits a message on the social branch at the author time at (zero is the time of the commit) and reads back the message as git gives it, its author, its author time and its push state.
-func commitSocialMessage(ws gitmsg.Workspace, branch, message string, at time.Time) (string, string, resolve.Author, time.Time, bool, error) {
-	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: message, AuthorTime: at, Signing: git.Unsigned})
+// commitSocialMessage commits a message on the social branch at the author time at (zero is the time of the commit) with the signing of its writer, and reads back the message as git gives it, its author, its author time and its push state.
+func commitSocialMessage(ws gitmsg.Workspace, branch, message string, at time.Time, signing git.Signing) (string, string, resolve.Author, time.Time, bool, error) {
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: message, AuthorTime: at, Signing: signing})
 	if err != nil {
 		return "", "", resolve.Author{}, time.Time{}, false, fmt.Errorf("create commit on %s: %w", branch, err)
 	}
@@ -231,8 +232,8 @@ func commitSocialMessage(ws gitmsg.Workspace, branch, message string, at time.Ti
 	return hash, message, author, authorTime, isUnpushed, nil
 }
 
-// recordSocialCommit caches a written commit, its mentions and its social item.
-func recordSocialCommit(item SocialItem, message string, author resolve.Author, timestamp time.Time) {
+// recordSocialCommit caches a commit that a writer made in the workspace, its mentions and its social item, and stores the signer key of a signed write.
+func recordSocialCommit(ws gitmsg.Workspace, item SocialItem, message string, author resolve.Author, timestamp time.Time, signing git.Signing) {
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash:        item.Hash,
 		RepoURL:     item.RepoURL,
@@ -244,6 +245,7 @@ func recordSocialCommit(item SocialItem, message string, author resolve.Author, 
 	}}); err != nil {
 		log.Warn("insert commit failed", "hash", item.Hash, "error", err)
 	}
+	identity.StoreKeyOfWrite(ws.Dir, protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash}, signing)
 	notifications.MentionProcessor()(git.Commit{Hash: item.Hash, Message: message}, protocol.ParseMessage(message), item.RepoURL, item.Branch)
 	if err := InsertSocialItem(item); err != nil {
 		log.Warn("insert social item failed", "hash", item.Hash, "error", err)
