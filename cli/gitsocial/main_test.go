@@ -3,6 +3,7 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,7 +56,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// setupHarnessHome creates the harness directory, points the process environment at it and removes each variable that names a GitSocial path outside it.
+// setupHarnessHome creates the harness directory, points the process environment at it, gives each child binary a closed proxy, and removes each variable that names a GitSocial path outside it.
 func setupHarnessHome() error {
 	root, err := os.MkdirTemp("", "gitsocial-cli-test-*")
 	if err != nil {
@@ -67,11 +68,20 @@ func setupHarnessHome() error {
 	if err := os.MkdirAll(harnessHome, 0o755); err != nil {
 		return err
 	}
+	proxy, err := closedLocalAddress()
+	if err != nil {
+		return err
+	}
 	for key, value := range map[string]string{
 		"HOME":                harnessHome,
 		"XDG_CONFIG_HOME":     filepath.Join(harnessHome, ".config"),
 		"XDG_CACHE_HOME":      filepath.Join(harnessHome, ".cache"),
 		"GIT_TERMINAL_PROMPT": "0",
+		"HTTPS_PROXY":         proxy,
+		"https_proxy":         proxy,
+		"HTTP_PROXY":          proxy,
+		"http_proxy":          proxy,
+		"NO_PROXY":            "127.0.0.1,localhost",
 	} {
 		if err := os.Setenv(key, value); err != nil {
 			return err
@@ -83,6 +93,16 @@ func setupHarnessHome() error {
 		}
 	}
 	return setupCoverDir()
+}
+
+// closedLocalAddress returns the URL of a loopback port that nothing listens on, the proxy of each child binary, so a child sends no request to a network host.
+func closedLocalAddress() (string, error) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", fmt.Errorf("listen on a loopback port: %w", err)
+	}
+	address := "http://" + listener.Addr().String()
+	return address, listener.Close()
 }
 
 // setupCoverDir points the child processes at the directory a coverage run names in GITSOCIAL_COVERDIR.

@@ -71,16 +71,10 @@ CREATE INDEX IF NOT EXISTS idx_core_verified_bindings_email ON core_verified_bin
 // inflight de-duplicates concurrent verification attempts for the same binding.
 var inflight sync.Map
 
-// dnsEnabled controls whether the DNS well-known source is consulted and
-// whether cached DNS bindings count toward IsVerified/IsVerifiedCommit lookups.
-// Default is false — domain attestation is opt-in. Toggled via
-// SetDNSVerificationEnabled (called from the settings load path).
+// dnsEnabled tells whether a pass asks the domain source and a dns row gives a badge; the settings load sets it, true by default.
 var dnsEnabled atomic.Bool
 
-// SetDNSVerificationEnabled toggles whether the DNS well-known source is
-// consulted and whether cached DNS bindings satisfy IsVerified lookups.
-// The default is false; callers (CLI startup, settings save) call this to
-// reflect user preference.
+// SetDNSVerificationEnabled sets the domain source policy from identity.dns_verification, whose default is true.
 func SetDNSVerificationEnabled(enabled bool) { dnsEnabled.Store(enabled) }
 
 // IsDNSVerificationEnabled returns the current DNS verification policy.

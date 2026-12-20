@@ -276,23 +276,27 @@ func TestListAll_carriesRegistryDescriptions(t *testing.T) {
 	}
 }
 
+// TestIdentityDNSVerification: a new install has the domain source on, and Set turns it off and on.
 func TestIdentityDNSVerification(t *testing.T) {
 	s := DefaultSettings()
-	if s.Identity.DNSVerification {
-		t.Error("identity.dns_verification should default to false")
+	if !s.Identity.DNSVerification {
+		t.Error("identity.dns_verification should default to true")
 	}
 	got, ok := Get(s, "identity.dns_verification")
-	if !ok || got != "false" {
-		t.Errorf("Get(identity.dns_verification) = (%q, %v); want (\"false\", true)", got, ok)
+	if !ok || got != "true" {
+		t.Errorf("Get(identity.dns_verification) = (%q, %v); want (\"true\", true)", got, ok)
 	}
-	if err := Set(s, "identity.dns_verification", "true"); err != nil {
+	if spec, ok := Lookup("identity.dns_verification"); !ok || spec.Default != "true" {
+		t.Errorf("registry default = (%q, %v); want (\"true\", true)", spec.Default, ok)
+	}
+	if err := Set(s, "identity.dns_verification", "false"); err != nil {
 		t.Fatalf("Set: %v", err)
 	}
-	if !s.Identity.DNSVerification {
-		t.Error("Set should have flipped the field to true")
+	if s.Identity.DNSVerification {
+		t.Error("Set should have flipped the field to false")
 	}
-	if got, _ := Get(s, "identity.dns_verification"); got != "true" {
-		t.Errorf("after Set, Get = %q; want \"true\"", got)
+	if got, _ := Get(s, "identity.dns_verification"); got != "false" {
+		t.Errorf("after Set, Get = %q; want \"false\"", got)
 	}
 	if err := Set(s, "identity.dns_verification", "garbage"); err == nil {
 		t.Error("Set should reject non-boolean values")

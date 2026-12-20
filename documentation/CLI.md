@@ -335,7 +335,7 @@ gitsocial id resolve <email>
 
 `<commit>` is a hash or another revision name, such as `HEAD` or a branch. A GPG signature from a key that is not in your keyring gets the key block of its key id from the forge of the repository, in the order of the [lookup](IDENTITY.md#sources). When the forge gives no block with the key, the error is `the key <key id> is not in the keyring, and the forge gave no key`. When the command finds the key, it stores it, so the TUI shows the badge of the commit.
 
-The domain source is off by default. To enable it, run `gitsocial settings set identity.dns_verification true`. When it is on and no forge attests the commit, `id verify` asks the domain file of the author email at once, also within 24 hours of the last request, and prints `Verified: <email> (<format>, source: dns)` when the file has the key. A host that gives no answer prints `Unverified: no answer from <host>` with exit code 1, unless the pair already has a domain binding. `id resolve` asks the domain file each time, also when the domain source is off.
+The domain source is on by default. To turn it off, run `gitsocial settings set identity.dns_verification false`. When it is on and no forge attests the commit, `id verify` asks the domain file of the author email at once, also within 24 hours of the last request, and prints `Verified: <email> (<format>, source: dns)` when the file has the key. A host that gives no answer prints `Unverified: no answer from <host>` with exit code 1, unless the pair already has a domain binding. `id resolve` asks the domain file each time, also when the domain source is off.
 
 ### gitsocial tui
 

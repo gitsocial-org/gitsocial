@@ -18,7 +18,7 @@ GitSocial reads an environment-scoped key from the environment and any other key
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `identity.dns_verification` | bool | `false` | trust `.well-known/gitmsg-id.json` for attestation ([IDENTITY.md](IDENTITY.md)) |
+| `identity.dns_verification` | bool | `true` | trust `.well-known/gitmsg-id.json` for attestation; a stored `false` keeps it off ([IDENTITY.md](IDENTITY.md)) (`TestIdentityDNSVerification`, `TestLoad_storedFalseStaysOff`) |
 | `output.color` | enum | `auto` | `auto`, `always`, `never` |
 | `display.show_email` | bool | `false` | show the author's email next to the name on cards; a card with the ⚿ badge shows the email that the badge covers for each value ([IDENTITY.md](IDENTITY.md#sources)) |
 | `display.theme` | enum | `auto` | `auto` detects the terminal background; `light`, `dark` |

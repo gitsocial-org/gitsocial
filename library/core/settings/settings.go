@@ -38,10 +38,7 @@ type S3Settings struct {
 
 // IdentitySettings controls per-user identity verification policy.
 type IdentitySettings struct {
-	// DNSVerification enables fetching .well-known/gitmsg-id.json for verification.
-	// Defaults to false: domain-owner attestation is a weaker trust path than
-	// forge attestation, and is opt-in.
-	DNSVerification bool
+	DNSVerification bool // the domain source of .well-known/gitmsg-id.json; on by default, a stored false keeps it off
 }
 
 type ExtensionsSettings struct {
@@ -102,7 +99,7 @@ func DefaultSettings() *Settings {
 			Memo:    true,
 		},
 		Identity: IdentitySettings{
-			DNSVerification: false,
+			DNSVerification: true,
 		},
 		S3: S3Settings{
 			Concurrency: 16,

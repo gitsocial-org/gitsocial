@@ -57,7 +57,7 @@ type KeySpec struct {
 // about. Writes to unregistered keys are rejected at the Manager layer.
 var Registry = []KeySpec{
 	// User-scoped — synced via refs/gitmsg/core/config in the personal repo.
-	{Key: "identity.dns_verification", Scope: ScopePersonalConfig, Type: KeyBool, Default: "false",
+	{Key: "identity.dns_verification", Scope: ScopePersonalConfig, Type: KeyBool, Default: "true",
 		Desc: "Enable DNS .well-known identity attestation (weaker than forge attestation)."},
 	{Key: "output.color", Scope: ScopePersonalConfig, Type: KeyEnum, Enum: []string{"auto", "always", "never"}, Default: "auto",
 		Desc: "Terminal color policy."},

@@ -58,7 +58,7 @@ The [agent skill](https://github.com/gitsocial-org/gitsocial-agent-skill) gives 
 
 On a forge, an author is an account, and the account belongs to the host. It can be suspended or closed, and the name on years of commits goes with it.
 
-GitSocial ties an author to a signing key instead of an account, and checks the name and email of each signed commit against sources it trusts: by default the key endpoints of the forges, and for a project that has left them, a record at `/.well-known/gitmsg-id.json` on a domain the author controls. A record on your own domain cannot be closed. [IDENTITY.md](IDENTITY.md) lists the sources and the rules.
+GitSocial ties an author to a signing key instead of an account, and checks the name and email of each signed commit against sources it trusts: by default the key endpoints of the forges and a record at `/.well-known/gitmsg-id.json` on a domain the author controls, also for a project that has left the forges. A record on your own domain cannot be closed. [IDENTITY.md](IDENTITY.md) lists the sources and the rules.
 
 ## Alternatives
 

@@ -157,6 +157,25 @@ func TestLoad_OverlaysPersonalConfig(t *testing.T) {
 	}
 }
 
+// TestLoad_storedFalseStaysOff: a stored false of the domain source, read through the personal backend, keeps it off over the default.
+func TestLoad_storedFalseStaysOff(t *testing.T) {
+	freshPersonalRepo(t)
+	if err := NewManager().Write("identity.dns_verification", "false"); err != nil {
+		t.Fatalf("Write identity.dns_verification: %v", err)
+	}
+	s, err := Load("")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if s.Identity.DNSVerification {
+		t.Error("Identity.DNSVerification after a stored false = true, want false")
+	}
+	freshPersonalRepo(t)
+	if s, err = Load(""); err != nil || !s.Identity.DNSVerification {
+		t.Errorf("Load() with no stored value = %v, DNSVerification %v, want true", err, s != nil && s.Identity.DNSVerification)
+	}
+}
+
 // TestWorkspaceMode_RoundTrip verifies the per-repo-URL workspace_modes API
 // stores and retrieves entries via the personal config.
 func TestWorkspaceMode_RoundTrip(t *testing.T) {
