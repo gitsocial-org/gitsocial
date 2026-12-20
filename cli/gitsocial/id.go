@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // newIDCmd creates the top-level id command.
@@ -154,11 +155,11 @@ endpoint of its domain.`,
 	}
 }
 
-// FormatAuthorWithVerification returns "Name ⚿ <email>" when the commit's
-// signing key has been verified-bound to the email; otherwise "Name <email>".
+// FormatAuthorWithVerification returns "Name <badge> <email>" when the signing key of the commit is bound to the email, else "Name <email>", with no badge from the name.
 func FormatAuthorWithVerification(name, email string, commit protocol.CommitKey) string {
+	name = text.WithoutBadge(name)
 	if commit.RepoURL != "" && email != "" && commit.Hash != "" && identity.IsVerifiedCommit(commit, email) {
-		return fmt.Sprintf("%s ⚿ <%s>", name, email)
+		return fmt.Sprintf("%s %s <%s>", name, text.Badge, email)
 	}
 	return fmt.Sprintf("%s <%s>", name, email)
 }

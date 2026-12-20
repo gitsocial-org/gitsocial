@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -833,7 +834,7 @@ func (v *postView) renderContent() string {
 				if c, err := cache.GetCommit(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value}); err == nil && c.Message != "" {
 					commitMsg = fmt.Sprintf("%s\n%s\n%s\n\n%s",
 						tuicore.Dim.Render("commit "+c.Hash),
-						tuicore.Dim.Render(fmt.Sprintf("Author: %s <%s>", c.AuthorName, c.AuthorEmail)),
+						tuicore.Dim.Render(fmt.Sprintf("Author: %s <%s>", text.WithoutBadge(c.AuthorName), c.AuthorEmail)),
 						tuicore.Dim.Render("Date:   "+c.Timestamp.Format("Mon Jan 2 15:04:05 2006 -0700")),
 						c.Message)
 				}
@@ -1115,7 +1116,7 @@ func (v *postView) Title() string {
 	if v.post.Display.IsUnpushed {
 		icon += "  ⇡"
 	}
-	name := v.post.Author.Name
+	name := text.WithoutBadge(v.post.Author.Name)
 	if name == "" {
 		name = "Anonymous"
 	}

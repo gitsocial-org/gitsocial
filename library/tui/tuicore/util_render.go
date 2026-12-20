@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // StyleTextInput applies prompt, text, and placeholder styles to a textinput.
@@ -780,7 +781,7 @@ func RenderCommitMessage(id, selectionBar string, wrapWidth int) []string {
 	}
 	lines := make([]string, 0, 5)
 	lines = append(lines, selectionBar+Dim.Render("commit "+c.Hash))
-	lines = append(lines, selectionBar+Dim.Render(fmt.Sprintf("Author: %s <%s>", c.AuthorName, c.AuthorEmail)))
+	lines = append(lines, selectionBar+Dim.Render(fmt.Sprintf("Author: %s <%s>", text.WithoutBadge(c.AuthorName), c.AuthorEmail)))
 	lines = append(lines, selectionBar+Dim.Render("Date:   "+c.Timestamp.Format("Mon Jan 2 15:04:05 2006 -0700")))
 	lines = append(lines, selectionBar)
 	lines = append(lines, wrapRawLines(c.Message, selectionBar, wrapWidth)...)

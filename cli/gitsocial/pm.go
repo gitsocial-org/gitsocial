@@ -733,7 +733,7 @@ func newPMIssueCommentsCmd() *cobra.Command {
 					return nil
 				}
 				for _, comment := range result.Data {
-					fmt.Fprintf(cmd.OutOrStdout(), "%s %s <%s>\n", comment.Timestamp.Format("2006-01-02 15:04"), comment.Author.Name, comment.Author.Email)
+					fmt.Fprintf(cmd.OutOrStdout(), "%s %s <%s>\n", comment.Timestamp.Format("2006-01-02 15:04"), text.WithoutBadge(comment.Author.Name), comment.Author.Email)
 					fmt.Fprintln(cmd.OutOrStdout(), comment.Content)
 					fmt.Fprintln(cmd.OutOrStdout())
 				}
@@ -1531,7 +1531,7 @@ func printMilestoneDetails(out io.Writer, m pm.Milestone) {
 	fmt.Fprintf(out, "Milestone: %s\n", m.ID)
 	fmt.Fprintf(out, "State: %s\n", m.State)
 	fmt.Fprintf(out, "Title: %s\n", m.Title)
-	fmt.Fprintf(out, "Author: %s <%s>\n", m.Author.Name, m.Author.Email)
+	fmt.Fprintf(out, "Author: %s <%s>\n", text.WithoutBadge(m.Author.Name), m.Author.Email)
 	fmt.Fprintf(out, "Created: %s\n", m.Timestamp.Format(time.RFC3339))
 
 	if len(m.Labels) > 0 {
@@ -1570,7 +1570,7 @@ func printSprintDetails(out io.Writer, s pm.Sprint) {
 	fmt.Fprintf(out, "Sprint: %s\n", s.ID)
 	fmt.Fprintf(out, "State: %s\n", s.State)
 	fmt.Fprintf(out, "Title: %s\n", s.Title)
-	fmt.Fprintf(out, "Author: %s <%s>\n", s.Author.Name, s.Author.Email)
+	fmt.Fprintf(out, "Author: %s <%s>\n", text.WithoutBadge(s.Author.Name), s.Author.Email)
 	fmt.Fprintf(out, "Created: %s\n", s.Timestamp.Format(time.RFC3339))
 	fmt.Fprintf(out, "Start: %s\n", s.Start.Format("2006-01-02"))
 	fmt.Fprintf(out, "End: %s\n", s.End.Format("2006-01-02"))
@@ -1665,7 +1665,7 @@ func printIssueDetails(out io.Writer, issue pm.Issue) {
 		fmt.Fprintf(out, "\nReferenced by:\n")
 		for _, r := range refs {
 			subject, _ := protocol.SplitSubjectBody(r.Message)
-			fmt.Fprintf(out, "  %s %s (%s)  %s\n", r.Hash[:12], subject, r.AuthorName, r.TrailerKey)
+			fmt.Fprintf(out, "  %s %s (%s)  %s\n", r.Hash[:12], subject, text.WithoutBadge(r.AuthorName), r.TrailerKey)
 		}
 	}
 

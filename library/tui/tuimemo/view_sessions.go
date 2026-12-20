@@ -10,6 +10,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -322,7 +323,7 @@ func (v *sessionsView) Render(state *tuicore.State) string {
 					}
 					subj = truncateSubject(subj, maxSubjectWidth)
 					age := memo.FormatAge(v.ws, rec.Timestamp)
-					author := truncateSubject(rec.Author, authorCol)
+					author := truncateSubject(text.WithoutBadge(rec.Author), authorCol)
 					lines = append(lines, fmt.Sprintf("%s   %s",
 						bar,
 						tuicore.Dim.Render(fmt.Sprintf("%-*s  %-*s  %s", ageCol, age, authorCol, author, subj)),

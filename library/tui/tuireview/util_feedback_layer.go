@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore/diff"
@@ -95,7 +96,7 @@ func feedbackRows(fb review.Feedback, userEmail string, showEmail bool, anchor d
 	case review.ReviewStateChangesRequested:
 		icon = "✗"
 	}
-	name := fb.Author.Name
+	name := text.WithoutBadge(fb.Author.Name)
 	if showEmail && fb.Author.Email != "" {
 		name += " <" + fb.Author.Email + ">"
 	}

@@ -7,13 +7,13 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
-	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -210,7 +210,7 @@ func (v *AnalyticsView) Render(state *tuicore.State) string {
 				barWidth = 10
 			}
 			for _, c := range d.Contributors {
-				nameStr := fmt.Sprintf("%-16s", text.Fit(c.Name, 16))
+				nameStr := fmt.Sprintf("%-16s", text.Fit(text.WithoutBadge(c.Name), 16))
 				emailStr := ""
 				if state.ShowEmailOnCards {
 					emailStr = fmt.Sprintf("%-20s", text.Fit(c.Email, 20))

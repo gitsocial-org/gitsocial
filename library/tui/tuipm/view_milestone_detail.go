@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -509,7 +510,7 @@ func (v *milestoneDetailView) Title() string {
 	if v.milestone == nil {
 		return protocol.TypeGlyph("milestone", "") + "  Milestone"
 	}
-	author := v.milestone.Author.Name
+	author := text.WithoutBadge(v.milestone.Author.Name)
 	if v.showEmail && v.milestone.Author.Email != "" {
 		author += " <" + v.milestone.Author.Email + ">"
 	}

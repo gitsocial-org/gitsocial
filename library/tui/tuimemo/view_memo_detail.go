@@ -9,6 +9,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -55,7 +56,7 @@ func (v *memoDetailView) Title() string {
 		return "Memo"
 	}
 	m := v.memo
-	name := m.Author.Name
+	name := text.WithoutBadge(m.Author.Name)
 	if name == "" {
 		name = "Anonymous"
 	}

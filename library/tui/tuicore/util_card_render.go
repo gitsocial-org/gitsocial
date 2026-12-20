@@ -486,7 +486,7 @@ func renderHeader(header CardHeader, selectionBar string, opts CardOptions) stri
 		str.WriteString(retractedBadge.Render("[RETRACTED]"))
 		str.WriteString(" ")
 	}
-	title := stripVerifiedIcon(header.Title)
+	title := text.WithoutBadge(header.Title)
 	titleText := header.TitleStyle(opts.Dimmed).Render(title)
 	if header.TitleLink != nil {
 		titleText = opts.Anchors.Mark(titleText, *header.TitleLink)
@@ -494,20 +494,20 @@ func renderHeader(header CardHeader, selectionBar string, opts CardOptions) stri
 	str.WriteString(titleText)
 	if header.VerifiedEmail != "" {
 		str.WriteString(" ")
-		str.WriteString(header.BadgeStyle(opts.Dimmed).Render(SafeIcon("⚿")))
+		str.WriteString(header.BadgeStyle(opts.Dimmed).Render(SafeIcon(text.Badge)))
 		str.WriteString(Dim.Render(verifiedEmailText(header.VerifiedEmail, title)))
 	}
 
 	rest := ""
 	if header.Badge != "" {
-		rest += " " + stripVerifiedIcon(header.Badge)
+		rest += " " + text.WithoutBadge(header.Badge)
 	}
 	if header.IsEdited {
 		if header.EditedBy != "" {
-			editedBy := stripVerifiedIcon(header.EditedBy)
+			editedBy := text.WithoutBadge(header.EditedBy)
 			rest += " · ✎ " + editedBy
 			if header.EditorVerifiedEmail != "" {
-				rest += " " + SafeIcon("⚿") + verifiedEmailText(header.EditorVerifiedEmail, editedBy)
+				rest += " " + SafeIcon(text.Badge) + verifiedEmailText(header.EditorVerifiedEmail, editedBy)
 			}
 		} else {
 			rest += " ✎"
@@ -531,14 +531,11 @@ func renderHeader(header CardHeader, selectionBar string, opts CardOptions) stri
 			break
 		}
 		str.WriteString(Dim.Render(" · "))
-		text := stripVerifiedIcon(part.Text)
+		partText := Dim.Render(text.WithoutBadge(part.Text))
 		if part.Link != nil {
-			text = Dim.Render(text)
-			text = opts.Anchors.Mark(text, *part.Link)
-		} else {
-			text = Dim.Render(text)
+			partText = opts.Anchors.Mark(partText, *part.Link)
 		}
-		str.WriteString(text)
+		str.WriteString(partText)
 		usedWidth += partWidth
 	}
 
@@ -549,14 +546,11 @@ func renderHeader(header CardHeader, selectionBar string, opts CardOptions) stri
 func renderStats(card Card, opts CardOptions) string {
 	parts := make([]string, 0, len(card.Stats))
 	for _, stat := range card.Stats {
-		text := stat.Text
+		statText := Dim.Render(text.WithoutBadge(stat.Text))
 		if stat.Link != nil {
-			text = Dim.Render(text)
-			text = opts.Anchors.Mark(text, *stat.Link)
-		} else {
-			text = Dim.Render(text)
+			statText = opts.Anchors.Mark(statText, *stat.Link)
 		}
-		parts = append(parts, text)
+		parts = append(parts, statText)
 	}
 	return strings.Join(parts, Dim.Render(" · "))
 }
@@ -754,15 +748,15 @@ func renderNestedCard(nested NestedCard, selectionBar string, width int) string 
 		str.WriteString(Dim.Render(nested.Card.Header.Icon))
 		str.WriteString("  ")
 	}
-	str.WriteString(nested.Card.Header.TitleStyle(false).Render(stripVerifiedIcon(nested.Card.Header.Title)))
+	str.WriteString(nested.Card.Header.TitleStyle(false).Render(text.WithoutBadge(nested.Card.Header.Title)))
 	rest := ""
 	if nested.Card.Header.Badge != "" {
-		rest += " " + stripVerifiedIcon(nested.Card.Header.Badge)
+		rest += " " + text.WithoutBadge(nested.Card.Header.Badge)
 	}
 	str.WriteString(Dim.Render(rest))
 	for _, part := range nested.Card.Header.Subtitle {
 		str.WriteString(Dim.Render(" · "))
-		str.WriteString(Dim.Render(stripVerifiedIcon(part.Text)))
+		str.WriteString(Dim.Render(text.WithoutBadge(part.Text)))
 	}
 
 	// Content (trimmed)
@@ -804,7 +798,7 @@ func renderNestedCard(nested NestedCard, selectionBar string, width int) string 
 		str.WriteString(nestedIconPad)
 		statTexts := make([]string, len(nested.Card.Stats))
 		for i, s := range nested.Card.Stats {
-			statTexts[i] = s.Text
+			statTexts[i] = text.WithoutBadge(s.Text)
 		}
 		str.WriteString(Dim.Render(strings.Join(statTexts, " · ")))
 	}
@@ -982,14 +976,9 @@ func LinkStyle(text string) string {
 
 // verifiedEmailText returns " <email>" for the email that a verified mark covers, as one safe line, and "" when the text before the mark ends with that "<email>" already.
 func verifiedEmailText(email, before string) string {
-	email = text.SafeLine(stripVerifiedIcon(email), 0)
+	email = text.SafeLine(text.WithoutBadge(email), 0)
 	if email == "" || strings.HasSuffix(before, "<"+email+">") {
 		return ""
 	}
 	return " <" + email + ">"
-}
-
-// stripVerifiedIcon removes the verified icon from user-controlled text, so the badge comes from the flags alone.
-func stripVerifiedIcon(s string) string {
-	return strings.ReplaceAll(s, "⚿", "")
 }

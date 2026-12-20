@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -19,7 +20,7 @@ var CoreIdentity = tuicore.RegisterContext("core.identity")
 
 // init registers the identity view at /config/identity.
 func init() {
-	tuicore.RegisterViewMeta(tuicore.ViewMeta{Path: "/config/identity", Context: CoreIdentity, Title: "Identity", Icon: "⚿", NavItemID: "identity"})
+	tuicore.RegisterViewMeta(tuicore.ViewMeta{Path: "/config/identity", Context: CoreIdentity, Title: "Identity", Icon: text.Badge, NavItemID: "identity"})
 }
 
 // IdentityView shows the user's git signing config and the cached binding for
@@ -238,7 +239,7 @@ func (v *IdentityView) Render(state *tuicore.State) string {
 			binding := v.loaded.binding
 			statusText, ok := identityStatusText(binding)
 			if ok {
-				b.WriteString(tuicore.RenderRow(rs, "Status", verified.Render(tuicore.SafeIcon("⚿")+" <"+binding.Email+"> "+statusText), "", false))
+				b.WriteString(tuicore.RenderRow(rs, "Status", verified.Render(tuicore.SafeIcon(text.Badge)+" <"+binding.Email+"> "+statusText), "", false))
 			} else {
 				b.WriteString(tuicore.RenderRow(rs, "Status", tuicore.Dim.Render(statusText), "", false))
 			}

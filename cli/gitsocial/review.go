@@ -402,7 +402,7 @@ func newReviewPRShowCmd() *cobra.Command {
 								number = strconv.Itoa(v.Number)
 							}
 							fmt.Fprintf(cmd.OutOrStdout(), "  %-4s %-10s %-14s %-14s %-12s %s\n",
-								number, v.Label, baseTip, headTip, v.AuthorName, v.Timestamp.Format("2006-01-02"))
+								number, v.Label, baseTip, headTip, text.WithoutBadge(v.AuthorName), v.Timestamp.Format("2006-01-02"))
 						}
 					}
 				}
@@ -1379,10 +1379,10 @@ func printPRDetails(out io.Writer, ws gitmsg.Workspace, pr review.PullRequest, f
 	}
 
 	if pr.MergedBy != nil {
-		fmt.Fprintf(out, "Merged by: %s <%s> on %s\n", pr.MergedBy.Name, pr.MergedBy.Email, pr.MergedAt.Format(time.RFC3339))
+		fmt.Fprintf(out, "Merged by: %s <%s> on %s\n", text.WithoutBadge(pr.MergedBy.Name), pr.MergedBy.Email, pr.MergedAt.Format(time.RFC3339))
 	}
 	if pr.ClosedBy != nil {
-		fmt.Fprintf(out, "Closed by: %s <%s> on %s\n", pr.ClosedBy.Name, pr.ClosedBy.Email, pr.ClosedAt.Format(time.RFC3339))
+		fmt.Fprintf(out, "Closed by: %s <%s> on %s\n", text.WithoutBadge(pr.ClosedBy.Name), pr.ClosedBy.Email, pr.ClosedAt.Format(time.RFC3339))
 	}
 
 	summary := pr.ReviewSummary
@@ -1396,7 +1396,7 @@ func printPRDetails(out io.Writer, ws gitmsg.Workspace, pr review.PullRequest, f
 		fmt.Fprintf(out, "\nReferenced by:\n")
 		for _, r := range refs {
 			subject, _ := protocol.SplitSubjectBody(r.Message)
-			fmt.Fprintf(out, "  %s %s (%s)  %s\n", r.Hash[:12], subject, r.AuthorName, r.TrailerKey)
+			fmt.Fprintf(out, "  %s %s (%s)  %s\n", r.Hash[:12], subject, text.WithoutBadge(r.AuthorName), r.TrailerKey)
 		}
 	}
 
@@ -1477,5 +1477,5 @@ func printFeedbackLine(out io.Writer, r review.Feedback) {
 	}
 
 	dateStr := r.Timestamp.Format("2006-01-02 15:04")
-	fmt.Fprintf(out, "%s%s %s%s  %s  %s\n", icon, r.ID, r.Author.Name, location, dateStr, text.Fit(strings.ReplaceAll(r.Content, "\n", " "), 60))
+	fmt.Fprintf(out, "%s%s %s%s  %s  %s\n", icon, r.ID, text.WithoutBadge(r.Author.Name), location, dateStr, text.Fit(strings.ReplaceAll(r.Content, "\n", " "), 60))
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -583,7 +584,7 @@ func (v *releaseDetailView) Title() string {
 	if rel.IsUnpushed {
 		icon += "  ⇡"
 	}
-	relAuthor := rel.Author.Name
+	relAuthor := text.WithoutBadge(rel.Author.Name)
 	if v.showEmail && rel.Author.Email != "" {
 		relAuthor += " <" + rel.Author.Email + ">"
 	}

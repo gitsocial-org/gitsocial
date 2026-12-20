@@ -654,7 +654,7 @@ func newMemoShowCmd() *cobra.Command {
 			m := res.Data
 			fmt.Fprintf(cmd.OutOrStdout(), "ID:     %s\n", m.ID)
 			fmt.Fprintf(cmd.OutOrStdout(), "Tier:   %s\n", m.Tier)
-			fmt.Fprintf(cmd.OutOrStdout(), "Author: %s <%s>\n", m.Author.Name, m.Author.Email)
+			fmt.Fprintf(cmd.OutOrStdout(), "Author: %s <%s>\n", text.WithoutBadge(m.Author.Name), m.Author.Email)
 			fmt.Fprintf(cmd.OutOrStdout(), "Time:   %s\n", m.Timestamp.Format(time.RFC3339))
 			if len(m.Labels) > 0 {
 				fmt.Fprintf(cmd.OutOrStdout(), "Labels: %s\n", strings.Join(m.Labels, ","))

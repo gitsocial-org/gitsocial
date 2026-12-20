@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -777,7 +778,7 @@ func (v *issueDetailView) Title() string {
 	if v.issue == nil {
 		return protocol.TypeGlyph("issue", "") + "  Issue"
 	}
-	author := v.issue.Author.Name
+	author := text.WithoutBadge(v.issue.Author.Name)
 	if v.showEmail && v.issue.Author.Email != "" {
 		author += " <" + v.issue.Author.Email + ">"
 	}
@@ -844,7 +845,7 @@ func formatAssignees(assignees []string, nameMap map[string]string, anchors *tui
 	parts := make([]string, len(assignees))
 	for i, email := range assignees {
 		if name, ok := nameMap[resolve.PersonKey(email)]; ok {
-			parts[i] = tuicore.MarkFacet(anchors, name, "assignee", email) + "  " + tuicore.Dim.Render(email)
+			parts[i] = tuicore.MarkFacet(anchors, text.WithoutBadge(name), "assignee", email) + "  " + tuicore.Dim.Render(email)
 			continue
 		}
 		parts[i] = tuicore.MarkFacet(anchors, email, "assignee", email)

@@ -1,7 +1,11 @@
 // registry_nav.go - Navigation items and the registry the TUI and extensions register into
 package tuinav
 
-import "sort"
+import (
+	"sort"
+
+	"github.com/gitsocial-org/gitsocial/library/core/text"
+)
 
 // NavItem represents a navigation entry in the sidebar
 type NavItem struct {
@@ -153,7 +157,7 @@ func RegisterCoreNavItems(r *NavRegistry) {
 	// Order 11 is intentionally reserved for the planned DM extension so its
 	// nav slot doesn't shuffle Identity/Cache/Settings when added.
 	// Top-level user concerns (Identity, Cache, Settings)
-	r.Register(NavItem{ID: "identity", Label: "Identity", Icon: "⚿", Order: 12, Enabled: true})
+	r.Register(NavItem{ID: "identity", Label: "Identity", Icon: text.Badge, Order: 12, Enabled: true})
 	r.Register(NavItem{ID: "cache", Label: "Cache", Icon: "⛁", Order: 13, Enabled: true})
 	r.Register(NavItem{ID: "settings", Label: "Settings", Icon: "⌨", Order: 14, Enabled: true})
 }

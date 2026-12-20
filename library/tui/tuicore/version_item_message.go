@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // MessageVersionItem is the shared base for gitmsg version items: it provides
@@ -35,7 +36,7 @@ func (v MessageVersionItem) IsRetracted() bool { return v.Version.IsRetracted }
 
 // AuthorDisplay returns the author name, optionally with email.
 func (v MessageVersionItem) AuthorDisplay(showEmail bool) string {
-	name := v.Version.AuthorName
+	name := text.WithoutBadge(v.Version.AuthorName)
 	if name == "" {
 		name = "Anonymous"
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -516,7 +517,7 @@ func (v *sprintDetailView) Title() string {
 	if v.sprint == nil {
 		return protocol.TypeGlyph("sprint", "") + "  Sprint"
 	}
-	author := v.sprint.Author.Name
+	author := text.WithoutBadge(v.sprint.Author.Name)
 	if v.showEmail && v.sprint.Author.Email != "" {
 		author += " <" + v.sprint.Author.Email + ">"
 	}

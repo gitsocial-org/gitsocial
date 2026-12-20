@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // FormatOriginBadge returns "↙ platform" for card subtitles.
@@ -25,7 +26,7 @@ func FormatOriginBadge(origin *protocol.Origin) string {
 // FormatOriginAuthorDisplay returns the origin author name, optionally with email.
 // Respects the display.show_email setting. Returns "" when origin has no author.
 func FormatOriginAuthorDisplay(origin *protocol.Origin, showEmail bool) string {
-	name := protocol.OriginDisplayAuthor(origin)
+	name := text.WithoutBadge(protocol.OriginDisplayAuthor(origin))
 	if name == "" {
 		return ""
 	}

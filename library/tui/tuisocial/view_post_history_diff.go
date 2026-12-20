@@ -7,6 +7,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -45,7 +46,7 @@ func loadPostHistoryVersions(workdir string, params map[string]string) ([]tuicor
 			ID:        p.ID,
 			Label:     p.HistoryLabel,
 			Content:   tuicore.DiffContentWithMetadata(fields, p.IsRetracted, p.Content),
-			Author:    p.Author.Name,
+			Author:    text.WithoutBadge(p.Author.Name),
 			Email:     p.Author.Email,
 			Timestamp: p.Timestamp,
 		}

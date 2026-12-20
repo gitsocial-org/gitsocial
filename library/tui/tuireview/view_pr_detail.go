@@ -18,6 +18,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -1364,7 +1365,7 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 
 // authorRow renders a name and time in the author's style; the name opens the author search when an email is known.
 func authorRow(a resolve.Author, at time.Time, opts prCardOptions, styles tuicore.RowStyles, anchors *tuicore.AnchorCollector) string {
-	name := a.Name
+	name := text.WithoutBadge(a.Name)
 	if opts.showEmail && a.Email != "" {
 		name += " <" + a.Email + ">"
 	}
@@ -1380,7 +1381,7 @@ func authorLinks(pr *review.PullRequest) []tuicore.CardLink {
 	var links []tuicore.CardLink
 	for _, a := range []*resolve.Author{&pr.Author, pr.MergedBy, pr.ClosedBy} {
 		if a != nil && a.Email != "" {
-			links = append(links, tuicore.CardLink{Label: a.Name, Location: tuicore.LocFacet("author", a.Email)})
+			links = append(links, tuicore.CardLink{Label: text.WithoutBadge(a.Name), Location: tuicore.LocFacet("author", a.Email)})
 		}
 	}
 	return links
@@ -1656,7 +1657,7 @@ func (v *prDetailView) Title() string {
 	if pr.IsUnpushed {
 		icon += "  ⇡"
 	}
-	titleAuthor := pr.Author.Name
+	titleAuthor := text.WithoutBadge(pr.Author.Name)
 	if v.showEmail && pr.Author.Email != "" {
 		titleAuthor += " <" + pr.Author.Email + ">"
 	}

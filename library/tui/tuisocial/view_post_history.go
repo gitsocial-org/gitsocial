@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -33,7 +34,7 @@ func (p postVersionItem) IsRetracted() bool { return p.Post.IsRetracted }
 
 // AuthorDisplay returns the author name, optionally with email.
 func (p postVersionItem) AuthorDisplay(showEmail bool) string {
-	name := p.Post.Author.Name
+	name := text.WithoutBadge(p.Post.Author.Name)
 	if name == "" {
 		name = "Anonymous"
 	}
@@ -70,7 +71,7 @@ func (p postVersionItem) RenderListEntry(number int, label string, selected bool
 	hash, _ := protocol.NormalizeHash(protocol.ParseRef(p.Post.ID).Value)
 	name := p.AuthorDisplay(p.ShowEmail)
 	if p.Post.Display.IsVerified {
-		name = p.AuthorDisplay(true) + " " + tuicore.SafeIcon("⚿")
+		name = p.AuthorDisplay(true) + " " + tuicore.SafeIcon(text.Badge)
 	}
 	header := fmt.Sprintf("%s - %s - %s - %s", tuicore.VersionHeading(number, label), hash, name, p.Post.Timestamp.Format("2006-01-02 15:04:05"))
 	var b strings.Builder

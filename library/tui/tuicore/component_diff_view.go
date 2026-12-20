@@ -12,6 +12,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // DiffVersion is one version exposed by a history diff source.
@@ -527,7 +528,7 @@ func MessageDiffVersions(versions []gitmsg.MessageVersion) []DiffVersion {
 			ID:        ver.ID,
 			Label:     ver.Label,
 			Content:   DiffContentWithMetadata(ver.Fields, ver.IsRetracted, ver.Content),
-			Author:    ver.AuthorName,
+			Author:    text.WithoutBadge(ver.AuthorName),
 			Email:     ver.AuthorEmail,
 			Timestamp: ver.Timestamp,
 		}
