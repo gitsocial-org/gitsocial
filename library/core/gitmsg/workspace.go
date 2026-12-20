@@ -4,8 +4,11 @@ package gitmsg
 import (
 	"errors"
 	"log/slog"
+	"math"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +29,7 @@ type Workspace struct {
 	Forks         []protocol.RepoID // the identities of the registered forks, in the order of resolve.Forks
 	ForkAddresses map[protocol.RepoID]protocol.Address
 	Email         string
+	Sign          bool // the value of commit.gpgsign
 	Now           time.Time
 	Today         string // the UTC date of Now as YYYY-MM-DD
 }
@@ -33,7 +37,7 @@ type Workspace struct {
 // ReadWorkspace reads the value of dir with three git processes and the clock; with no remote the identity is local:<git root>, a directory that is no repository has no fork, and a fork read that fails gives no fork.
 func ReadWorkspace(dir string) Workspace {
 	root, cdup, workTree, commonDir := readRoot(dir)
-	address, pushAddress, email, repoConfig := readRemotesAndEmail(dir)
+	address, pushAddress, email, sign, repoConfig := readRemotesAndEmail(dir)
 	repository := workTree || repoConfig
 	tips, err := ReadStateTips(dir, forksRefPrefix)
 	if err != nil && repository {
@@ -56,6 +60,7 @@ func ReadWorkspace(dir string) Workspace {
 		Forks:         forks,
 		ForkAddresses: addresses,
 		Email:         email,
+		Sign:          sign,
 		Now:           now,
 		Today:         utcDate(now),
 	}
@@ -98,26 +103,28 @@ func localRoot(dir, cdup string) string {
 	return root
 }
 
-// readRemotesAndEmail gives, from one git config read, the fetch URL and the push URL of the remote origin by the rule of git.ParseRemotes, else of the first remote by name, user.email, and whether core.bare is set, a key that git writes in each repository.
-func readRemotesAndEmail(dir string) (protocol.Address, protocol.Address, string, bool) {
-	result, err := git.ExecGit(dir, []string{"config", "-z", "--get-regexp", `^(` + git.RemoteKeysPattern + `|user\.email|core\.bare)$`})
+// readRemotesAndEmail gives, from one git config read, the fetch URL and the push URL of the remote origin by the rule of git.ParseRemotes, else of the first remote by name, user.email, the last commit.gpgsign as a boolean, and whether core.bare is set, a key that git writes in each repository.
+func readRemotesAndEmail(dir string) (protocol.Address, protocol.Address, string, bool, bool) {
+	result, err := git.ExecGit(dir, []string{"config", "-z", "--get-regexp", `^(` + git.RemoteKeysPattern + `|user\.email|` + regexp.QuoteMeta(signKey) + `|core\.bare)$`})
 	if err != nil {
-		return "", "", "", false
+		return "", "", "", false, false
 	}
 	var email string
-	var repoConfig bool
+	var sign, repoConfig bool
 	for _, entry := range strings.Split(result.Stdout, "\x00") {
-		key, value, _ := strings.Cut(strings.TrimPrefix(entry, "\n"), "\n")
+		key, value, hasValue := strings.Cut(strings.TrimPrefix(entry, "\n"), "\n")
 		switch key {
 		case "core.bare":
 			repoConfig = true
 		case "user.email":
 			email = strings.TrimSpace(value)
+		case signKey:
+			sign = gitBool(value, hasValue)
 		}
 	}
 	remotes := git.ParseRemotes(result.Stdout)
 	if len(remotes) == 0 {
-		return "", "", email, repoConfig
+		return "", "", email, sign, repoConfig
 	}
 	remote := remotes[0]
 	for _, r := range remotes {
@@ -125,7 +132,33 @@ func readRemotesAndEmail(dir string) (protocol.Address, protocol.Address, string
 			remote = r
 		}
 	}
-	return protocol.Address(remote.URL), protocol.Address(remote.PushURL), email, repoConfig
+	return protocol.Address(remote.URL), protocol.Address(remote.PushURL), email, sign, repoConfig
+}
+
+// signKey is the config key that makes git sign each commit.
+const signKey = "commit.gpgsign"
+
+// gitBool reads a config value as git reads a boolean: a key with no value, true, yes, on, and an integer that is not 0 with an optional k, m or g and a value in the 32-bit range of git are true; each other text is false.
+func gitBool(value string, hasValue bool) bool {
+	if !hasValue {
+		return true
+	}
+	lower := strings.ToLower(value)
+	switch lower {
+	case "true", "yes", "on":
+		return true
+	}
+	number := strings.TrimLeft(lower, " \t\n\v\f\r")
+	if digits := strings.TrimLeft(number, "+-"); strings.Contains(number, "_") || strings.HasPrefix(digits, "0b") || strings.HasPrefix(digits, "0o") {
+		return false
+	}
+	factor := int64(1)
+	if unit := len(number) - 1; unit > 0 && strings.ContainsRune("kmg", rune(number[unit])) {
+		factor = int64(1) << (10 * (strings.IndexByte("kmg", number[unit]) + 1))
+		number = number[:unit]
+	}
+	n, err := strconv.ParseInt(number, 0, 64)
+	return err == nil && n != 0 && n >= math.MinInt32/factor && n <= math.MaxInt32/factor
 }
 
 // utcDate gives the UTC date of t as YYYY-MM-DD.
@@ -148,4 +181,12 @@ func RepositoryOfText(ws Workspace, text string) protocol.RepoID {
 // IsWorkspaceOrFork reports whether a repository is the workspace or a registered fork.
 func IsWorkspaceOrFork(ws Workspace, repoURL protocol.RepoID) bool {
 	return slices.Contains(WorkspaceAndForks(ws), repoURL)
+}
+
+// SigningOf gives the signing of a write: Unsigned for an import, else Signed when the workspace signs.
+func SigningOf(ws Workspace, imported bool) git.Signing {
+	if ws.Sign && !imported {
+		return git.Signed
+	}
+	return git.Unsigned
 }
