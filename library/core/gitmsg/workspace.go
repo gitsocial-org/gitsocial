@@ -190,3 +190,11 @@ func SigningOf(ws Workspace, imported bool) git.Signing {
 	}
 	return git.Unsigned
 }
+
+// CheckSigning writes the test signature of git.CheckSign when the workspace signs, so a write of several steps fails before its first change; nil when it does not sign.
+func CheckSigning(ws Workspace) error {
+	if !ws.Sign {
+		return nil
+	}
+	return git.CheckSign(ws.Dir)
+}

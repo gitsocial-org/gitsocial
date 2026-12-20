@@ -64,6 +64,10 @@ func PushArtifacts(ws gitmsg.Workspace, text string, filePaths []string, remote 
 	if siteURL == "" {
 		return result.Err[ArtifactPushResult]("NO_SITE_URL", fmt.Sprintf("no site url for remote %q: run gitsocial config site set url <url>", remote))
 	}
+	// The upload comes before the signed edit of the record, so a key that cannot sign stops the push here.
+	if err := gitmsg.CheckSigning(ws); err != nil {
+		return result.Err[ArtifactPushResult]("COMMIT_FAILED", "cannot push the artifacts: "+err.Error())
+	}
 	version, record := releaseVersion(ws.RepoURL, text)
 	baseURL := siteURL + objstore.ArtifactsPrefix + version
 	// A release that its record marks as a prerelease does not become the latest.

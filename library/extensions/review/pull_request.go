@@ -539,6 +539,10 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 		}
 	}
 
+	// The fast-forward and the adoption move a ref before a signed commit, so a key that cannot sign stops the merge here.
+	if err := gitmsg.CheckSigning(ws); err != nil {
+		return result.Err[PullRequest]("COMMIT_FAILED", "cannot merge: "+err.Error())
+	}
 	headSourceURL, headBranch := resolve.BranchTarget(pr.Head, existing.RepoURL)
 	if headBranch == "" {
 		return result.Err[PullRequest]("MERGE_INCOMPLETE",
@@ -620,15 +624,16 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 
 	// Perform actual git merge of head into base
 	var mergeErr error
+	signing := gitmsg.SigningOf(ws, false)
 	switch strategy {
 	case MergeStrategySquash:
-		_, mergeErr = git.SquashMerge(ws.Dir, baseName, headName, pr.Subject, git.Unsigned)
+		_, mergeErr = git.SquashMerge(ws.Dir, baseName, headName, pr.Subject, signing)
 	case MergeStrategyRebase:
-		_, mergeErr = git.RebaseMerge(ws.Dir, baseName, headName, git.Unsigned)
+		_, mergeErr = git.RebaseMerge(ws.Dir, baseName, headName, signing)
 	case MergeStrategyMerge:
-		_, mergeErr = git.ForceMerge(ws.Dir, baseName, headName, git.Unsigned)
+		_, mergeErr = git.ForceMerge(ws.Dir, baseName, headName, signing)
 	default:
-		_, mergeErr = git.MergeBranches(ws.Dir, baseName, headName, git.Unsigned)
+		_, mergeErr = git.MergeBranches(ws.Dir, baseName, headName, signing)
 	}
 	if mergeErr != nil {
 		return result.Err[PullRequest]("MERGE_FAILED", mergeErr.Error())
@@ -822,6 +827,10 @@ func SyncPRBranch(ws gitmsg.Workspace, prRef, strategy string) Result[PullReques
 		return result.Err[PullRequest]("INVALID_TARGET",
 			fmt.Sprintf("cannot sync: head branch %q is in %s", headName, headSourceURL))
 	}
+	// Each strategy moves the head before the signed tips are recorded, a fast-forward also, so a key that cannot sign stops the sync here.
+	if err := gitmsg.CheckSigning(ws); err != nil {
+		return result.Err[PullRequest]("COMMIT_FAILED", "cannot sync: "+err.Error())
+	}
 	baseLabel := baseName
 	if baseRepo != repoURL {
 		tip, label, err := remoteBaseTip(ws, baseRepo, baseName)
@@ -841,11 +850,11 @@ func SyncPRBranch(ws gitmsg.Workspace, prRef, strategy string) Result[PullReques
 	}
 	switch strategy {
 	case "merge":
-		if _, err := git.MergeBranchesNamed(ws.Dir, headName, baseName, baseLabel, git.Unsigned); err != nil {
+		if _, err := git.MergeBranchesNamed(ws.Dir, headName, baseName, baseLabel, gitmsg.SigningOf(ws, false)); err != nil {
 			return result.Err[PullRequest]("SYNC_FAILED", fmt.Sprintf("cannot merge %s into %s: %s", baseLabel, headName, err))
 		}
 	default:
-		if _, err := git.RebaseBranch(ws.Dir, baseName, headName, git.Unsigned); err != nil {
+		if _, err := git.RebaseBranch(ws.Dir, baseName, headName, gitmsg.SigningOf(ws, false)); err != nil {
 			return result.Err[PullRequest]("SYNC_FAILED", fmt.Sprintf("cannot rebase %s on %s: %s", headName, baseLabel, err))
 		}
 	}
