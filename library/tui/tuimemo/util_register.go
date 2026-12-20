@@ -234,9 +234,12 @@ func memoToCard(d memoItemData) tuicore.Card {
 	return card
 }
 
-// memoVerified reports whether a memo commit is verified; a memo of a local tier repository has no binding.
-func memoVerified(m memo.Memo) bool {
-	return !strings.HasPrefix(string(m.Repository), "local:") && tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: m.Repository, Hash: protocol.RefHash(m.ID)}, m.Author.Email)
+// memoVerified returns the email that the binding of a memo commit covers, else ""; a memo of a local tier repository has no binding.
+func memoVerified(m memo.Memo) string {
+	if strings.HasPrefix(string(m.Repository), "local:") {
+		return ""
+	}
+	return tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: m.Repository, Hash: protocol.RefHash(m.ID)}, m.Author.Email)
 }
 
 // handleMemoMessages dispatches memo extension messages (form submit results).

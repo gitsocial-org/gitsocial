@@ -239,8 +239,12 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 	}
 
 	// Verified: precomputed at post-load time so render never blocks on the cache.
-	card.Header.IsVerified = post.Display.IsVerified
-	card.Header.IsEditorVerified = post.Display.IsEditorVerified
+	if post.Display.IsVerified {
+		card.Header.VerifiedEmail = post.Author.Email
+	}
+	if post.Display.IsEditorVerified {
+		card.Header.EditorVerifiedEmail = post.EditorEmail
+	}
 
 	return card
 }
@@ -426,7 +430,7 @@ func searchItemToPMDisplayItem(item search.Item, id, subject, body string) tuico
 		}
 	}
 	di := tuicore.NewItem(id, "pm", item.Type, item.Timestamp, issue)
-	di.Verified = tuicore.VerifiedCommit(identity.VerifyTarget(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, item.Adopts, item.Adopter, issue.Author))
+	di.VerifiedEmail = tuicore.VerifiedCommit(identity.VerifyTarget(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, item.Adopts, item.Adopter, issue.Author))
 	return di
 }
 
@@ -454,7 +458,7 @@ func searchItemToReviewDisplayItem(item search.Item, id, subject, body string) t
 		Adopter:          item.Adopter,
 	}
 	di := tuicore.NewItem(id, "review", item.Type, item.Timestamp, pr)
-	di.Verified = tuicore.VerifiedCommit(identity.VerifyTarget(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, item.Adopts, item.Adopter, pr.Author))
+	di.VerifiedEmail = tuicore.VerifiedCommit(identity.VerifyTarget(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, item.Adopts, item.Adopter, pr.Author))
 	return di
 }
 
@@ -479,7 +483,7 @@ func searchItemToReleaseDisplayItem(item search.Item, id, subject, body string) 
 		Origin:           item.Origin,
 	}
 	di := tuicore.NewItem(id, "release", "release", item.Timestamp, rel)
-	di.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, item.AuthorEmail)
+	di.VerifiedEmail = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, item.AuthorEmail)
 	return di
 }
 
@@ -504,7 +508,9 @@ func searchItemToMemoDisplayItem(ws gitmsg.Workspace, item search.Item, id, subj
 		Origin:     item.Origin,
 	}
 	di := tuicore.NewItem(id, "memo", "memo", item.Timestamp, m)
-	di.Verified = !strings.HasPrefix(string(item.RepoURL), "local:") && tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, item.AuthorEmail)
+	if !strings.HasPrefix(string(item.RepoURL), "local:") {
+		di.VerifiedEmail = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, item.AuthorEmail)
+	}
 	return di
 }
 

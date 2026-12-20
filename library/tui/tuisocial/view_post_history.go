@@ -70,7 +70,7 @@ func (p postVersionItem) RenderListEntry(number int, label string, selected bool
 	hash, _ := protocol.NormalizeHash(protocol.ParseRef(p.Post.ID).Value)
 	name := p.AuthorDisplay(p.ShowEmail)
 	if p.Post.Display.IsVerified {
-		name += " " + tuicore.SafeIcon("⚿")
+		name = p.AuthorDisplay(true) + " " + tuicore.SafeIcon("⚿")
 	}
 	header := fmt.Sprintf("%s - %s - %s - %s", tuicore.VersionHeading(number, label), hash, name, p.Post.Timestamp.Format("2006-01-02 15:04:05"))
 	var b strings.Builder

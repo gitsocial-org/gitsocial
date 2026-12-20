@@ -126,7 +126,7 @@ func (v *memosView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 				WorkspaceURL: m.ws.RepoURL,
 				Today:        m.ws.Today,
 			})
-			item.Verified = m.verified[i]
+			item.VerifiedEmail = m.verified[i]
 			items[i] = item
 		}
 		v.cardList.SetItems(items)
@@ -408,8 +408,8 @@ func (v *memosView) defaultCreateTier() string {
 
 type memosLoadedMsg struct {
 	memos    []memo.Memo
-	verified []bool // the verified mark of each memo, read by the load
-	title    string // the path part of the title, read by the load
+	verified []string // the email that the verified mark of each memo covers, read by the load
+	title    string   // the path part of the title, read by the load
 	ws       gitmsg.Workspace
 	err      error
 }
@@ -445,7 +445,7 @@ func (v *memosView) loadMemos() tea.Cmd {
 		if !res.Success {
 			return memosLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
-		verified := make([]bool, len(res.Data))
+		verified := make([]string, len(res.Data))
 		for i, m := range res.Data {
 			verified[i] = memoVerified(m)
 		}

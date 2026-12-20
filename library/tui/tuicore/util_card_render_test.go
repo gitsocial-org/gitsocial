@@ -133,7 +133,7 @@ func bodyLines(rendered string) []string {
 	return out
 }
 
-// The verified badge is drawn from IsVerified and IsEditorVerified, never from card text.
+// The verified badge is drawn from VerifiedEmail and EditorVerifiedEmail, never from card text.
 func TestVerifiedBadgeComesFromFlags(t *testing.T) {
 	const spoof = "Mallory ⚿"
 	cases := []struct {
@@ -156,14 +156,14 @@ func TestVerifiedBadgeComesFromFlags(t *testing.T) {
 				t.Fatalf("unflagged card rendered %d badges, want 0", got)
 			}
 			verified := tc.card
-			verified.Header.IsVerified = true
+			verified.Header.VerifiedEmail = "alice@example.test"
 			if got := strings.Count(RenderCard(verified, opts), "⚿"); got != 1 {
 				t.Fatalf("verified card rendered %d badges, want 1", got)
 			}
 			both := verified
 			both.Header.IsEdited = true
 			both.Header.EditedBy = spoof
-			both.Header.IsEditorVerified = true
+			both.Header.EditorVerifiedEmail = "mallory@example.test"
 			if got := strings.Count(RenderCard(both, opts), "⚿"); got != 2 {
 				t.Fatalf("verified and editor-verified card rendered %d badges, want 2", got)
 			}

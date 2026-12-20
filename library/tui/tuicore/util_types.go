@@ -80,15 +80,15 @@ type ItemResolver func(itemID string) (DisplayItem, bool)
 // Item is a universal DisplayItem that wraps any extension data.
 // It uses registered CardRenderers to convert to Card format.
 type Item struct {
-	ID           string    // Canonical ref: repo#commit:hash@branch
-	Ext          string    // Extension: "social", "pm", etc.
-	Type         string    // Type within extension: "post", "issue", etc.
-	Time         time.Time // Item timestamp
-	Data         any       // Extension-specific data (social.Post, pm.Issue, etc.)
-	OriginalExt  string    // For cross-extension refs (e.g., social comment on pm issue)
-	OriginalType string
-	OriginalID   string // ID of the referenced item for cross-extension navigation
-	Verified     bool   // the load found the commit signed by a key bound to its author email
+	ID            string    // Canonical ref: repo#commit:hash@branch
+	Ext           string    // Extension: "social", "pm", etc.
+	Type          string    // Type within extension: "post", "issue", etc.
+	Time          time.Time // Item timestamp
+	Data          any       // Extension-specific data (social.Post, pm.Issue, etc.)
+	OriginalExt   string    // For cross-extension refs (e.g., social comment on pm issue)
+	OriginalType  string
+	OriginalID    string // ID of the referenced item for cross-extension navigation
+	VerifiedEmail string // the email that a binding gives the signer key of the commit, as the load found it; "" for no mark
 }
 
 // ItemID returns the item's unique identifier.
@@ -108,18 +108,18 @@ func (i Item) ItemType() ItemType {
 func (i Item) ToCard(resolver ItemResolver) Card {
 	renderer := GetItemToCardFunc(ItemType{Extension: i.Ext, Type: i.Type})
 	card := renderer(i.Data, resolver)
-	if i.Verified {
-		card.Header.IsVerified = true
+	if i.VerifiedEmail != "" {
+		card.Header.VerifiedEmail = i.VerifiedEmail
 	}
 	return card
 }
 
-// VerifiedCommit reports whether the commit of an item has a signing key that a binding gives to the email; a load calls it, never a render.
-func VerifiedCommit(key protocol.CommitKey, email string) bool {
-	if key.RepoURL == "" || email == "" {
-		return false
+// VerifiedCommit returns the email when the commit of an item has a signing key that a binding gives to it, else ""; a load calls it, never a render.
+func VerifiedCommit(key protocol.CommitKey, email string) string {
+	if key.RepoURL == "" || email == "" || !identity.IsVerifiedCommit(key, email) {
+		return ""
 	}
-	return identity.IsVerifiedCommit(key, email)
+	return email
 }
 
 // Timestamp returns the item's creation time.
@@ -302,25 +302,22 @@ func (c Card) Links(showStats bool) []CardLink {
 
 // CardHeader contains the title line information
 type CardHeader struct {
-	Title            string       // "Author Name" or "Issue #123"
-	TitleLink        *Location    // Navigation target when title is clicked
-	Subtitle         []HeaderPart // Structured subtitle parts joined with " · "
-	Badge            string       // Optional: "reposted", "replied", "closed", etc.
-	Icon             string       // TypeGlyph of the item, or a notification mark: "@", "*", "!"
-	IsMe             bool         // True if authored by current user (cyan title)
-	IsMutualFollow   bool         // True if mutual follow (gold title)
-	IsOwnRepo        bool         // True if item is from the workspace repository (cyan title)
-	IsAssigned       bool         // True if assigned to current user (purple title)
-	IsEdited         bool         // True if post has been edited
-	EditedBy         string       // Display name of last editor when distinct from the author
-	HasProposedEdits bool         // True if a cross-repo edit proposes changes awaiting the owner's review
-	IsRetracted      bool         // True if post has been deleted
-	IsStale          bool         // True if commit no longer exists in live branch
-	IsVerified       bool         // True if commit's signing key is bound to the author email by an attestation source
-	// IsEditorVerified is set when the latest edit commit's signing key is bound to the editor's
-	// email by an attestation source. Only used for distinct-editor edits — for same-author
-	// edits the edit verification is folded into IsVerified (AND). Renders as a ⚿ next to EditedBy.
-	IsEditorVerified bool
+	Title               string       // "Author Name" or "Issue #123"
+	TitleLink           *Location    // Navigation target when title is clicked
+	Subtitle            []HeaderPart // Structured subtitle parts joined with " · "
+	Badge               string       // Optional: "reposted", "replied", "closed", etc.
+	Icon                string       // TypeGlyph of the item, or a notification mark: "@", "*", "!"
+	IsMe                bool         // True if authored by current user (cyan title)
+	IsMutualFollow      bool         // True if mutual follow (gold title)
+	IsOwnRepo           bool         // True if item is from the workspace repository (cyan title)
+	IsAssigned          bool         // True if assigned to current user (purple title)
+	IsEdited            bool         // True if post has been edited
+	EditedBy            string       // Display name of last editor when distinct from the author
+	HasProposedEdits    bool         // True if a cross-repo edit proposes changes awaiting the owner's review
+	IsRetracted         bool         // True if post has been deleted
+	IsStale             bool         // True if commit no longer exists in live branch
+	VerifiedEmail       string       // the email that the binding of the commit covers; the ⚿ mark shows when it is set
+	EditorVerifiedEmail string       // the editor email that the binding of the latest edit by a distinct editor covers; the ⚿ mark next to EditedBy
 }
 
 // BadgeStyle returns the style for the verified ⚿ badge, mirroring the

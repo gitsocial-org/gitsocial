@@ -16,6 +16,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 var (
@@ -485,14 +486,16 @@ func renderHeader(header CardHeader, selectionBar string, opts CardOptions) stri
 		str.WriteString(retractedBadge.Render("[RETRACTED]"))
 		str.WriteString(" ")
 	}
-	titleText := header.TitleStyle(opts.Dimmed).Render(stripVerifiedIcon(header.Title))
+	title := stripVerifiedIcon(header.Title)
+	titleText := header.TitleStyle(opts.Dimmed).Render(title)
 	if header.TitleLink != nil {
 		titleText = opts.Anchors.Mark(titleText, *header.TitleLink)
 	}
 	str.WriteString(titleText)
-	if header.IsVerified {
+	if header.VerifiedEmail != "" {
 		str.WriteString(" ")
 		str.WriteString(header.BadgeStyle(opts.Dimmed).Render(SafeIcon("⚿")))
+		str.WriteString(Dim.Render(verifiedEmailText(header.VerifiedEmail, title)))
 	}
 
 	rest := ""
@@ -501,9 +504,10 @@ func renderHeader(header CardHeader, selectionBar string, opts CardOptions) stri
 	}
 	if header.IsEdited {
 		if header.EditedBy != "" {
-			rest += " · ✎ " + stripVerifiedIcon(header.EditedBy)
-			if header.IsEditorVerified {
-				rest += " " + SafeIcon("⚿")
+			editedBy := stripVerifiedIcon(header.EditedBy)
+			rest += " · ✎ " + editedBy
+			if header.EditorVerifiedEmail != "" {
+				rest += " " + SafeIcon("⚿") + verifiedEmailText(header.EditorVerifiedEmail, editedBy)
 			}
 		} else {
 			rest += " ✎"
@@ -974,6 +978,15 @@ func Hyperlink(linkURL, text string) string {
 // LinkStyle applies link color and underline without an OSC 8 hyperlink.
 func LinkStyle(text string) string {
 	return "\x1b[38;5;" + pickThemeColor(accentHyperlinkDark, accentHyperlinkLight) + ";4m" + text + "\x1b[39;24m"
+}
+
+// verifiedEmailText returns " <email>" for the email that a verified mark covers, as one safe line, and "" when the text before the mark ends with that "<email>" already.
+func verifiedEmailText(email, before string) string {
+	email = text.SafeLine(stripVerifiedIcon(email), 0)
+	if email == "" || strings.HasSuffix(before, "<"+email+">") {
+		return ""
+	}
+	return " <" + email + ">"
 }
 
 // stripVerifiedIcon removes the verified icon from user-controlled text, so the badge comes from the flags alone.

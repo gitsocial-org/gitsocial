@@ -129,7 +129,7 @@ func issuesToItems(issues []pm.Issue, userEmail string, contributorNames map[str
 			UserEmail:        userEmail,
 			ContributorNames: contributorNames,
 		})
-		item.Verified = tuicore.VerifiedCommit(identity.VerifyTarget(protocol.CommitKey{RepoURL: issue.Repository, Hash: protocol.RefHash(issue.ID)}, issue.Adopts, issue.Adopter, issue.Author))
+		item.VerifiedEmail = tuicore.VerifiedCommit(identity.VerifyTarget(protocol.CommitKey{RepoURL: issue.Repository, Hash: protocol.RefHash(issue.ID)}, issue.Adopts, issue.Adopter, issue.Author))
 		items[i] = item
 	}
 	return items
@@ -239,7 +239,7 @@ func milestonesToItems(milestones []pm.Milestone, userEmail string, showEmail bo
 			ShowEmail:    showEmail,
 			WorkspaceURL: workspaceURL,
 		})
-		item.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: m.Repository, Hash: protocol.RefHash(m.ID)}, m.Author.Email)
+		item.VerifiedEmail = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: m.Repository, Hash: protocol.RefHash(m.ID)}, m.Author.Email)
 		items[i] = item
 	}
 	return items
@@ -350,7 +350,7 @@ func sprintsToItems(sprints []pm.Sprint, userEmail string, showEmail bool, works
 			ShowEmail:    showEmail,
 			WorkspaceURL: workspaceURL,
 		})
-		item.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: s.Repository, Hash: protocol.RefHash(s.ID)}, s.Author.Email)
+		item.VerifiedEmail = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: s.Repository, Hash: protocol.RefHash(s.ID)}, s.Author.Email)
 		items[i] = item
 	}
 	return items

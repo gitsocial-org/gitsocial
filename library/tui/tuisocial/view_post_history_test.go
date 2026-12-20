@@ -10,6 +10,8 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -67,5 +69,21 @@ func TestPostHistory_labelsOfTheLoaders(t *testing.T) {
 	}
 	if got, want := strings.Join(labels, " "), "original v2 proposal current"; got != want {
 		t.Errorf("the labels of the post diff from the oldest row = %q, want %q", got, want)
+	}
+}
+
+// TestPostHistory_badgeShowsTheEmail: a verified row of the history shows the email after the name, also with the email setting off, and one time with it on; a row with no mark follows the setting.
+func TestPostHistory_badgeShowsTheEmail(t *testing.T) {
+	post := social.Post{ID: "https://example.test/team/up#commit:c0de00000006", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}, Timestamp: time.Unix(0, 0).UTC()}
+	post.Display.IsVerified = true
+	for _, showEmail := range []bool{false, true} {
+		got := ansiCodes.ReplaceAllString((postVersionItem{Post: post, ShowEmail: showEmail}).RenderListEntry(1, "current", false, 120), "")
+		if strings.Count(got, "ann@example.test") != 1 || !strings.Contains(got, "Ann <ann@example.test> ⚿") {
+			t.Errorf("verified row with show_email %v = %q, want the name with the email one time and the mark", showEmail, got)
+		}
+	}
+	post.Display.IsVerified = false
+	if got := (postVersionItem{Post: post}).RenderListEntry(1, "current", false, 120); strings.Contains(got, "ann@example.test") {
+		t.Errorf("row with no mark and show_email off = %q, want no email", got)
 	}
 }

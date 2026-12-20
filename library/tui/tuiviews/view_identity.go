@@ -238,7 +238,7 @@ func (v *IdentityView) Render(state *tuicore.State) string {
 			binding := v.loaded.binding
 			statusText, ok := identityStatusText(binding)
 			if ok {
-				b.WriteString(tuicore.RenderRow(rs, "Status", verified.Render(tuicore.SafeIcon("⚿")+" "+statusText), "", false))
+				b.WriteString(tuicore.RenderRow(rs, "Status", verified.Render(tuicore.SafeIcon("⚿")+" <"+binding.Email+"> "+statusText), "", false))
 			} else {
 				b.WriteString(tuicore.RenderRow(rs, "Status", tuicore.Dim.Render(statusText), "", false))
 			}
