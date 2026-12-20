@@ -75,6 +75,31 @@ func TestBackfillSignerKeys_sshCommit(t *testing.T) {
 	}
 }
 
+// TestBackfillSignerKeys_signatureGitCannotRead: a commit whose signature header git cannot read is stored as "no key", and the backfill reads each other row of the repository.
+func TestBackfillSignerKeys_signatureGitCannotRead(t *testing.T) {
+	setupTestCache(t)
+	const email = "signer@example.com"
+	repoURL := protocol.RepoID("https://example.com/team/unreadable")
+	dir := signingTestRepo(t, email)
+	good := testutil.SSHSignedCommit(t, dir, "ed25519", "good")
+	unreadable := testutil.ChangedSignatureCommit(t, dir, good.Hash, func(name, _ string) (string, string) { return name, "no armor\n" })
+	start := time.Now().Add(-time.Hour)
+	insertTestCommit(t, repoURL, good.Hash, email, start)
+	insertTestCommit(t, repoURL, unreadable, email, start.Add(time.Minute))
+	for i := 0; i < 2; i++ {
+		updated, _ := backfillSignerKeys(dir, repoURL, 1, time.Minute)
+		if want := 2 - 2*i; updated != want || notReadRows(t, repoURL) != 0 {
+			t.Errorf("backfill %d = %d rows, %d not read, want %d and none", i+1, updated, notReadRows(t, repoURL), want)
+		}
+	}
+	if got := storedSignerKeys(t, repoURL, unreadable); len(got) != 1 || got[0] != "" {
+		t.Errorf("signer key of the commit that git cannot read = %v, want one empty key", got)
+	}
+	if got := storedSignerKeys(t, repoURL, good.Hash); len(got) != 1 || got[0] != good.Fingerprint {
+		t.Errorf("signer key of the good commit = %v, want %s", got, good.Fingerprint)
+	}
+}
+
 // TestBackfillSignerKeys_keepsAKeyThatWasSet: a key that is set after the read of a batch and before its write stays, and the batch writes no "no key" over it.
 func TestBackfillSignerKeys_keepsAKeyThatWasSet(t *testing.T) {
 	setupTestCache(t)

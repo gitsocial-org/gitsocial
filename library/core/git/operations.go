@@ -96,7 +96,7 @@ func CommitHash(workdir, rev string) (string, error) {
 // signerKeyBatchSize bounds the hashes of one git log, so the arguments stay under the limit of the system.
 const signerKeyBatchSize = 500
 
-// GetCommitSignerKeys returns the signer key of each of the hashes whose signature git checks as good (G, U or Y), by its full hash and by its 12-character prefix; each other commit has no entry.
+// GetCommitSignerKeys returns the signer key of each of the hashes whose signature git checks as good (G, U or Y), by its full hash and by its 12-character prefix; each other commit has no entry, also a commit whose signature git cannot read.
 func GetCommitSignerKeys(workdir string, hashes []string) (map[string]string, error) {
 	if len(hashes) == 0 {
 		return nil, nil
@@ -104,12 +104,11 @@ func GetCommitSignerKeys(workdir string, hashes []string) (map[string]string, er
 	out := make(map[string]string, len(hashes))
 	for start := 0; start < len(hashes); start += signerKeyBatchSize {
 		end := min(start+signerKeyBatchSize, len(hashes))
-		args := append([]string{"log", "--no-walk", "--format=%H" + unitSep + "%G?" + unitSep + "%GK"}, hashes[start:end]...)
-		result, err := ExecGit(workdir, args)
+		lines, err := signerKeyLines(workdir, hashes[start:end])
 		if err != nil {
 			return nil, fmt.Errorf("batch get signer keys %d-%d: %w", start, end, err)
 		}
-		for _, line := range strings.Split(result.Stdout, "\n") {
+		for _, line := range lines {
 			parts := strings.Split(strings.TrimSpace(line), unitSep)
 			if len(parts) != 3 || !slices.Contains([]string{"G", "U", "Y"}, parts[1]) {
 				continue
@@ -125,6 +124,33 @@ func GetCommitSignerKeys(workdir string, hashes []string) (map[string]string, er
 		}
 	}
 	return out, nil
+}
+
+// signerKeyLines returns the result lines of git for the hashes; when git ends with exit code 128 for the group it reads each half alone, and one hash has no line when git then reads the commit with no signature format. Each other failure is the error.
+func signerKeyLines(workdir string, hashes []string) ([]string, error) {
+	result, err := ExecGit(workdir, append([]string{"log", "--no-walk", "--format=%H" + unitSep + "%G?" + unitSep + "%GK"}, hashes...))
+	if err == nil {
+		return strings.Split(result.Stdout, "\n"), nil
+	}
+	var gitErr *GitError
+	if !errors.As(err, &gitErr) || gitErr.Code != 128 {
+		return nil, err
+	}
+	if len(hashes) == 1 {
+		if _, probeErr := ExecGit(workdir, []string{"log", "--no-walk", "--format=%H", hashes[0]}); probeErr != nil {
+			return nil, err
+		}
+		return nil, nil
+	}
+	first, err := signerKeyLines(workdir, hashes[:len(hashes)/2])
+	if err != nil {
+		return nil, err
+	}
+	second, err := signerKeyLines(workdir, hashes[len(hashes)/2:])
+	if err != nil {
+		return nil, err
+	}
+	return append(first, second...), nil
 }
 
 // MissingKeyIDs returns the key id of each of the hashes for which gpg reports that the keyring does not have the key (NO_PUBKEY of verify-commit), by the hash as given and by its 12-character prefix; each other commit has no entry.
