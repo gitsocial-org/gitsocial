@@ -39,6 +39,9 @@ const (
 // errDomainRedirect is a redirect that is not to the host with https and the default port.
 var errDomainRedirect = errors.New("a redirect to another host")
 
+// errDomainRefused is the refusal of the client of a test process with no client set: no request was sent.
+var errDomainRefused = errors.New("a test sends no domain request with no client: call identity.SetDomainClient")
+
 // domainClient is the HTTP client of the domain source that SetDomainClient sets.
 var domainClient atomic.Pointer[http.Client]
 
@@ -69,7 +72,7 @@ func domainHTTPClient() (*http.Client, error) {
 		return c, nil
 	}
 	if testing.Testing() {
-		return nil, errors.New("a test sends no domain request with no client: call identity.SetDomainClient")
+		return nil, errDomainRefused
 	}
 	return http.DefaultClient, nil
 }

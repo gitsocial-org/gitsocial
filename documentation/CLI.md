@@ -335,7 +335,7 @@ gitsocial id resolve <email>
 
 `<commit>` is a hash or another revision name, such as `HEAD` or a branch. A GPG signature from a key that is not in your keyring gets the key block of its key id from the forge of the repository, in the order of the [lookup](IDENTITY.md#sources). When the forge gives no block with the key, the error is `the key <key id> is not in the keyring, and the forge gave no key`. When the command finds the key, it stores it, so the TUI shows the badge of the commit.
 
-The domain source is off by default. To enable it, run `gitsocial settings set identity.dns_verification true`.
+The domain source is off by default. To enable it, run `gitsocial settings set identity.dns_verification true`. When it is on and no forge attests the commit, `id verify` asks the domain file of the author email at once, also within 24 hours of the last request, and prints `Verified: <email> (<format>, source: dns)` when the file has the key. A host that gives no answer prints `Unverified: no answer from <host>` with exit code 1, unless the pair already has a domain binding. `id resolve` asks the domain file each time, also when the domain source is off.
 
 ### gitsocial tui
 
@@ -446,6 +446,7 @@ A flag with a set of values, such as `--state`, `--strategy` or `--tier`, refuse
 | `id verify` is exit code 1 when its result has an error, with `Unverified:` and the error, or the `error` key with `--json`: a commit that git cannot read, a commit with no good signature (`commit <hash> has no good signature`, also for an unsigned commit and a copied signature block), and a signed commit with no author email, and a GPG commit of a repository with a forge adapter whose key is in no keyring and no block of the forge (`commit <hash>: the key <key id> is not in the keyring, and the forge gave no key`). A signed commit with no binding is the result `Unverified` with exit code 0 | `TestIDVerify_errorKeyHasExitCode1`, `TestIDVerify_copiedSignature`, `TestIDVerify_bindingErrorHasExitCode1`, `TestIDVerify_forgeKey` |
 | `id verify` of a GPG commit whose key is in no keyring gets the key from the key block of the forge, with no waiting row, then the binding | `TestIDVerify_forgeKey` |
 | `id verify` stores the key that it finds on each row of the commit, also on a row with no key, and the commit then has its badge | `TestIDVerify_storesTheSignerKey` |
+| `id verify` with the domain source on asks the domain file of the author email when no forge attests the commit: a file with the key is `Verified … source: dns`, and a host with no answer and no domain binding is `Unverified: no answer from <host>` with exit code 1 | `TestIDVerify_domainSource`, `TestVerifyNow_domain` |
 | `id verify` takes a revision name, such as `HEAD`, a branch or a short hash, and reads the commit that it names | `TestIDVerify_revisionName` |
 | With `--json`, a failed step gives its reason: a push to a remote that refuses it on stderr, a done step of `remote add` before the error, and the plan of `mirror --dry-run` as one document | `TestPush_failedRemoteReason`, `TestRemoteAdd_doneStepsBeforeTheError`, `TestMirror_dryRunJSON` |
 | With `--json`, a warning of the text output is a `gitsocial:` line on stderr: the unpushed head of `pr create` and `--full` of `fork create` | `TestCLI_warningsWithJSON` |

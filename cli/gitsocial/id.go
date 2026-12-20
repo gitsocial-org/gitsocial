@@ -32,7 +32,8 @@ func newIDVerifyCmd() *cobra.Command {
 		Annotations: needs(needsRepository),
 		Short:       "Verify a commit signature",
 		Long: `Verify a commit's signature against the forge's attestations and, when
-identity.dns_verification is on, a DNS binding. The trust model is in
+identity.dns_verification is on and no forge attests it, the domain file of
+the author email, which it asks at once. The trust model is in
 documentation/IDENTITY.md.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -57,7 +58,7 @@ documentation/IDENTITY.md.`,
 			}
 			signerKey = identity.NormalizeSignerKey(signerKey)
 
-			binding, vErr := identity.VerifyBinding(signerKey, email, repoURL, hash)
+			binding, vErr := identity.VerifyNow(signerKey, email, protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 			if cfg.JSONOutput {
 				out := map[string]any{
 					"verified":      binding != nil && binding.Verified,
