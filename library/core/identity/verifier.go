@@ -167,10 +167,10 @@ func FindUserSignerKey(repoURL protocol.RepoID, email string) string {
 	return key
 }
 
-// VerifyTarget returns the commit and the email that verify the shown author of an item: the original of a copy that has an adopter, the fact that its section of the original was found, else the item, with the shown email.
+// VerifyTarget returns the commit and the email that verify the shown author of an item: its own commit, and no commit for a copy that has an adopter and an adopts field that names a commit.
 func VerifyTarget(item protocol.CommitKey, adopts string, adopter *resolve.Author, shown resolve.Author) (protocol.CommitKey, string) {
-	if original, ok := resolve.RefKey(adopts, item.RepoURL); ok && adopter != nil {
-		return protocol.CommitKey{RepoURL: original.RepoURL, Hash: original.Hash}, shown.Email
+	if _, ok := resolve.RefKey(adopts, item.RepoURL); ok && adopter != nil {
+		return protocol.CommitKey{}, shown.Email
 	}
 	return item, shown.Email
 }

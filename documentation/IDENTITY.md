@@ -6,7 +6,7 @@ GitSocial verifies a signed commit when an enabled source attests its signing ke
 
 ## Sources
 
-A binding is the pair of a signing key and an author email, and one enabled source that attests a binding is enough to verify it. The verification applies to the pair: each commit that has that key and that email is verified and shows a ⚿ badge adjacent to the author. Known limit: the site shows no badge, because the page and the app read no signer key and no binding. Known limit: the badge of an issue or a pull request applies to the signature of its first version, not of a later edit.
+A binding is the pair of a signing key and an author email, and one enabled source that attests a binding is enough to verify it. The verification applies to the pair: each commit that has that key and that email is verified and shows a ⚿ badge adjacent to the author. Known limit: the site shows no badge, because the page and the app read no signer key and no binding. Known limit: the badge of an issue or a pull request applies to the signature of its first version, not of a later edit. Known limit: an adopted copy of an issue or a pull request shows no badge, also when its original has one.
 
 A commit has a signer key in three ways: GitSocial checks its SSH signature, GitSocial checks its GPG signature with a key block that the forge publishes, or git checks its signature and finds it good. A bad signature, such as a signature block copied from another commit, gets no badge. An SSH signature holds its public key, so it needs no setup: GitSocial checks it with no `ssh-keygen` and no git config.
 

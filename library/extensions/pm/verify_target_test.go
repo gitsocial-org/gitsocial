@@ -9,19 +9,19 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
-// TestVerifyTarget_ofAnIssue: a copy that shows its original verifies the commit of the original with the shown email; a copy with no section of its original and an imported issue verify their own commit.
+// TestVerifyTarget_ofAnIssue: a copy that shows its original has no commit that verifies the shown email; a copy with no section of its original and an imported issue verify their own commit.
 func TestVerifyTarget_ofAnIssue(t *testing.T) {
 	const ref = "https://example.test/bob/fork#commit:b0b000000001@gitmsg/pm"
 	const repoURL, hash = "https://example.test/team/up", "c0b000000001"
 	section := "\nGitMsg-Ref: ext=\"pm\"; type=\"issue\"; author=\"Bob\"; email=\"bob@example.test\"; time=\"2025-01-20T10:00:00Z\"; ref=\"" + ref + "\"; v=\"0.1.0\"\n > Crash"
-	own, fork := protocol.CommitKey{RepoURL: repoURL, Hash: hash}, protocol.CommitKey{RepoURL: "https://example.test/bob/fork", Hash: "b0b000000001"}
+	own, none := protocol.CommitKey{RepoURL: repoURL, Hash: hash}, protocol.CommitKey{}
 	for _, tt := range []struct {
 		name, message string
 		commit        protocol.CommitKey
 		email         string
 	}{
-		{"an adopted copy", "Crash\n\nGitMsg: ext=\"pm\"; type=\"issue\"; adopts=\"" + ref + "\"; state=\"open\"; v=\"0.1.0\"" + section, fork, "bob@example.test"},
-		{"an adopted copy with origin fields", "Crash\n\nGitMsg: ext=\"pm\"; type=\"issue\"; adopts=\"" + ref + "\"; origin-author-email=\"carol@example.test\"; origin-author-name=\"Carol\"; state=\"open\"; v=\"0.1.0\"" + section, fork, "carol@example.test"},
+		{"an adopted copy", "Crash\n\nGitMsg: ext=\"pm\"; type=\"issue\"; adopts=\"" + ref + "\"; state=\"open\"; v=\"0.1.0\"" + section, none, "bob@example.test"},
+		{"an adopted copy with origin fields", "Crash\n\nGitMsg: ext=\"pm\"; type=\"issue\"; adopts=\"" + ref + "\"; origin-author-email=\"carol@example.test\"; origin-author-name=\"Carol\"; state=\"open\"; v=\"0.1.0\"" + section, none, "carol@example.test"},
 		{"an adopted copy with no section", "Crash\n\nGitMsg: ext=\"pm\"; type=\"issue\"; adopts=\"" + ref + "\"; state=\"open\"; v=\"0.1.0\"", own, "maint@example.test"},
 		{"an imported issue", "Crash\n\nGitMsg: ext=\"pm\"; type=\"issue\"; origin-author-email=\"carol@example.test\"; origin-author-name=\"Carol\"; state=\"open\"; v=\"0.1.0\"", own, "carol@example.test"},
 	} {

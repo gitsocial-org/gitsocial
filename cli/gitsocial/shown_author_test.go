@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"strconv"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 )
@@ -72,5 +74,34 @@ func TestCLI_showsTheItemAuthor(t *testing.T) {
 		var out bytes.Buffer
 		printPRDetails(&out, gitmsg.ReadWorkspace(dir), pr, false)
 		check(out.String(), pr.Author.Name, pr.Author.Email, pr.Timestamp)
+	}
+}
+
+// TestCLI_detailOfACopyHasNoMark: the detail of an adopted issue and pull request prints no mark from the signed commit that the adopts field names.
+func TestCLI_detailOfACopyHasNoMark(t *testing.T) {
+	cache.Reset()
+	if err := cache.Open(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cache.Reset)
+	key := "ABCDEF0123456789"
+	if err := cache.InsertCommits([]cache.Commit{{Hash: "a11000000004", RepoURL: "https://example.test/ann/fork", Branch: "gitmsg/pm", AuthorName: "Ann", AuthorEmail: "ann@example.test", Message: "original", Timestamp: time.Now(), SignerKey: &key}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO core_verified_bindings (key_fingerprint, email, source, forge_host, verified, resolved_at) VALUES (?, 'ann@example.test', 'forge_gpg', 'example.test', 1, ?)`, key, time.Now().UTC().Format(time.RFC3339))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const id, adopts = "https://example.test/team/up#commit:c0de00000004@gitmsg/pm", "https://example.test/ann/fork#commit:a11000000004@gitmsg/pm"
+	ann, maint := resolve.Author{Name: "Ann", Email: "ann@example.test"}, &resolve.Author{Name: "Maintainer", Email: "maint@example.test"}
+	var issue, pr bytes.Buffer
+	printIssueDetails(&issue, pm.Issue{ID: id, Repository: "https://example.test/team/up", Author: ann, Adopts: adopts, Adopter: maint})
+	printPRDetails(&pr, gitmsg.Workspace{RepoURL: "https://example.test/team/up"}, review.PullRequest{ID: id, Repository: "https://example.test/team/up", Author: ann, Adopts: adopts, Adopter: maint}, false)
+	for name, out := range map[string]string{"issue": issue.String(), "pull request": pr.String()} {
+		if bytes.Contains([]byte(out), []byte("⚿")) {
+			t.Errorf("%s detail of the copy has the mark:\n%s", name, out)
+		}
 	}
 }

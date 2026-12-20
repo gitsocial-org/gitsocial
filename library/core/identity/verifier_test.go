@@ -629,8 +629,8 @@ func TestVerifyBinding_forgeGPGSubkey(t *testing.T) {
 	}
 }
 
-// TestVerifyTarget_adoptedCopyVerifiesTheOriginal: a copy with an adopter verifies the commit of its original with the shown email, and another item, a copy with no adopter included, verifies its own commit.
-func TestVerifyTarget_adoptedCopyVerifiesTheOriginal(t *testing.T) {
+// TestVerifyTarget_copyHasNoCommit: a copy with an adopter has no commit that verifies its shown author, also when its adopts field names a commit of the same repository, and another item, a copy with no adopter included, verifies its own commit.
+func TestVerifyTarget_copyHasNoCommit(t *testing.T) {
 	item := protocol.CommitKey{RepoURL: "https://example.test/team/up", Hash: "c0b000000001"}
 	ann, maint := resolve.Author{Name: "Ann", Email: "ann@example.test"}, &resolve.Author{Name: "Maintainer", Email: "maint@example.test"}
 	for _, tt := range []struct {
@@ -638,8 +638,8 @@ func TestVerifyTarget_adoptedCopyVerifiesTheOriginal(t *testing.T) {
 		adopter      *resolve.Author
 		want         protocol.CommitKey
 	}{
-		{"an adopted copy", "https://example.test/bob/fork#commit:b0b000000001@gitmsg/pm", maint, protocol.CommitKey{RepoURL: "https://example.test/bob/fork", Hash: "b0b000000001"}},
-		{"an adopts field in the same repository", "#commit:b0b000000002", maint, protocol.CommitKey{RepoURL: item.RepoURL, Hash: "b0b000000002"}},
+		{"an adopted copy", "https://example.test/bob/fork#commit:b0b000000001@gitmsg/pm", maint, protocol.CommitKey{}},
+		{"an adopts field in the same repository", "#commit:b0b000000002", maint, protocol.CommitKey{}},
 		{"a copy with no adopter", "https://example.test/bob/fork#commit:b0b000000001@gitmsg/pm", nil, item},
 		{"an item with no adopts field", "", nil, item},
 		{"an adopts field that names no commit", "#branch:main", maint, item},

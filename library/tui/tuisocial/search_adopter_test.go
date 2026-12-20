@@ -16,7 +16,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
-// TestSearchCard_adoptedCopyKeepsItsAdopter: the issue and the pull request card of a search result of an adopted copy carry its adopts field and its adopter, so identity.VerifyTarget verifies the original.
+// TestSearchCard_adoptedCopyKeepsItsAdopter: the issue and the pull request card of a search result of an adopted copy carry its adopts field and its adopter, so identity.VerifyTarget reads the item as a copy.
 func TestSearchCard_adoptedCopyKeepsItsAdopter(t *testing.T) {
 	adopter := &resolve.Author{Name: "Maintainer", Email: "maint@example.test"}
 	item := search.Item{RepoURL: "https://example.test/team/up", Hash: "c0de00000003", AuthorName: "Ann", AuthorEmail: "ann@example.test",
@@ -30,8 +30,8 @@ func TestSearchCard_adoptedCopyKeepsItsAdopter(t *testing.T) {
 	}
 }
 
-// TestSearchCard_verifiedMarkReadsTheOriginal: the issue and the pull request card of a search result of an adopted copy are verified by the signed original, and the copy has no signer key.
-func TestSearchCard_verifiedMarkReadsTheOriginal(t *testing.T) {
+// TestSearchCard_copyHasNoAuthorMark: the issue and the pull request card of a search result of an adopted copy have no mark from the signed commit that the adopts field names, and the copy has no signer key.
+func TestSearchCard_copyHasNoAuthorMark(t *testing.T) {
 	testutil.OpenTempCache(t, "")
 	fingerprint := "ABCDEF0123456789"
 	if err := cache.InsertCommits([]cache.Commit{{Hash: "a11000000004", RepoURL: "https://example.test/ann/fork", Branch: "gitmsg/pm",
@@ -48,10 +48,10 @@ func TestSearchCard_verifiedMarkReadsTheOriginal(t *testing.T) {
 	item := search.Item{RepoURL: "https://example.test/team/up", Hash: "c0de00000004", AuthorName: "Ann", AuthorEmail: "ann@example.test",
 		Adopts: "https://example.test/ann/fork#commit:a11000000004@gitmsg/pm", Adopter: &resolve.Author{Name: "Maintainer", Email: "maint@example.test"}}
 	const id = "https://example.test/team/up#commit:c0de00000004"
-	if !searchItemToPMDisplayItem(item, id, "s", "").(tuicore.Item).Verified {
-		t.Error("issue card of the adopted copy is not verified, want the mark of the signed original")
+	if searchItemToPMDisplayItem(item, id, "s", "").(tuicore.Item).Verified {
+		t.Error("issue card of the adopted copy is verified by the commit that its adopts field names, want no mark")
 	}
-	if !searchItemToReviewDisplayItem(item, id, "s", "").(tuicore.Item).Verified {
-		t.Error("pull request card of the adopted copy is not verified, want the mark of the signed original")
+	if searchItemToReviewDisplayItem(item, id, "s", "").(tuicore.Item).Verified {
+		t.Error("pull request card of the adopted copy is verified by the commit that its adopts field names, want no mark")
 	}
 }
