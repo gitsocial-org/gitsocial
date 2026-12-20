@@ -4,9 +4,7 @@ package identity
 import (
 	"context"
 	"database/sql"
-	"net/http"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -128,7 +126,7 @@ func TestBackfillSignerKeys_keepsAKeyThatWasSet(t *testing.T) {
 	}
 }
 
-// TestVerifyBinding_knownForgePairSendsNoRequest: a positive forge binding older than 24 hours sends no request from VerifyCandidates and VerifyBinding, and a source with no answer leaves it; a negative binding older than 1 hour and a domain binding older than 24 hours send a request.
+// TestVerifyBinding_knownForgePairSendsNoRequest: a positive forge binding older than 24 hours sends no request from VerifyCandidates and VerifyBinding, and a source with no answer leaves it; a negative binding older than 1 hour sends a request.
 func TestVerifyBinding_knownForgePairSendsNoRequest(t *testing.T) {
 	const email = "signer@example.com"
 	const key = "0123456789ABCDEF0123456789ABCDEF01234567"
@@ -162,19 +160,6 @@ func TestVerifyBinding_knownForgePairSendsNoRequest(t *testing.T) {
 		insertTestBinding(t, &Binding{KeyFingerprint: key, Email: email, Source: SourceForgeAPI, ForgeHost: rf.host, ResolvedAt: time.Now().Add(-2 * time.Hour), Verified: false})
 		if _, err := VerifyBinding(key, email, protocol.RepoID("https://"+rf.host+"/team/repo"), "abcdef654321"); err != nil || rf.verCalls != 1 {
 			t.Errorf("VerifyBinding() = %v with %d commits API requests, want 1", err, rf.verCalls)
-		}
-	})
-	t.Run("a domain binding older than 24 hours", func(t *testing.T) {
-		setupTestCache(t)
-		withDNSEnabled(t)
-		var requests atomic.Int32
-		withWellKnownServer(t, func(w http.ResponseWriter, _ *http.Request) {
-			requests.Add(1)
-			http.NotFound(w, nil)
-		})
-		insertTestBinding(t, &Binding{KeyFingerprint: key, Email: email, Source: SourceDNS, ResolvedAt: time.Now().Add(-48 * time.Hour), Verified: true})
-		if _, err := VerifyBinding(key, email, "", ""); err != nil || requests.Load() == 0 {
-			t.Errorf("VerifyBinding() = %v with %d domain requests, want a request", err, requests.Load())
 		}
 	})
 }

@@ -53,7 +53,6 @@ func personKeyAllowed() map[string]string {
 		"3 library/core/identity.IsVerified email =":                                       keyColumn,
 		"3 library/core/identity.IsVerifiedCommit b.email =":                               keyColumn,
 		"3 library/core/identity.IsVerifiedCommitBatch b.email =":                          keyColumn,
-		"3 library/core/identity.getCachedDNSIdentity email =":                             keyColumn,
 		"3 library/core/identity.loadBindings email =":                                     keyColumn,
 		"3 library/core/notifications.mentionProvider.GetNotifications m.email =":          keyColumn,
 		"1 library/core/site.sitePageAuthorBit != email":                                   "a display: the title shows the email when the label is not that text",

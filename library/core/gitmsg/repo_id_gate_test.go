@@ -122,7 +122,6 @@ func repoIDExcludedOwners() map[string]string {
 		"library/core/gitmsg.PushResult":                              "the address of a remote for an output",
 		"library/core/identity.DNSIdentity":                           "a text of a DNS identity document",
 		"library/core/identity.ResolvedIdentity":                      "a text of a DNS identity document",
-		"library/core/identity.dnsResponse":                           "the local parts of a DNS identity document",
 		"library/core/notifications.DesktopMessage URL":               "the web link that a click opens",
 		"library/core/notifications.DesktopMessages summaryURL":       "the web link that a click opens",
 		"library/core/notifications.summaryMessage":                   "the web link that a click opens",

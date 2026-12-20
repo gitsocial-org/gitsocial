@@ -147,11 +147,6 @@ endpoint of its domain.`,
 				if resolved.Repo != "" {
 					fmt.Fprintf(cmd.OutOrStdout(), "Repo:     %s\n", resolved.Repo)
 				}
-				if resolved.Cached {
-					fmt.Fprintf(cmd.OutOrStdout(), "Source:   cached\n")
-				} else {
-					fmt.Fprintf(cmd.OutOrStdout(), "Source:   fetched\n")
-				}
 			}
 			return nil
 		},

@@ -444,9 +444,6 @@ func VerifyBinding(signerKey, email string, repoURL protocol.RepoID, sha string)
 		{SourceForgeGPG, host, func() *Binding { return tryForgeGPG(repoURL, signerKey, email) }},
 		{SourceForgeAPI, host, func() *Binding { return tryForgeAPI(ctx, repoURL, sha, signerKey, email) }},
 	}
-	if dnsEnabled.Load() {
-		attempts = append(attempts, sourceAttempt{SourceDNS, "", func() *Binding { return tryDNS(signerKey, email) }})
-	}
 
 	var firstPositive *Binding
 	for _, a := range attempts {
@@ -572,24 +569,6 @@ func tryForgeAPI(ctx context.Context, repoURL protocol.RepoID, sha, signerKey, e
 // answerBinds reports whether a commits API answer binds the author email of the commit: verified, a committer that is the author, and an author of the answer that is empty or the author.
 func answerBinds(cv *forge.CommitVerification, email string) bool {
 	return cv.Verified && resolve.SamePerson(cv.CommitterEmail, email) && (cv.AuthorEmail == "" || resolve.SamePerson(cv.AuthorEmail, email))
-}
-
-// tryDNS attempts the domain-owner source — fetch the well-known endpoint and match the key.
-func tryDNS(signerKey, email string) *Binding {
-	resolved, err := ResolveIdentity(email)
-	if err != nil {
-		return nil
-	}
-	if !sshKeyMatches(resolved.Key, signerKey) {
-		return nil
-	}
-	return &Binding{
-		KeyFingerprint: NormalizeSignerKey(signerKey),
-		Email:          email,
-		Source:         SourceDNS,
-		ResolvedAt:     time.Now().UTC(),
-		Verified:       true,
-	}
 }
 
 // minFingerprintSuffix is the shortest key-identifier suffix accepted as a

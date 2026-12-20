@@ -289,12 +289,6 @@ func (v *IdentityView) Render(state *tuicore.State) string {
 			b.WriteString(tuicore.RenderRow(rs, "  Repo", v.resolved.Repo, "", false))
 			b.WriteString("\n")
 		}
-		src := "fetched"
-		if v.resolved.Cached {
-			src = "cached"
-		}
-		b.WriteString(tuicore.RenderRow(rs, "  Source", src, "", false))
-		b.WriteString("\n")
 	}
 
 	footer := tuicore.RenderFooter(state.Registry, CoreIdentity, nil)

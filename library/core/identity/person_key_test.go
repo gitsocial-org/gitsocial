@@ -91,23 +91,24 @@ func TestBindings_emailCase(t *testing.T) {
 	}
 }
 
-// TestResolveIdentity_storesTheKey: the DNS cache stores the key of the person, and an email in another case is served from it.
+// TestResolveIdentity_storesTheKey: the stored answer is the row of the host of the person key, and the result of a pair reads it for each case of the email.
 func TestResolveIdentity_storesTheKey(t *testing.T) {
 	setupTestCache(t)
+	declared, signer := testSSHKey("key")
 	requests := 0
-	withWellKnownServer(t, func(w http.ResponseWriter, _ *http.Request) {
+	withDomainServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		requests++
-		_, _ = w.Write([]byte(wellKnownJSON))
+		_, _ = w.Write([]byte(`{"identities":{"alice":{"key":"` + declared + `"}}}`))
 	})
-	if _, err := ResolveIdentity("ALICE@Example.com"); err != nil {
+	if _, err := ResolveIdentity("ALICE@Example.test"); err != nil {
 		t.Fatalf("ResolveIdentity() error = %v", err)
 	}
-	if got := storedEmails(t, "core_identity_dns"); len(got) != 1 || got[0] != "alice@example.com" {
-		t.Errorf("stored emails = %q, want the key of the person", got)
+	if _, answered, _, ok := storedDomain(t, "example.test"); !ok || !answered {
+		t.Errorf("row of example.test = %v, answered %v, want the answer of the host", ok, answered)
 	}
-	for _, email := range []string{"alice@example.com", "Alice@EXAMPLE.com"} {
-		if got, ok := getCachedDNSIdentity(NormalizeEmail(email)); !ok || got.Key != "ABCDEF1234567890" {
-			t.Errorf("getCachedDNSIdentity(%q) = %+v, %v, want the cached key", email, got, ok)
+	for _, email := range []string{"alice@example.test", "Alice@EXAMPLE.test"} {
+		if got := domainResult(signer, email); got != domainAttested {
+			t.Errorf("domainResult(%q) = %d, want attested", email, got)
 		}
 	}
 	if requests != 1 {

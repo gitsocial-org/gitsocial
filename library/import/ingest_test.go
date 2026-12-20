@@ -40,7 +40,7 @@ var tablesWithNoRow = map[string]string{
 	"core_trailer_refs":             "a GitMsg commit gives no trailer row, and each imported commit is one",
 	"core_repository_meta":          "no branch column; the fake forge gives no metadata",
 	"core_sync_tips":                "no branch column; the gate of the sync",
-	"core_identity_dns":             "no branch column; an identity cache",
+	"core_domain_documents":         "no branch column; an identity cache",
 	"core_verified_bindings":        "no branch column; an identity cache",
 	"core_forge_keys":               "no branch column; an identity cache",
 	"core_signatures_waiting":       "no branch column; an identity cache",

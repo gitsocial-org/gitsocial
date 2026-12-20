@@ -1,4 +1,4 @@
-// resolve_http_test.go - Tests for well-known identity resolution against a local HTTPS server
+// resolve_http_test.go - Tests of the resolve of an email against a local TLS server of the domain file
 package identity
 
 import (
@@ -15,122 +15,114 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 )
 
-// withWellKnownServer routes the package http client at a TLS test server for
-// every host, using the existing package-level httpClient seam. The httptest
-// certificate covers example.com, so real-looking domains resolve to the server.
-func withWellKnownServer(t *testing.T, handler http.HandlerFunc) {
+// withDomainServer sets a client of the domain source that sends the request of each host to a TLS test server with the handler, and restores the client after the test.
+func withDomainServer(t *testing.T, handler http.HandlerFunc) {
 	t.Helper()
 	srv := httptest.NewTLSServer(handler)
-	client := srv.Client()
-	transport, ok := client.Transport.(*http.Transport)
-	if !ok {
-		t.Fatalf("httptest client transport = %T, want *http.Transport", client.Transport)
-	}
+	transport := srv.Client().Transport.(*http.Transport).Clone()
+	transport.TLSClientConfig.InsecureSkipVerify = true // the certificate of the test server names no host of example.test
 	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
 	}
-	prev := httpClient
-	httpClient = client
+	restore := SetDomainClient(&http.Client{Transport: transport})
 	t.Cleanup(func() {
-		httpClient = prev
+		restore()
 		srv.Close()
 	})
 }
 
-// wellKnownJSON is a minimal document declaring one identity.
-const wellKnownJSON = `{"identities":{"alice":{"key":"ABCDEF1234567890","repo":"https://github.com/alice/alice"}}}`
+// wellKnownJSON is a document with one identity.
+const wellKnownJSON = `{"identities":{"alice":{"key":"ABCDEF1234567890","repo":"https://example.test/alice/alice"}}}`
 
+// storedDomain returns the stored identities of a host, NULL as "<nil>", whether it has a time of an answer and of a request with no answer, and whether the host has a row.
+func storedDomain(t *testing.T, host string) (string, bool, bool, bool) {
+	t.Helper()
+	var identities, answeredAt, triedAt sql.NullString
+	_, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
+		return 0, db.QueryRow(`SELECT identities, answered_at, tried_at FROM core_domain_documents WHERE host = ?`, host).Scan(&identities, &answeredAt, &triedAt)
+	})
+	if err == cache.ErrNotFound {
+		return "", false, false, false
+	}
+	if err != nil {
+		t.Fatalf("read the row of %s: %v", host, err)
+	}
+	if !identities.Valid {
+		identities.String = "<nil>"
+	}
+	return identities.String, answeredAt.Valid, triedAt.Valid, true
+}
+
+// TestResolveIdentity_success: a resolve gives the entry of the document, and each resolve sends a request, also with the setting off.
 func TestResolveIdentity_success(t *testing.T) {
 	setupTestCache(t)
 	var requests atomic.Int32
-	withWellKnownServer(t, func(w http.ResponseWriter, r *http.Request) {
+	withDomainServer(t, func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		if r.URL.Path != "/.well-known/gitmsg-id.json" {
-			t.Errorf("path = %q, want /.well-known/gitmsg-id.json", r.URL.Path)
+		if r.URL.Path != "/.well-known/gitmsg-id.json" || r.Host != "example.test" {
+			t.Errorf("request = %s%s, want example.test/.well-known/gitmsg-id.json", r.Host, r.URL.Path)
 		}
-		w.Write([]byte(wellKnownJSON))
+		_, _ = w.Write([]byte(wellKnownJSON))
 	})
+	for i := 0; i < 2; i++ {
+		got, err := ResolveIdentity("Alice@Example.test")
+		if err != nil {
+			t.Fatalf("ResolveIdentity() error = %v", err)
+		}
+		if got.Key != "ABCDEF1234567890" || got.Email != "alice@example.test" || got.Repo != "https://example.test/alice/alice" || !got.Resolved {
+			t.Errorf("ResolveIdentity() = %+v, want the entry of alice", got)
+		}
+	}
+	if requests.Load() != 2 {
+		t.Errorf("server requests = %d, want 2", requests.Load())
+	}
+}
 
-	got, err := ResolveIdentity("Alice@Example.com")
-	if err != nil {
-		t.Fatalf("ResolveIdentity() error = %v", err)
+// TestResolveIdentity_asksAgainWithAStoredAnswer: a resolve sends a request also when the stored answer of the host is younger than 24 hours, and gives the new answer.
+func TestResolveIdentity_asksAgainWithAStoredAnswer(t *testing.T) {
+	setupTestCache(t)
+	var requests atomic.Int32
+	withDomainServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		_, _ = w.Write([]byte(wellKnownJSON))
+	})
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO core_domain_documents (host, identities, answered_at) VALUES (?, ?, ?)`,
+			"example.test", `{"alice":{"key":"STALEKEY"}}`, time.Now().UTC().Format(time.RFC3339Nano))
+		return err
+	}); err != nil {
+		t.Fatalf("store an answer: %v", err)
 	}
-	if got.Key != "ABCDEF1234567890" {
-		t.Errorf("Key = %q, want ABCDEF1234567890", got.Key)
-	}
-	if got.Email != "alice@example.com" {
-		t.Errorf("Email = %q, want the normalized address", got.Email)
-	}
-	if got.Repo != "https://github.com/alice/alice" {
-		t.Errorf("Repo = %q", got.Repo)
-	}
-	if !got.Resolved || got.Cached {
-		t.Errorf("Resolved = %v, Cached = %v, want true/false on a network hit", got.Resolved, got.Cached)
-	}
-
-	// The second lookup is served from the DNS cache, not the network.
-	cached, err := ResolveIdentity("alice@example.com")
-	if err != nil {
-		t.Fatalf("second ResolveIdentity() error = %v", err)
-	}
-	if !cached.Cached {
-		t.Error("second lookup should be served from the cache")
+	got, err := ResolveIdentity("alice@example.test")
+	if err != nil || got.Key != "ABCDEF1234567890" {
+		t.Errorf("ResolveIdentity() = %+v, %v, want the key of the new answer", got, err)
 	}
 	if requests.Load() != 1 {
 		t.Errorf("server requests = %d, want 1", requests.Load())
 	}
 }
 
-func TestResolveIdentity_expiredCacheRefetches(t *testing.T) {
-	setupTestCache(t)
-	var requests atomic.Int32
-	withWellKnownServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		w.Write([]byte(wellKnownJSON))
-	})
-
-	stale := time.Now().Add(-2 * dnsCacheTTL).UTC().Format(time.RFC3339)
-	if err := cache.ExecLocked(func(db *sql.DB) error {
-		_, err := db.Exec(`INSERT INTO core_identity_dns (email, key, repo, resolved_at) VALUES (?, ?, ?, ?)`,
-			"alice@example.com", "STALEKEY", "", stale)
-		return err
-	}); err != nil {
-		t.Fatalf("seed stale row: %v", err)
-	}
-
-	got, err := ResolveIdentity("alice@example.com")
-	if err != nil {
-		t.Fatalf("ResolveIdentity() error = %v", err)
-	}
-	if got.Key != "ABCDEF1234567890" {
-		t.Errorf("Key = %q, want the refetched key", got.Key)
-	}
-	if requests.Load() != 1 {
-		t.Errorf("server requests = %d, want 1 (expired entries refetch)", requests.Load())
-	}
-}
-
+// TestResolveIdentity_mailSubdomainFallback: a mail subdomain with no document gives the entry of the document of its parent.
 func TestResolveIdentity_mailSubdomainFallback(t *testing.T) {
 	setupTestCache(t)
 	var hosts []string
-	withWellKnownServer(t, func(w http.ResponseWriter, r *http.Request) {
+	withDomainServer(t, func(w http.ResponseWriter, r *http.Request) {
 		hosts = append(hosts, r.Host)
-		if r.Host != "example.com" {
+		if r.Host != "example.test" {
 			http.Error(w, "not here", http.StatusNotFound)
 			return
 		}
-		w.Write([]byte(wellKnownJSON))
+		_, _ = w.Write([]byte(wellKnownJSON))
 	})
-
-	got, err := ResolveIdentity("alice@mail.example.com")
+	got, err := ResolveIdentity("alice@mail.example.test")
 	if err != nil {
 		t.Fatalf("ResolveIdentity() error = %v", err)
 	}
 	if got.Key != "ABCDEF1234567890" {
-		t.Errorf("Key = %q, want the parent-domain key", got.Key)
+		t.Errorf("Key = %q, want the key of the parent", got.Key)
 	}
-	if len(hosts) != 2 || hosts[0] != "mail.example.com" || hosts[1] != "example.com" {
-		t.Errorf("hosts = %v, want [mail.example.com example.com]", hosts)
+	if len(hosts) != 2 || hosts[0] != "mail.example.test" || hosts[1] != "example.test" {
+		t.Errorf("hosts = %v, want [mail.example.test example.test]", hosts)
 	}
 }
 
@@ -142,17 +134,17 @@ func TestResolveIdentity_errors(t *testing.T) {
 		body    string
 		wantErr string
 	}{
-		{name: "http error", email: "alice@example.com", status: http.StatusNotFound, body: "nope", wantErr: "HTTP 404"},
-		{name: "malformed json", email: "alice@example.com", status: http.StatusOK, body: "{not json", wantErr: "parse"},
-		{name: "identity absent", email: "bob@example.com", status: http.StatusOK, body: wellKnownJSON, wantErr: `no identity for "bob"`},
-		{name: "identity without key", email: "carol@example.com", status: http.StatusOK, body: `{"identities":{"carol":{"repo":"x"}}}`, wantErr: "has no key"},
+		{name: "http error", email: "alice@example.test", status: http.StatusNotFound, body: "nope", wantErr: "HTTP 404"},
+		{name: "malformed json", email: "alice@example.test", status: http.StatusOK, body: "{not json", wantErr: "parse"},
+		{name: "identity absent", email: "bob@example.test", status: http.StatusOK, body: wellKnownJSON, wantErr: `no identity for "bob"`},
+		{name: "identity without key", email: "carol@example.test", status: http.StatusOK, body: `{"identities":{"carol":{"repo":"x"}}}`, wantErr: "has no key"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			setupTestCache(t)
-			withWellKnownServer(t, func(w http.ResponseWriter, _ *http.Request) {
+			withDomainServer(t, func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(tt.status)
-				w.Write([]byte(tt.body))
+				_, _ = w.Write([]byte(tt.body))
 			})
 			got, err := ResolveIdentity(tt.email)
 			if err == nil {
@@ -166,9 +158,42 @@ func TestResolveIdentity_errors(t *testing.T) {
 }
 
 func TestResolveIdentity_invalidEmail(t *testing.T) {
-	for _, email := range []string{"", "not-an-email", "@example.com", "alice@"} {
+	setupTestCache(t)
+	for _, email := range []string{"", "not-an-email", "@example.test", "alice@"} {
 		if _, err := ResolveIdentity(email); err == nil {
 			t.Errorf("ResolveIdentity(%q) should error", email)
+		}
+	}
+}
+
+// TestResolveIdentity_storesTheAnswer: a resolve stores the identities of a document, an empty text for status 404, and the time of the request alone for status 500, each with the setting off.
+func TestResolveIdentity_storesTheAnswer(t *testing.T) {
+	setupTestCache(t)
+	prev := IsDNSVerificationEnabled()
+	SetDNSVerificationEnabled(false)
+	t.Cleanup(func() { SetDNSVerificationEnabled(prev) })
+	withDomainServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Host {
+		case "doc.example.test":
+			_, _ = w.Write([]byte(wellKnownJSON))
+		case "none.example.test":
+			http.NotFound(w, r)
+		default:
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	})
+	for _, tt := range []struct {
+		host, identities string
+		answered, tried  bool
+	}{
+		{"doc.example.test", `{"alice":{"key":"ABCDEF1234567890","repo":"https://example.test/alice/alice"}}`, true, false},
+		{"none.example.test", "", true, false},
+		{"down.example.test", "<nil>", false, true},
+	} {
+		_, _ = ResolveIdentity("alice@" + tt.host) // the row is the result
+		identities, answered, tried, ok := storedDomain(t, tt.host)
+		if !ok || identities != tt.identities || answered != tt.answered || tried != tt.tried {
+			t.Errorf("row of %s = %q, answered %v, tried %v, found %v, want %q, %v, %v", tt.host, identities, answered, tried, ok, tt.identities, tt.answered, tt.tried)
 		}
 	}
 }

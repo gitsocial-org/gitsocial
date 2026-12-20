@@ -161,7 +161,7 @@ Inside `core` the packages form a stack, and each imports only what is below it:
 | `core/cache` | the database singleton and the lock of its pool, the extension schema registry |
 | `core/log` | the process logger, which `log.Init` also makes the default logger of `slog` |
 | `core/notifications` | the provider registry |
-| `core/identity` | the in-flight map, the DNS policy flag |
+| `core/identity` | the in-flight map, the DNS policy flag, the client of the domain source that `identity.SetDomainClient` sets for a test |
 | `core/identity/forge` | the forge registry |
 | `core/objstore` | the two credential warn-once flags |
 | `extensions/review` | the fetched-refs memo |
