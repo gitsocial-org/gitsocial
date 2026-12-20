@@ -323,9 +323,12 @@ func TestSSHSignerKey_goodSignature(t *testing.T) {
 		{"a software security key of ECDSA", skECDSASigner{skP256}, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			key, err := sshSignerKey(payload, signSSH(t, tt.signer, payload, tt.change))
+			key, public, err := sshSignerKey(payload, signSSH(t, tt.signer, payload, tt.change))
 			if want := keygenFingerprint(t, tt.signer.PublicKey()); err != nil || key != want {
 				t.Errorf("sshSignerKey() = %q, %v, want %q", key, err, want)
+			}
+			if want := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(tt.signer.PublicKey()))); public != want {
+				t.Errorf("sshSignerKey() public key = %q, want %q", public, want)
 			}
 		})
 	}
@@ -355,8 +358,13 @@ func TestSSHSignerKey_goodSignature(t *testing.T) {
 			if err != nil || len(fields) < 2 {
 				t.Fatalf("ssh-keygen -lf: %v, %q", err, out)
 			}
-			if got, err := sshSignerKey(payload, string(signature)); err != nil || got != fields[1] {
+			if got, _, err := sshSignerKey(payload, string(signature)); err != nil || got != fields[1] {
 				t.Errorf("sshSignerKey() = %q, %v, want %q", got, err, fields[1])
+			}
+			pub, err := os.ReadFile(key + ".pub")
+			pubFields := strings.Fields(string(pub))
+			if _, public, _ := sshSignerKey(payload, string(signature)); err != nil || len(pubFields) < 2 || public != pubFields[0]+" "+pubFields[1] {
+				t.Errorf("sshSignerKey() public key = %q, %v, want the type and the key of the .pub file %q", public, err, pub)
 			}
 		})
 	}
@@ -435,7 +443,7 @@ func TestSSHSignerKey_refuses(t *testing.T) {
 		{"a format that is not the key type", signSSH(t, ed, payload, func(p *sshSigParts) { p.format = ssh.KeyAlgoSKED25519 })},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if key, err := sshSignerKey(payload, tt.signature); err == nil || key != "" {
+			if key, public, err := sshSignerKey(payload, tt.signature); err == nil || key != "" || public != "" {
 				t.Errorf("sshSignerKey() = %q, %v, want an error", key, err)
 			}
 		})
@@ -445,13 +453,13 @@ func TestSSHSignerKey_refuses(t *testing.T) {
 			t.Run(keyType+" of "+name, func(t *testing.T) {
 				signer := smallOrderSigner(t, keyType, small)
 				payload := goodPayloadOf(t, signer)
-				if key, err := sshSignerKey(payload, signSSH(t, signer, payload, nil)); err == nil || key != "" {
+				if key, public, err := sshSignerKey(payload, signSSH(t, signer, payload, nil)); err == nil || key != "" || public != "" {
 					t.Errorf("sshSignerKey() = %q, %v, want an error", key, err)
 				}
 			})
 		}
 	}
-	if key, err := sshSignerKey(payload, good); err != nil || key != ssh.FingerprintSHA256(ed.PublicKey()) {
+	if key, _, err := sshSignerKey(payload, good); err != nil || key != ssh.FingerprintSHA256(ed.PublicKey()) {
 		t.Errorf("sshSignerKey() of the good signature = %q, %v, want its key", key, err)
 	}
 }

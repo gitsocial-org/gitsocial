@@ -136,7 +136,7 @@ func readSignerKeys(dir string, hashes []string, missing map[string]bool) (map[s
 			continue
 		}
 		if raw.Kind == git.SSHSignature {
-			key, err := sshSignerKey(raw.Payload, raw.Signature)
+			key, _, err := sshSignerKey(raw.Payload, raw.Signature)
 			if err != nil {
 				log.Debug("check an ssh signature", "hash", raw.Hash, "error", err)
 				toGit = append(toGit, raw.Hash)

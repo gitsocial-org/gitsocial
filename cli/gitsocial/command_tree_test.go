@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -180,7 +181,7 @@ func jsonGateRows(t *testing.T, dir string, ids map[string]string) [][]string {
 		{"social", "config", "set", "foo", "bar"}, {"social", "config", "get", "foo"},
 		{"social", "post", "P"}, {"social", "list", "create", "l2"}, {"social", "list", "add", "l2", other}, {"social", "list", "show", "l2"},
 		{"social", "list", "repo", other}, {"social", "list", "remove", "l2", other}, {"social", "list", "delete", "l2"},
-		{"status"}, {"log"}, {"explore"}, {"fetch"}, {"docs", "keybindings"}, {"fork", "list"}, {"settings", "list"},
+		{"status"}, {"log"}, {"explore"}, {"fetch"}, {"id", "entry"}, {"docs", "keybindings"}, {"fork", "list"}, {"settings", "list"},
 		{"config", "list"}, {"config", "site", "list"}, {"config", "credentials", "list"}, {"config", "credentials", "remove", "creds.example:9000"},
 		{"memo", "list"}, {"memo", "status"}, {"memo", "config", "list"}, {"memo", "inherit", "list"}, {"memo", "session", "list"},
 		{"memo", "project", "init"}, {"memo", "personal", "init"}, {"memo", "promote", ids["personalMemo"], "--to", "project"}, {"memo", "retract", ids["memo2"]},
@@ -240,6 +241,12 @@ func TestCommandTree_oneJSONDocument(t *testing.T) {
 	mustRunCLI(t, dir, cacheDir, "personal", "init", "--remote", personal)
 	ids["personalMemo"] = hash("memo", "create", "Personal memo", "--scope", "personal", "--body", "p")
 	mustRunCLI(t, dir, cacheDir, "memo", "session", "init", "s2")
+	keyFile := filepath.Join(t.TempDir(), "key")
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", keyFile).CombinedOutput(); err != nil {
+		t.Fatalf("ssh-keygen for the row of id entry: %v\n%s", err, out)
+	}
+	runGit(t, dir, "config", "gpg.format", "ssh")
+	runGit(t, dir, "config", "user.signingkey", keyFile)
 	runGit(t, filepath.Join(cacheDir, "memo", "session", "s2"), "remote", "add", "origin", filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "gitsocial", "personal"))
 	check := func(args []string, success bool) {
 		stdout, stderr, code := runInProcess(t, dir, cacheDir, append([]string{"--json"}, args...)...)

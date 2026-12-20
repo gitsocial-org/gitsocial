@@ -196,5 +196,6 @@ func CheckSigning(ws Workspace) error {
 	if !ws.Sign {
 		return nil
 	}
-	return git.CheckSign(ws.Dir)
+	_, err := git.CheckSign(ws.Dir, git.SignHint)
+	return err
 }

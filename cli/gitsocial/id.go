@@ -1,4 +1,4 @@
-// id.go - CLI commands for identity verification (verify, resolve)
+// id.go - The id command group and its commands verify and resolve
 package main
 
 import (
@@ -22,6 +22,7 @@ func newIDCmd() *cobra.Command {
 	cmd.AddCommand(
 		newIDVerifyCmd(),
 		newIDResolveCmd(),
+		newIDEntryCmd(),
 	)
 	return cmd
 }

@@ -331,7 +331,10 @@ Signature verification and identity resolution. The trust model is in [IDENTITY.
 ```
 gitsocial id verify <commit>
 gitsocial id resolve <email>
+gitsocial id entry
 ```
+
+`id entry` prints the domain file of the author email with the SSH key of the git config, and the address to publish it at on stderr ([IDENTITY.md](IDENTITY.md#your-own-domain)).
 
 `<commit>` is a hash or another revision name, such as `HEAD` or a branch. A GPG signature from a key that is not in your keyring gets the key block of its key id from the forge of the repository, in the order of the [lookup](IDENTITY.md#sources). When the forge gives no block with the key, the error is `the key <key id> is not in the keyring, and the forge gave no key`. When the command finds the key, it stores it, so the TUI shows the badge of the commit.
 

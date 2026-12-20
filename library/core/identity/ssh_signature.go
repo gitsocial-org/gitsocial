@@ -11,9 +11,14 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"os"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/ssh"
+
+	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // The lines around an armored SSH signature, and the characters of its base64 lines.
@@ -23,11 +28,75 @@ const (
 	sshArmorAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
 )
 
-// sshSignerKey checks the armored SSH signature of the payload and returns the SHA256 fingerprint of its key; each other form than the one that OpenSSH writes for git is an error.
-func sshSignerKey(payload []byte, signature string) (string, error) {
+// errEntryGPG is the error of id entry for a GPG signature, which a reader with no keyring cannot check.
+var errEntryGPG = errors.New("the own domain flow needs an SSH signature: a reader with no keyring cannot check a GPG signature")
+
+// DomainEntry returns the address of the domain file of the author email that the git config of the directory writes, with userEmail the user.email of the workspace, and its entry there: the person key of the local part with the public key of a test signature, which no ref names; it sends no request and writes no cache row.
+func DomainEntry(dir, userEmail string) (string, map[string]DNSIdentity, error) {
+	if !authorEmailSet(dir, userEmail) {
+		return "", nil, errors.New("no author email is set: run git config user.email <you>@<domain>")
+	}
+	if format := git.GetGitConfig(dir, "gpg.format"); format == "" || format == "openpgp" {
+		return "", nil, errEntryGPG
+	}
+	object, err := git.CheckSign(dir, "unlock the key with ssh-add")
+	if err != nil {
+		return "", nil, fmt.Errorf("test signature: %w", err)
+	}
+	raws, err := git.ReadRawCommits(dir, []string{object})
+	if err != nil {
+		return "", nil, fmt.Errorf("read the test signature: %w", err)
+	}
+	if len(raws) != 1 {
+		return "", nil, fmt.Errorf("read the test signature: no commit %s", object)
+	}
+	switch raws[0].Kind {
+	case git.SSHSignature:
+	case git.GPGSignature:
+		return "", nil, errEntryGPG
+	default:
+		return "", nil, errors.New("check the test signature: the signature is not an ssh signature")
+	}
+	email := raws[0].AuthorEmail
+	local, err := entryName(email)
+	if err != nil {
+		return "", nil, err
+	}
+	host := domainHost(email)
+	if host == "" {
+		return "", nil, fmt.Errorf("the email %q has no host for a domain file", email)
+	}
+	_, key, err := sshSignerKey(raws[0].Payload, raws[0].Signature)
+	if err != nil {
+		return "", nil, fmt.Errorf("check the test signature: %w", err)
+	}
+	return domainFileAddress(host), map[string]DNSIdentity{local: {Key: key}}, nil
+}
+
+// authorEmailSet reports whether git has an author email that it does not guess: GIT_AUTHOR_EMAIL, author.email, user.email or EMAIL.
+func authorEmailSet(dir, userEmail string) bool {
+	return os.Getenv("GIT_AUTHOR_EMAIL") != "" || git.GetGitConfig(dir, "author.email") != "" || userEmail != "" || os.Getenv("EMAIL") != ""
+}
+
+// entryName returns the name of the entry of an email in a domain file, the local part of its person key, which documentEntry finds for that email alone; a space or a quote in it is an error, because the person key of the name then differs from the name or names another address.
+func entryName(email string) (string, error) {
+	local := localPart(email)
+	switch {
+	case !utf8.ValidString(local):
+		return "", fmt.Errorf("the local part of %q is not valid UTF-8", email)
+	case local == "":
+		return "", fmt.Errorf("the email %q has an empty local part", email)
+	case strings.ContainsAny(local, " \t\r\n\"\\") || resolve.PersonKey(local) != local:
+		return "", fmt.Errorf("the local part of %q has a space or a quote: use an author email with none", email)
+	}
+	return local, nil
+}
+
+// sshSignerKey checks the armored SSH signature of the payload and returns the SHA256 fingerprint of its key and the public key text of a domain file, the type and the base64 of the key; each other form than the one that OpenSSH writes for git is an error.
+func sshSignerKey(payload []byte, signature string) (string, string, error) {
 	raw, err := decodeSSHArmor(signature)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	var blob struct {
 		Magic     [6]byte
@@ -39,10 +108,10 @@ func sshSignerKey(payload []byte, signature string) (string, error) {
 		Signature []byte
 	}
 	if err := ssh.Unmarshal(raw, &blob); err != nil {
-		return "", fmt.Errorf("read the ssh signature: %w", err)
+		return "", "", fmt.Errorf("read the ssh signature: %w", err)
 	}
 	if string(blob.Magic[:]) != "SSHSIG" || blob.Version != 1 || blob.Namespace != "git" || blob.Reserved != "" {
-		return "", errors.New("ssh signature is not a version 1 signature of git")
+		return "", "", errors.New("ssh signature is not a version 1 signature of git")
 	}
 	var digest []byte
 	switch blob.HashAlg {
@@ -53,27 +122,27 @@ func sshSignerKey(payload []byte, signature string) (string, error) {
 		sum := sha512.Sum512(payload)
 		digest = sum[:]
 	default:
-		return "", fmt.Errorf("ssh signature has the hash %q", blob.HashAlg)
+		return "", "", fmt.Errorf("ssh signature has the hash %q", blob.HashAlg)
 	}
 	key, err := ssh.ParsePublicKey(blob.PublicKey)
 	if err != nil {
-		return "", fmt.Errorf("read the key of the ssh signature: %w", err)
+		return "", "", fmt.Errorf("read the key of the ssh signature: %w", err)
 	}
 	if !bytes.Equal(key.Marshal(), blob.PublicKey) {
-		return "", errors.New("ssh signature has a key blob that is not canonical")
+		return "", "", errors.New("ssh signature has a key blob that is not canonical")
 	}
 	if err := checkSSHKey(key); err != nil {
-		return "", err
+		return "", "", err
 	}
 	var sig ssh.Signature
 	if err := ssh.Unmarshal(blob.Signature, &sig); err != nil {
-		return "", fmt.Errorf("read the ssh signature blob: %w", err)
+		return "", "", fmt.Errorf("read the ssh signature blob: %w", err)
 	}
 	if !sshFormatOfKey(key.Type(), sig.Format) {
-		return "", fmt.Errorf("ssh signature has the format %q for the key type %q", sig.Format, key.Type())
+		return "", "", fmt.Errorf("ssh signature has the format %q for the key type %q", sig.Format, key.Type())
 	}
 	if len(sig.Rest) > 0 && key.Type() != ssh.KeyAlgoSKED25519 && key.Type() != ssh.KeyAlgoSKECDSA256 {
-		return "", errors.New("ssh signature has bytes after its signature blob")
+		return "", "", errors.New("ssh signature has bytes after its signature blob")
 	}
 	signed := ssh.Marshal(struct {
 		Magic     [6]byte
@@ -83,9 +152,9 @@ func sshSignerKey(payload []byte, signature string) (string, error) {
 		Hash      []byte
 	}{blob.Magic, "git", "", blob.HashAlg, digest})
 	if err := key.Verify(signed, &sig); err != nil {
-		return "", fmt.Errorf("check the ssh signature: %w", err)
+		return "", "", fmt.Errorf("check the ssh signature: %w", err)
 	}
-	return ssh.FingerprintSHA256(key), nil
+	return ssh.FingerprintSHA256(key), strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))), nil
 }
 
 // decodeSSHArmor returns the bytes of an armor that is the begin line, one or more lines of only base64 characters, and the end line with one newline; the base64 decode is strict.

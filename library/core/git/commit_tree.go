@@ -2,6 +2,7 @@
 package git
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ type TreeCommit struct {
 	Message    string
 	AuthorTime time.Time // zero is the time that git gives
 	Signing    Signing
+	SignHint   string // the hint of a failed signature; empty is SignHint
 }
 
 // BranchCommit is one message on a branch: the commit keeps the tree of the branch tip.
@@ -48,7 +50,7 @@ func CommitTree(workdir string, c TreeCommit) (string, error) {
 	if c.Signing == Signed {
 		hash, err := runSigning(workdir, append(args, "-S"), env...)
 		if err != nil {
-			return "", signError(err)
+			return "", signError(err, cmp.Or(c.SignHint, SignHint))
 		}
 		return hash, nil
 	}

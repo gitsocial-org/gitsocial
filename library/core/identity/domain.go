@@ -90,6 +90,11 @@ func domainHost(email string) string {
 	return host
 }
 
+// domainFileAddress returns the address of the domain file of a host, the one form of each request and of the address that id entry prints.
+func domainFileAddress(host string) string {
+	return "https://" + host + "/.well-known/gitmsg-id.json"
+}
+
 // localPart returns the text before the @ of the person key of an email.
 func localPart(email string) string {
 	local, _, _ := strings.Cut(resolve.PersonKey(email), "@")
@@ -129,7 +134,7 @@ func fetchDomainDocument(ctx context.Context, host string) error {
 	if err != nil {
 		return err
 	}
-	document, answered, reason := requestDomainDocument(ctx, client, host, "https://"+host+"/.well-known/gitmsg-id.json")
+	document, answered, reason := requestDomainDocument(ctx, client, host, domainFileAddress(host))
 	now := time.Now().UTC().Format(domainTimeLayout)
 	err = cache.ExecLocked(func(db *sql.DB) error {
 		if !answered {

@@ -137,7 +137,7 @@ func CommitIndex(workdir, message string) (string, error) {
 	}
 	if _, err := runSigning(workdir, []string{"commit", "-m", message}); err != nil {
 		if sign, _ := execGitSimple(workdir, []string{"config", "--type=bool", "commit.gpgsign"}); strings.TrimSpace(sign) == "true" || errors.Is(err, errSignTimeout) {
-			return "", signError(err)
+			return "", signError(err, SignHint)
 		}
 		return "", err
 	}

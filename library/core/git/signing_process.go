@@ -20,6 +20,9 @@ const Signed Signing = 2
 // ErrSign is the error of a signature that fails; no commit is written.
 var ErrSign = errors.New("the commit was not signed")
 
+// SignHint is the hint of a failed signature of a write.
+const SignHint = "unlock the key with ssh-add, or run git config commit.gpgsign false"
+
 // errSignTimeout marks a signing process that the git timeout stopped.
 var errSignTimeout = errors.New("the signing program did not answer")
 
@@ -68,16 +71,15 @@ func runSigning(workdir string, args []string, extra ...string) (string, error) 
 	return strings.TrimSpace(stdout.String()), nil
 }
 
-// signError returns ErrSign for a signing process that failed: the time limit at a timeout, else the error of git with the unlock hint.
-func signError(err error) error {
+// signError returns ErrSign for a signing process that failed: the time limit at a timeout, else the error of git with the hint.
+func signError(err error, hint string) error {
 	if errors.Is(err, errSignTimeout) {
 		return fmt.Errorf("%w: %w in %s", ErrSign, errSignTimeout, gitTimeout)
 	}
-	return fmt.Errorf("%s: %w: unlock the key with ssh-add, or run git config commit.gpgsign false", strings.ReplaceAll(gitErrorText(err), "\n", ": "), ErrSign)
+	return fmt.Errorf("%s: %w: %s", strings.ReplaceAll(gitErrorText(err), "\n", ": "), ErrSign, hint)
 }
 
-// CheckSign writes one signed commit of the empty tree with no ref, so a write of several steps can fail before its first change; the object is in no push.
-func CheckSign(workdir string) error {
-	_, err := CommitTree(workdir, TreeCommit{Tree: emptyTree, Message: "signature check", Signing: Signed})
-	return err
+// CheckSign writes one signed commit of the empty tree with no ref and returns its hash, so a write of several steps can fail before its first change; a failure has the hint of the caller, and the object is in no push.
+func CheckSign(workdir, hint string) (string, error) {
+	return CommitTree(workdir, TreeCommit{Tree: emptyTree, Message: "signature check", Signing: Signed, SignHint: hint})
 }

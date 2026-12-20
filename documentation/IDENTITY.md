@@ -2,7 +2,7 @@
 
 GitSocial verifies a signed commit when an enabled source attests its signing key and author email as a pair ([GITMSG.md §3.2](../specs/GITMSG.md#32-identity-verification)).
 
-[Sources](#sources) · [Commands](#commands) · [Reference](#reference)
+[Sources](#sources) · [Your own domain](#your-own-domain) · [Commands](#commands) · [Reference](#reference)
 
 ## Sources
 
@@ -36,11 +36,54 @@ With the source on, the author of a signed commit chooses the host that a fetch 
 
 A domain attests only its own addresses, so the person who controls the domain controls the badge. Read the address: the badge does not show the difference between `alice@examp1e.com` and `alice@example.com`.
 
+## Your own domain
+
+The domain source gives a badge to the commits and items of an author email on a domain that you control. Do these three steps.
+
+1. Sign, in this repository or with `--global`:
+
+   ```bash
+   git config user.email <you>@<domain>
+   git config gpg.format ssh
+   git config user.signingkey ~/.ssh/id_ed25519.pub
+   git config commit.gpgsign true
+   ```
+
+   A key with a passphrase needs `ssh-add`, because a locked key writes no item. GitSocial needs no allowed signers file. `git log --show-signature` asks for one, and that has no effect on the badge.
+
+2. Publish the domain file at `https://<domain>/.well-known/gitmsg-id.json`:
+
+   ```bash
+   gitsocial id entry > gitmsg-id.json && gitsocial remote put .well-known/gitmsg-id.json gitmsg-id.json
+   ```
+
+   `id entry` prints the file with one entry, the local part of the author email of your commits and the public key of your signing key, and prints the address of the file on stderr. Git takes the author email from `GIT_AUTHOR_EMAIL`, `author.email`, then `user.email`. The command above is for a site on a bucket. Another web host needs its own upload of the file to the address. The file `gitmsg-id.json` is then in the work tree: delete it after the upload, or write it to a path outside the tree. `remote put` writes to the first push remote, and `--remote <name>` names another. It works when the domain serves the prefix of the remote as its root. The domain of the email must be the domain that serves the file, with no redirect to `www.`. Merge a file with more than one person by hand.
+
+3. Check:
+
+   ```bash
+   curl https://<domain>/.well-known/gitmsg-id.json
+   gitsocial id resolve <you>@<domain>
+   gitsocial id verify HEAD                 # after a new commit
+   ```
+
+   You do not see your own badge at once after the upload. You see it after `gitsocial id verify HEAD` of a new signed commit, or after the next fetch.
+
+A visitor runs `git clone`, then `gitsocial fetch` or the TUI, then a command such as `gitsocial pm issue show <ref>`, and sees the badge. A clone alone shows no badge, because only a fetch and the TUI read the signer keys of the workspace.
+
+- A new file shows to a reader after at most 24 hours and one fetch.
+- A new key in the file removes the badge of the commits of the older key.
+- For an address `<you>@mail.<domain>`, the file at `<domain>` also counts when `mail.<domain>` answers with no file. The same is true for the prefixes `email.`, `smtp.`, `imap.`, `pop.` and `mx.`, for one level only.
+- An email on the domain of a mail provider cannot have a domain file. The person who controls the domain, its DNS or its web host controls the badge of each address there.
+- A new author email is a new person. Older commits and items keep the old email and no signature, so the badge is on the commits and items after the change, and an edit of an own older item is an edit of another person ([Sources](#sources)).
+- On a bucket with no list permission, a deleted file answers 403, which is no answer, and the badges stay for 7 days. To remove a key at once, publish a file with no entry for the address.
+
 ## Commands
 
 ```
 gitsocial id verify <commit>         # the commit's binding and the source that attested it
 gitsocial id resolve <email>         # the domain document for an address
+gitsocial id entry                   # the domain file of your email and your signing key
 ```
 
 To sign commits, set `user.signingkey` and `gpg.format` in the git config; SSH keys and GPG keys both work. The GitHub commits API allows 60 requests each hour without a token and 5,000 with a token. Before you fetch many repositories, set `GITHUB_TOKEN` or `GH_TOKEN`, or run `gh auth login`.
@@ -56,6 +99,8 @@ To sign commits, set `user.signingkey` and `gpg.format` in the git config; SSH k
 | Domain result | The result of a pair comes from the stored answers, with no request. The pair is attested when the answer that decides is a document with an entry of the local part whose key matches the signer key. It is denied when the email has no host, when that document has no entry with a key that matches, and when the answer is no document. It is unknown when the host has no answer younger than 7 days. An entry matches when the person key of its name is the local part, and two names that differ only in case match nothing (`TestDomainResult_entryName`) |
 | `id resolve` | `id resolve` and the `r` key of the Identity view send the request each time, also when the domain source is off, store the answer, and ask the parent of a mail subdomain with no document (`TestResolveIdentity_success`, `TestResolveIdentity_storesTheAnswer`, `TestResolveIdentity_mailSubdomainFallback`) |
 | `id verify` | `identity.VerifyNow` checks the forge sources first. When no forge attests the pair and the domain source is on, it asks the host of the email with no 24 hour rule and no quiet time, and the parent when the answer is no document, then writes the `dns` row of a changed result. With no answer and a positive `dns` row, the row stays and is the result; with no answer and no positive row, the result is the error `no answer from <host>` (`TestVerifyNow_domain`, `TestIDVerify_domainSource`) |
+| `id entry` | `identity.DomainEntry` signs one commit of the empty tree with the git config of the repository (`git.CheckSign`), reads that object, which no ref names, and gives its key by the SSH check of the row Good signature. The output is `{"identities":{"<local part>":{"key":"<type> <base64>"}}}` on stdout with and without `--json`, with the local part of the author email of that object in the form of the person key, then `gitsocial: publish this at https://<host>/.well-known/gitmsg-id.json` on stderr, and `gitsocial: commit.gpgsign is off: GitSocial signs no item` when `commit.gpgsign` is not true. It sends no request and writes no cache row. Git takes the author email from `GIT_AUTHOR_EMAIL`, `author.email`, then `user.email`, so the entry names the address of the commits of the user. A `gpg.format` that is not set or is `openpgp` gives the GPG error before the signature. A signature that fails, with the hint `unlock the key with ssh-add` only, a GPG or other signature that is not SSH, no author email, an email with no host, an empty local part, and a local part with a space, a tab, a line break, a quote or a backslash are exit code 1. A reader finds no entry for such a local part, or finds it for another address. The text form has one error line on stderr and nothing on stdout, and the `--json` form has one error document on stdout and nothing on stderr (`TestIDEntry_documentVerifiesACommitOfTheUser`, `TestIDEntry_keyOfTheUserConfig`, `TestIDEntry_emailOfTheAuthorConfig`, `TestIDEntry_noRequestAndNoRow`, `TestIDEntry_refuses`, `TestIDEntry_output`) |
+| Known limits of `id entry` | It gives no entry for a GPG key, and the domain file has no defined form for one. A web host that cannot serve a path that starts with a dot, or a site under a prefix of the domain, cannot get the file from `remote put`. With two default push remotes, `remote put` writes to one. A failed `id entry > <file>` leaves an empty file, and the `&&` of the guide stops the upload. A write error on stdout, such as a closed stdout or a full disk, gives exit code 0, so check the file with the `curl` of step 3. No test covers the two `sk-` key types |
 | Domain requests in a test | A test process sends no domain request: with no client from `identity.SetDomainClient`, the client of the domain source refuses each request (`TestDomainClient_refusesInATest`) |
 | Binding cache | `core_verified_bindings` ([ARCHITECTURE.md](ARCHITECTURE.md#schema)), for each source: 24 hours for a verified result of a forge source, 1 hour for a negative result. A verified binding stays valid for the readers of a badge, and the Identity view shows a verified binding of each age. A verified binding of a forge source (`forge_gpg`, `forge_api`) has no time limit also before a new verification: a new commit of the pair sends no request, and a source with no answer does not remove it (`TestVerifyBinding_knownForgePairSendsNoRequest`, `TestLookupBinding_TTLExpiry`). A `dns` row has no time limit: only the domain pass and `id verify` change it. A repository on a host with no forge adapter gets no forge row (`TestVerifyBinding_noAdapterWritesNoForgeRow`) |
 | Domain pass | `identity.CheckDomains` runs one time for each repository of a fetch, when the domain source is on: at the end of the fetch of a followed repository, at the end of the fetch of a fork, and in `fetch.BackfillWorkspaceIdentity`. It reads each pair of signer key and author email of the repository, stale rows also, and asks the due hosts of these emails and their due parents, serially, in one context of 10 seconds, at most 20 requests, the oldest last attempt first. When hosts with a stored answer and hosts with none are both due, each group gets at most 10. Before each request, the pass reads the row of the host again and skips a host that another pass asked meanwhile (`TestFetchRepository_oneDomainPass`, `TestFetchForks_oneDomainPass`, `TestBackfillWorkspaceIdentity_domainPass`, `TestCheckDomains_oneRequestForAHost`, `TestCheckDomains_timeLimits`, `TestCheckDomains_orderOfTheHosts`, `TestCheckDomains_off`) |
