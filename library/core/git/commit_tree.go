@@ -3,6 +3,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -31,22 +32,38 @@ type BranchCommit struct {
 	Signing    Signing
 }
 
-// CommitTree writes a commit of a tree and returns its full hash; a commit with no signing value is an error.
+// CommitTree writes a commit of a tree and returns its full hash; a commit with no signing value is an error, and a signature that fails is ErrSign with no commit.
 func CommitTree(workdir string, c TreeCommit) (string, error) {
-	if c.Signing != Unsigned {
+	if c.Signing != Unsigned && c.Signing != Signed {
 		return "", fmt.Errorf("%w: no signing value", ErrGitCommit)
 	}
 	args := []string{"commit-tree", c.Tree, "-m", c.Message}
 	for _, parent := range c.Parents {
 		args = append(args, "-p", parent)
 	}
-	ctx := context.Background()
+	var env []string
 	if !c.AuthorTime.IsZero() {
-		ctx = withCallEnv(ctx, fmt.Sprintf("GIT_AUTHOR_DATE=@%d +0000", c.AuthorTime.Unix()))
+		env = append(env, fmt.Sprintf("GIT_AUTHOR_DATE=@%d +0000", c.AuthorTime.Unix()))
 	}
-	result, err := ExecGitContext(ctx, workdir, args)
+	if c.Signing == Signed {
+		hash, err := runSigning(workdir, append(args, "-S"), env...)
+		if err != nil {
+			return "", signError(err)
+		}
+		return hash, nil
+	}
+	result, err := ExecGitContext(withCallEnv(context.Background(), env...), workdir, args)
 	if err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(result.Stdout), nil
+}
+
+// gitErrorText returns the standard error of a failed git process, or the text of the error.
+func gitErrorText(err error) string {
+	var gitErr *GitError
+	if errors.As(err, &gitErr) && gitErr.Stderr != "" {
+		return gitErr.Stderr
+	}
+	return err.Error()
 }

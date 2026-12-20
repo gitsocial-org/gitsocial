@@ -125,7 +125,7 @@ func UnstageFiles(workdir string, paths []string) error {
 	return nil
 }
 
-// CommitIndex commits the index as it is, with no add, and returns the short hash; an index equal to HEAD is ErrNoChanges.
+// CommitIndex commits the index as it is, with no add, in the signing process, so git signs by its config, and returns the short hash; an index equal to HEAD is ErrNoChanges.
 func CommitIndex(workdir, message string) (string, error) {
 	if _, err := ExecGit(workdir, []string{"diff", "--cached", "--quiet"}); err == nil {
 		return "", ErrNoChanges
@@ -135,7 +135,10 @@ func CommitIndex(workdir, message string) (string, error) {
 			return "", fmt.Errorf("read the index: %w", err)
 		}
 	}
-	if _, err := ExecGit(workdir, []string{"commit", "-m", message}); err != nil {
+	if _, err := runSigning(workdir, []string{"commit", "-m", message}); err != nil {
+		if sign, _ := execGitSimple(workdir, []string{"config", "--type=bool", "commit.gpgsign"}); strings.TrimSpace(sign) == "true" || errors.Is(err, errSignTimeout) {
+			return "", signError(err)
+		}
 		return "", err
 	}
 	hash, err := execGitSimple(workdir, []string{"rev-parse", "--short=12", "HEAD"})

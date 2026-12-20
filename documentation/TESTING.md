@@ -236,7 +236,7 @@ Before a release, `scripts/release.sh` runs `GITSOCIAL_TEST_FULL=1 go test -race
 | linux/arm64 | yes | yes | no |
 | windows/amd64 | yes | no | no |
 
-Windows installs through the Scoop bucket the [README](../README.md#windows) names. The two files of the cache open lock in `core/cache` carry the only platform build tags, and `runtime.GOOS` is read in one place.
+Windows installs through the Scoop bucket the [README](../README.md#windows) names. The two files of the cache open lock in `core/cache` and the two files of the session of the signing process in `core/git` carry the only platform build tags, and `runtime.GOOS` is read in one place.
 
 ## Environment
 

@@ -357,3 +357,26 @@ func ChangedSignatureCommit(t *testing.T, dir, source string, change func(name, 
 	}
 	return strings.TrimSpace(string(hash))
 }
+
+// SSHSigner makes a key with ssh-keygen in a temporary directory of the test, with the passphrase when it is not empty, sets the repository at dir to sign each commit with it (commit.gpgsign), and returns the SHA256 fingerprint of the key; it skips with no ssh-keygen.
+func SSHSigner(t *testing.T, dir, passphrase string) string {
+	t.Helper()
+	if _, err := exec.LookPath("ssh-keygen"); err != nil {
+		t.Skip("no ssh-keygen")
+	}
+	key := filepath.Join(t.TempDir(), "key")
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", passphrase, "-f", key).CombinedOutput(); err != nil {
+		t.Fatalf("ssh-keygen: %v\n%s", err, out)
+	}
+	out, err := exec.Command("ssh-keygen", "-lf", key+".pub").Output()
+	fields := strings.Fields(string(out))
+	if err != nil || len(fields) < 2 {
+		t.Fatalf("ssh-keygen -lf: %v, %q", err, out)
+	}
+	for _, pair := range [][2]string{{"gpg.format", "ssh"}, {"user.signingkey", key}, {"commit.gpgsign", "true"}} {
+		if _, err := git.ExecGit(dir, []string{"config", pair[0], pair[1]}); err != nil {
+			t.Fatalf("git config %s: %v", pair[0], err)
+		}
+	}
+	return fields[1]
+}

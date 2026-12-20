@@ -56,7 +56,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// setupHarnessHome creates the harness directory, points the process environment at it, gives each child binary a closed proxy, and removes each variable that names a GitSocial path outside it.
+// setupHarnessHome creates the harness directory, points the process environment at it, gives each child binary a closed proxy, a global git config of the harness with only an identity and no system config, and removes the SSH agent and each variable that names a GitSocial path outside it.
 func setupHarnessHome() error {
 	root, err := os.MkdirTemp("", "gitsocial-cli-test-*")
 	if err != nil {
@@ -68,6 +68,9 @@ func setupHarnessHome() error {
 	if err := os.MkdirAll(harnessHome, 0o755); err != nil {
 		return err
 	}
+	if err := os.WriteFile(harnessGitConfig(), []byte("[user]\n\tname = Harness\n\temail = harness@example.test\n"), 0o644); err != nil {
+		return err
+	}
 	proxy, err := closedLocalAddress()
 	if err != nil {
 		return err
@@ -77,6 +80,8 @@ func setupHarnessHome() error {
 		"XDG_CONFIG_HOME":     filepath.Join(harnessHome, ".config"),
 		"XDG_CACHE_HOME":      filepath.Join(harnessHome, ".cache"),
 		"GIT_TERMINAL_PROMPT": "0",
+		"GIT_CONFIG_GLOBAL":   harnessGitConfig(),
+		"GIT_CONFIG_NOSYSTEM": "1",
 		"HTTPS_PROXY":         proxy,
 		"https_proxy":         proxy,
 		"HTTP_PROXY":          proxy,
@@ -87,7 +92,7 @@ func setupHarnessHome() error {
 			return err
 		}
 	}
-	for _, key := range []string{"GITSOCIAL_PERSONAL_REPO", "GITSOCIAL_CACHE_DIR", "MEMO_SESSION_DIR"} {
+	for _, key := range []string{"GITSOCIAL_PERSONAL_REPO", "GITSOCIAL_CACHE_DIR", "MEMO_SESSION_DIR", "SSH_AUTH_SOCK"} {
 		if err := os.Unsetenv(key); err != nil {
 			return err
 		}
@@ -187,5 +192,22 @@ func fullTierOnly(t *testing.T) {
 	t.Helper()
 	if os.Getenv("GITSOCIAL_TEST_FULL") == "" {
 		t.Skip("full tier only: GITSOCIAL_TEST_FULL=1")
+	}
+}
+
+// harnessGitConfig returns the path of the global git config of the harness.
+func harnessGitConfig() string {
+	return filepath.Join(harnessHome, ".gitconfig")
+}
+
+// TestGitEnv_noAgentUnderTest: the test main gives each child binary no SSH_AUTH_SOCK, the global git config of the harness and no system config, so a child that signs sends nothing to an agent and reads no key of the user.
+func TestGitEnv_noAgentUnderTest(t *testing.T) {
+	if value, ok := os.LookupEnv("SSH_AUTH_SOCK"); ok {
+		t.Errorf("SSH_AUTH_SOCK = %q, want none", value)
+	}
+	for key, want := range map[string]string{"GIT_CONFIG_GLOBAL": harnessGitConfig(), "GIT_CONFIG_NOSYSTEM": "1"} {
+		if got := os.Getenv(key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
 	}
 }

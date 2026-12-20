@@ -92,3 +92,13 @@ func TestGitEnv_removesTheRedirectVariables(t *testing.T) {
 		}
 	}
 }
+
+// TestGitEnv_noAgentUnderTest: under go test the environment of a child git has no SSH_AUTH_SOCK, so a test that signs sends nothing to an agent; the product keeps it.
+func TestGitEnv_noAgentUnderTest(t *testing.T) {
+	environ := []string{"HOME=/home/u", "SSH_AUTH_SOCK=/tmp/agent.sock"}
+	for _, underTest := range []bool{false, true} {
+		if got := slices.Contains(gitEnv(environ, underTest), "SSH_AUTH_SOCK=/tmp/agent.sock"); got == underTest {
+			t.Errorf("underTest=%v: the environment has SSH_AUTH_SOCK = %v", underTest, got)
+		}
+	}
+}

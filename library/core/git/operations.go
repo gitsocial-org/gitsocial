@@ -418,7 +418,7 @@ func CreateCommitOnBranch(workdir string, c BranchCommit) (string, error) {
 	}
 	commitHash, err := CommitTree(workdir, commit)
 	if err != nil {
-		return "", fmt.Errorf("%w: %v", ErrGitCommit, err)
+		return "", fmt.Errorf("%w: %w", ErrGitCommit, err)
 	}
 	if _, err := ExecGit(workdir, []string{"update-ref", branchRef, commitHash}); err != nil {
 		return "", fmt.Errorf("%w: %s", ErrGitCommit, refError)

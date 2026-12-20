@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,7 +30,7 @@ var gitRedirectEnv = []string{
 	"GIT_NAMESPACE=",
 }
 
-// gitEnv returns the environment of a child git: environ with no redirect variable and no prompt, under go test no global or system config, then the entries of the call and the s3 helper alias.
+// gitEnv returns the environment of a child git: environ with no redirect variable and no prompt, under go test no global or system config and no SSH agent, then the entries of the call and the s3 helper alias.
 func gitEnv(environ []string, underTest bool, extra ...string) []string {
 	env := make([]string, 0, len(environ)+len(extra)+4)
 	for _, entry := range environ {
@@ -40,6 +41,7 @@ func gitEnv(environ []string, underTest bool, extra ...string) []string {
 	// GCM_INTERACTIVE=Never keeps Git Credential Manager from a sign-in dialog; a cached token still works.
 	env = append(env, "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=Never")
 	if underTest {
+		env = slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, "SSH_AUTH_SOCK=") })
 		env = append(env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
 	}
 	return envWithS3HelperAlias(append(env, extra...))
