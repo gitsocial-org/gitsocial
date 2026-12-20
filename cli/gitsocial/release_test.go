@@ -181,7 +181,7 @@ func TestReleaseSBOM_versionByTheRule(t *testing.T) {
 	}
 	for _, tc := range []struct{ version, fields string }{{"7.0.0", `version="v7.0.0"`}, {"8.0.0", `tag="v8.0.0"`}} {
 		mustRunCLI(t, dir, cacheDir, "release", "artifacts", "record", tc.version, sbom)
-		hash, err := git.CreateCommitOnBranch(dir, "gitmsg/release", "Release "+tc.version+"\n\nGitMsg: ext=\"release\"; type=\"release\"; sbom=\"sbom.spdx.json\"; "+tc.fields+"; v=\"0.1.0\"")
+		hash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/release", Message: "Release " + tc.version + "\n\nGitMsg: ext=\"release\"; type=\"release\"; sbom=\"sbom.spdx.json\"; " + tc.fields + "; v=\"0.1.0\"", Signing: git.Unsigned})
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}
@@ -206,7 +206,7 @@ func TestReleaseSBOM_rawOverTheArtifactURL(t *testing.T) {
 	dir := initCLITestRepo(t)
 	cacheDir := t.TempDir()
 	mustRunCLI(t, dir, cacheDir, "release", "init")
-	hash, err := git.CreateCommitOnBranch(dir, "gitmsg/release", "Release 9.0.0\n\nGitMsg: ext=\"release\"; type=\"release\"; artifact-url=\""+srv.URL+"/dl\"; sbom=\"sbom.spdx.json\"; tag=\"v9.0.0\"; version=\"9.0.0\"; v=\"0.1.0\"")
+	hash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/release", Message: "Release 9.0.0\n\nGitMsg: ext=\"release\"; type=\"release\"; artifact-url=\"" + srv.URL + "/dl\"; sbom=\"sbom.spdx.json\"; tag=\"v9.0.0\"; version=\"9.0.0\"; v=\"0.1.0\"", Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}

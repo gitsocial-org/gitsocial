@@ -362,12 +362,11 @@ func startsRecord(text string) bool {
 // CreateCommit creates a new commit and returns its hash.
 func CreateCommit(workdir string, opts CommitOptions) (string, error) {
 	if opts.Parent != "" {
-		args := []string{"commit-tree", emptyTree, "-m", opts.Message, "-p", opts.Parent}
-		hash, err := execGitSimple(workdir, args)
+		hash, err := CommitTree(workdir, TreeCommit{Tree: emptyTree, Parents: []string{opts.Parent}, Message: opts.Message, Signing: Unsigned})
 		if err != nil {
 			return "", fmt.Errorf("%w: %v", ErrGitCommit, err)
 		}
-		return strings.TrimSpace(hash), nil
+		return hash, nil
 	}
 
 	result, err := ExecGit(workdir, []string{"status", "--porcelain"})
@@ -402,15 +401,10 @@ func CreateCommit(workdir string, opts CommitOptions) (string, error) {
 	return strings.TrimSpace(hash), nil
 }
 
-// CreateCommitOnBranch commits a message onto a branch, carrying the branch tip's tree, and returns the first 12 characters of the hash.
-func CreateCommitOnBranch(workdir, branch, message string) (string, error) {
-	return CreateCommitOnBranchAt(workdir, branch, message, time.Time{})
-}
-
-// CreateCommitOnBranchAt is CreateCommitOnBranch with the author time of the commit; a zero time is the time that git gives.
-func CreateCommitOnBranchAt(workdir, branch, message string, authorTime time.Time) (string, error) {
-	branchRef := "refs/heads/" + branch
-	args := []string{"commit-tree", emptyTree, "-m", message}
+// CreateCommitOnBranch commits a message onto a branch, carrying the tree of the branch tip, and returns the first 12 characters of the hash.
+func CreateCommitOnBranch(workdir string, c BranchCommit) (string, error) {
+	branchRef := "refs/heads/" + c.Branch
+	commit := TreeCommit{Tree: emptyTree, Message: c.Message, AuthorTime: c.AuthorTime, Signing: c.Signing}
 	refError := "create branch reference"
 	// One rev-parse gives the tip and its tree; a branch with no tip starts from the empty tree.
 	if result, err := ExecGit(workdir, []string{"rev-parse", "--revs-only", branchRef, branchRef + "^{tree}", "--"}); err == nil && result.Stdout != "" {
@@ -419,18 +413,13 @@ func CreateCommitOnBranchAt(workdir, branch, message string, authorTime time.Tim
 			return "", fmt.Errorf("%w: read the branch tree", ErrGitCommit)
 		}
 		// The message replaces the commit, never the files: a code branch keeps its tree.
-		args = []string{"commit-tree", lines[1], "-m", message, "-p", lines[0]}
+		commit.Tree, commit.Parents = lines[1], []string{lines[0]}
 		refError = "update branch reference"
 	}
-	ctx := context.Background()
-	if !authorTime.IsZero() {
-		ctx = withCallEnv(ctx, fmt.Sprintf("GIT_AUTHOR_DATE=@%d +0000", authorTime.Unix()))
-	}
-	result, err := ExecGitContext(ctx, workdir, args)
+	commitHash, err := CommitTree(workdir, commit)
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrGitCommit, err)
 	}
-	commitHash := strings.TrimSpace(result.Stdout)
 	if _, err := ExecGit(workdir, []string{"update-ref", branchRef, commitHash}); err != nil {
 		return "", fmt.Errorf("%w: %s", ErrGitCommit, refError)
 	}
@@ -716,16 +705,16 @@ func GetMergeBase(workdir, base, head string) (string, error) {
 }
 
 // MergeBranches merges the head branch into the base branch via plumbing
-// commands (merge-tree + commit-tree + update-ref). Never invokes
+// commands (merge-tree, CommitTree, update-ref). Never invokes
 // `git merge`, so the user's working tree is not touched even when they
 // happen to be checked out on the base branch — consistent with
 // SquashMerge / RebaseMerge / ForceMerge.
-func MergeBranches(workdir, base, head string) (string, error) {
-	return MergeBranchesNamed(workdir, base, head, head)
+func MergeBranches(workdir, base, head string, signing Signing) (string, error) {
+	return MergeBranchesNamed(workdir, base, head, head, signing)
 }
 
 // MergeBranchesNamed is MergeBranches with headName for the head branch in the merge commit subject and in the conflict error.
-func MergeBranchesNamed(workdir, base, head, headName string) (string, error) {
+func MergeBranchesNamed(workdir, base, head, headName string, signing Signing) (string, error) {
 	if IsAncestor(workdir, "refs/heads/"+base, "refs/heads/"+head) {
 		headHash, err := execGitSimple(workdir, []string{"rev-parse", "refs/heads/" + head})
 		if err != nil {
@@ -756,16 +745,10 @@ func MergeBranchesNamed(workdir, base, head, headName string) (string, error) {
 	}
 
 	msg := fmt.Sprintf("Merge branch '%s' into %s", headName, base)
-	commitResult, err := ExecGit(workdir, []string{
-		"commit-tree", tree,
-		"-p", strings.TrimSpace(baseHash),
-		"-p", strings.TrimSpace(headHash),
-		"-m", msg,
-	})
+	hash, err := CommitTree(workdir, TreeCommit{Tree: tree, Parents: []string{strings.TrimSpace(baseHash), strings.TrimSpace(headHash)}, Message: msg, Signing: signing})
 	if err != nil {
 		return "", fmt.Errorf("create merge commit: %w", err)
 	}
-	hash := strings.TrimSpace(commitResult.Stdout)
 
 	_, err = ExecGit(workdir, []string{"update-ref", "refs/heads/" + base, hash})
 	if err != nil {
@@ -913,17 +896,13 @@ func DeleteRef(workdir, ref string) error {
 	return err
 }
 
-// CreateCommitTree creates a commit using commit-tree with empty tree.
+// CreateCommitTree writes an unsigned commit of the empty tree with the message and the parent, when it is set, and returns its full hash.
 func CreateCommitTree(workdir, message, parent string) (string, error) {
-	args := []string{"commit-tree", emptyTree, "-m", message}
+	commit := TreeCommit{Tree: emptyTree, Message: message, Signing: Unsigned}
 	if parent != "" {
-		args = append(args, "-p", parent)
+		commit.Parents = []string{parent}
 	}
-	hash, err := execGitSimple(workdir, args)
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(hash), nil
+	return CommitTree(workdir, commit)
 }
 
 // BranchExists checks if a branch exists in the repository.
@@ -981,16 +960,15 @@ func CommitFiles(workdir, ref, message string, files map[string][]byte) (string,
 	if err != nil {
 		return "", fmt.Errorf("mktree: %w", err)
 	}
-	args := []string{"commit-tree", treeHash, "-m", message}
+	commit := TreeCommit{Tree: treeHash, Message: message, Signing: Unsigned}
 	parentHash, err := execGitSimple(workdir, []string{"rev-parse", "--verify", ref})
 	if err == nil && parentHash != "" {
-		args = append(args, "-p", strings.TrimSpace(parentHash))
+		commit.Parents = []string{strings.TrimSpace(parentHash)}
 	}
-	commitHash, err := execGitSimple(workdir, args)
+	commitHash, err := CommitTree(workdir, commit)
 	if err != nil {
 		return "", fmt.Errorf("commit-tree: %w", err)
 	}
-	commitHash = strings.TrimSpace(commitHash)
 	if _, err := ExecGit(workdir, []string{"update-ref", ref, commitHash}); err != nil {
 		return "", fmt.Errorf("update-ref %s: %w", ref, err)
 	}
@@ -1096,7 +1074,7 @@ func PatchesEqual(workdir, base1, head1, base2, head2 string) (bool, error) {
 }
 
 // SquashMerge squashes all head commits into one commit on base.
-func SquashMerge(workdir, base, head, message string) (string, error) {
+func SquashMerge(workdir, base, head, message string, signing Signing) (string, error) {
 	treeResult, err := ExecGit(workdir, []string{"merge-tree", "--write-tree", "refs/heads/" + base, "refs/heads/" + head})
 	if err != nil {
 		return "", fmt.Errorf("merge conflicts between %s and %s", base, head)
@@ -1106,15 +1084,10 @@ func SquashMerge(workdir, base, head, message string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve base branch: %w", err)
 	}
-	commitResult, err := ExecGit(workdir, []string{
-		"commit-tree", tree,
-		"-p", strings.TrimSpace(baseHash),
-		"-m", message,
-	})
+	hash, err := CommitTree(workdir, TreeCommit{Tree: tree, Parents: []string{strings.TrimSpace(baseHash)}, Message: message, Signing: signing})
 	if err != nil {
 		return "", fmt.Errorf("create squash commit: %w", err)
 	}
-	hash := strings.TrimSpace(commitResult.Stdout)
 	_, err = ExecGit(workdir, []string{"update-ref", "refs/heads/" + base, hash})
 	if err != nil {
 		return "", fmt.Errorf("update %s ref: %w", base, err)
@@ -1123,7 +1096,7 @@ func SquashMerge(workdir, base, head, message string) (string, error) {
 }
 
 // RebaseMerge replays head commits onto base, then fast-forwards base.
-func RebaseMerge(workdir, base, head string) (string, error) {
+func RebaseMerge(workdir, base, head string, signing Signing) (string, error) {
 	ancestor, err := GetMergeBase(workdir, "refs/heads/"+base, "refs/heads/"+head)
 	if err != nil {
 		return "", fmt.Errorf("find merge base: %w", err)
@@ -1151,15 +1124,10 @@ func RebaseMerge(workdir, base, head string) (string, error) {
 			return "", fmt.Errorf("merge-tree for commit %s: %w", commitHash, err)
 		}
 		tree := strings.TrimSpace(treeResult.Stdout)
-		commitResult, err := ExecGit(workdir, []string{
-			"commit-tree", tree,
-			"-p", parent,
-			"-m", strings.TrimSpace(msg),
-		})
+		parent, err = CommitTree(workdir, TreeCommit{Tree: tree, Parents: []string{parent}, Message: strings.TrimSpace(msg), Signing: signing})
 		if err != nil {
 			return "", fmt.Errorf("commit-tree for %s: %w", commitHash, err)
 		}
-		parent = strings.TrimSpace(commitResult.Stdout)
 	}
 	_, err = ExecGit(workdir, []string{"update-ref", "refs/heads/" + base, parent})
 	if err != nil {
@@ -1169,7 +1137,7 @@ func RebaseMerge(workdir, base, head string) (string, error) {
 }
 
 // ForceMerge creates a merge commit even when fast-forward is possible.
-func ForceMerge(workdir, base, head string) (string, error) {
+func ForceMerge(workdir, base, head string, signing Signing) (string, error) {
 	treeResult, err := ExecGit(workdir, []string{"merge-tree", "--write-tree", "refs/heads/" + base, "refs/heads/" + head})
 	if err != nil {
 		return "", fmt.Errorf("merge conflicts between %s and %s", base, head)
@@ -1184,16 +1152,10 @@ func ForceMerge(workdir, base, head string) (string, error) {
 		return "", fmt.Errorf("resolve head branch: %w", err)
 	}
 	msg := fmt.Sprintf("Merge branch '%s' into %s", head, base)
-	commitResult, err := ExecGit(workdir, []string{
-		"commit-tree", tree,
-		"-p", strings.TrimSpace(baseHash),
-		"-p", strings.TrimSpace(headHash),
-		"-m", msg,
-	})
+	hash, err := CommitTree(workdir, TreeCommit{Tree: tree, Parents: []string{strings.TrimSpace(baseHash), strings.TrimSpace(headHash)}, Message: msg, Signing: signing})
 	if err != nil {
 		return "", fmt.Errorf("create merge commit: %w", err)
 	}
-	hash := strings.TrimSpace(commitResult.Stdout)
 	_, err = ExecGit(workdir, []string{"update-ref", "refs/heads/" + base, hash})
 	if err != nil {
 		return "", fmt.Errorf("update %s ref: %w", base, err)
@@ -1202,7 +1164,7 @@ func ForceMerge(workdir, base, head string) (string, error) {
 }
 
 // RebaseBranch replays head commits onto base, updating head ref (not base).
-func RebaseBranch(workdir, base, head string) (string, error) {
+func RebaseBranch(workdir, base, head string, signing Signing) (string, error) {
 	ancestor, err := GetMergeBase(workdir, "refs/heads/"+base, "refs/heads/"+head)
 	if err != nil {
 		return "", fmt.Errorf("find merge base: %w", err)
@@ -1230,15 +1192,10 @@ func RebaseBranch(workdir, base, head string) (string, error) {
 			return "", fmt.Errorf("merge-tree for commit %s: %w", commitHash, err)
 		}
 		tree := strings.TrimSpace(treeResult.Stdout)
-		commitResult, err := ExecGit(workdir, []string{
-			"commit-tree", tree,
-			"-p", parent,
-			"-m", strings.TrimSpace(msg),
-		})
+		parent, err = CommitTree(workdir, TreeCommit{Tree: tree, Parents: []string{parent}, Message: strings.TrimSpace(msg), Signing: signing})
 		if err != nil {
 			return "", fmt.Errorf("commit-tree for %s: %w", commitHash, err)
 		}
-		parent = strings.TrimSpace(commitResult.Stdout)
 	}
 	_, err = ExecGit(workdir, []string{"update-ref", "refs/heads/" + head, parent})
 	if err != nil {

@@ -16,7 +16,7 @@ func TestRefreshOpenPRBranches_DetectsAdvance(t *testing.T) {
 	dir := initTestRepo(t)
 
 	// Create a real `feature` commit so we can advance origin/feature past it.
-	if _, err := git.CreateCommitOnBranch(dir, "feature", "v1"); err != nil {
+	if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "feature", Message: "v1", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch v1: %v", err)
 	}
 	v1Tip, err := git.ReadRef(dir, "feature")
@@ -64,7 +64,7 @@ func TestRefreshOpenPRBranches_DetectsAdvance(t *testing.T) {
 func TestRefreshOpenPRBranches_DetectsDeletion(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
-	if _, err := git.CreateCommitOnBranch(dir, "doomed", "v1"); err != nil {
+	if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "doomed", Message: "v1", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
 	tip, err := git.ReadRef(dir, "doomed")
@@ -101,7 +101,7 @@ func TestRefreshOpenPRBranches_DetectsDeletion(t *testing.T) {
 func TestObserveLivePR_branchHeadCommitBase(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
-	if _, err := git.CreateCommitOnBranch(dir, "live-head", "v1"); err != nil {
+	if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "live-head", Message: "v1", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
 	headTip, err := git.ReadRef(dir, "live-head")
@@ -136,7 +136,7 @@ func TestObserveLivePR_branchHeadCommitBase(t *testing.T) {
 func TestNotifications_HeadAdvancedFiresForAuthor(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
-	if _, err := git.CreateCommitOnBranch(dir, "feature-adv", "v1"); err != nil {
+	if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "feature-adv", Message: "v1", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
 	v1Tip, _ := git.ReadRef(dir, "feature-adv")
@@ -180,7 +180,7 @@ func TestNotifications_HeadAdvancedFiresForAuthor(t *testing.T) {
 func TestNotifications_HeadAdvancedClearsAfterUpdate(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
-	if _, err := git.CreateCommitOnBranch(dir, "feature-clear", "v1"); err != nil {
+	if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "feature-clear", Message: "v1", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
 	v1Tip, _ := git.ReadRef(dir, "feature-clear")

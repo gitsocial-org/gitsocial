@@ -80,7 +80,7 @@ func TestPMStores_refKey(t *testing.T) {
 	t.Run("local write", func(t *testing.T) {
 		workdir := initWorkspace(t)
 		ws := gitmsg.ReadWorkspace(workdir)
-		hash, err := git.CreateCommitOnBranch(workdir, PMBranch, "Refs\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; "+refKeyFields+"; v=\"0.1.0\"")
+		hash, err := git.CreateCommitOnBranch(workdir, git.BranchCommit{Branch: PMBranch, Message: "Refs\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; " + refKeyFields + "; v=\"0.1.0\"", Signing: git.Unsigned})
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch: %v", err)
 		}

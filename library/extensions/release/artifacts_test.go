@@ -167,7 +167,7 @@ func TestExportArtifacts_nameOutsideTheDirectory(t *testing.T) {
 	defer srv.Close()
 	branch := ReleaseBranch
 	message := "Old release\n\nGitMsg: ext=\"release\"; type=\"release\"; artifact-url=\"" + srv.URL + "/dl\"; artifacts=\"../x\"; sbom=\"../s.spdx.json\"; tag=\"v3.0.0\"; version=\"3.0.0\"; v=\"0.1.0\""
-	hash, err := git.CreateCommitOnBranch(workdir, branch, message)
+	hash, err := git.CreateCommitOnBranch(workdir, git.BranchCommit{Branch: branch, Message: message, Signing: git.Unsigned})
 	if err != nil {
 		t.Fatal(err)
 	}

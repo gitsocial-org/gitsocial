@@ -22,7 +22,7 @@ func writeRawPR(t *testing.T, dir, subject string, opts CreatePROptions) string 
 	t.Helper()
 	ws := gitmsg.ReadWorkspace(dir)
 	branch := ReviewBranch
-	hash, err := git.CreateCommitOnBranch(dir, branch, testutil.Must(buildPRContentWithState(subject, "", opts, "", PRStateOpen, nil)))
+	hash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: branch, Message: testutil.Must(buildPRContentWithState(subject, "", opts, "", PRStateOpen, nil)), Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("write the pull request: %v", err)
 	}
@@ -184,7 +184,7 @@ func TestUpdatePRTips_deletedBase(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	if _, err := git.CreateCommitOnBranch(dir, "doomed-base", "doomed base branch"); err != nil {
+	if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "doomed-base", Message: "doomed base branch", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
 	created := CreatePR(gitmsg.ReadWorkspace(dir), "Onto a doomed base", "", CreatePROptions{Base: "doomed-base", Head: "feature"})
@@ -664,7 +664,7 @@ func TestUpdatePR_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 	closes, dependsOn := protocol.LocalizeRef(milestone.Data.ID, ws.RepoURL), protocol.LocalizeRef(issue.Data.ID, ws.RepoURL)
 	branch := ReviewBranch
 	content := testutil.Must(buildPRContentWithState("Older data", "", CreatePROptions{Base: "#branch:main", Head: "#branch:feature", Closes: []string{closes}, DependsOn: []string{dependsOn}}, "", PRStateOpen, nil))
-	hash, err := git.CreateCommitOnBranch(dir, branch, content)
+	hash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("write the pull request: %v", err)
 	}

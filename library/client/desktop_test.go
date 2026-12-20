@@ -83,7 +83,7 @@ func mentionWorkspace(t *testing.T) string {
 		}
 	}
 	message := "ping @" + gitmsg.ReadWorkspace(workdir).Email + "\n\n" + `GitMsg: ext="social"; type="post"; v="0.1.0"`
-	if _, err := git.CreateCommitOnBranch(forkDir, "gitmsg/social", message); err != nil {
+	if _, err := git.CreateCommitOnBranch(forkDir, git.BranchCommit{Branch: "gitmsg/social", Message: message, Signing: git.Unsigned}); err != nil {
 		t.Fatalf("create fork post: %v", err)
 	}
 	if err := gitmsg.AddFork(workdir, forkDir); err != nil {

@@ -40,7 +40,7 @@ func TestReleaseWriters_refuseAnEmptySubject(t *testing.T) {
 			}
 		}
 	}
-	hash, err := git.CreateCommitOnBranch(ws.Dir, ReleaseBranch, testutil.Must(ReleaseMessage("", "", CreateReleaseOptions{Tag: "v2.0.0"})))
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: ReleaseBranch, Message: testutil.Must(ReleaseMessage("", "", CreateReleaseOptions{Tag: "v2.0.0"})), Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("commit: %v", err)
 	}

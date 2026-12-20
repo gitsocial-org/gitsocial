@@ -138,7 +138,7 @@ func TestPush_autoMergesDivergentExtensionBranch(t *testing.T) {
 	}
 
 	// A commits + pushes the initial gitmsg/social.
-	if _, err := git.CreateCommitOnBranch(cloneA, "gitmsg/social", "A: initial post"); err != nil {
+	if _, err := git.CreateCommitOnBranch(cloneA, git.BranchCommit{Branch: "gitmsg/social", Message: "A: initial post", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("A initial commit: %v", err)
 	}
 	if _, err := PushWithProgress(cloneA, false, nil, "", false, false, false, nil); err != nil {
@@ -149,7 +149,7 @@ func TestPush_autoMergesDivergentExtensionBranch(t *testing.T) {
 	if err := FetchAndMergeBranches(cloneB, "origin"); err != nil {
 		t.Fatalf("B initial fetch: %v", err)
 	}
-	if _, err := git.CreateCommitOnBranch(cloneB, "gitmsg/social", "B: my reply"); err != nil {
+	if _, err := git.CreateCommitOnBranch(cloneB, git.BranchCommit{Branch: "gitmsg/social", Message: "B: my reply", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("B commit: %v", err)
 	}
 	if _, err := PushWithProgress(cloneB, false, nil, "", false, false, false, nil); err != nil {
@@ -157,7 +157,7 @@ func TestPush_autoMergesDivergentExtensionBranch(t *testing.T) {
 	}
 
 	// A commits without re-fetching — now divergent with remote.
-	if _, err := git.CreateCommitOnBranch(cloneA, "gitmsg/social", "A: second post"); err != nil {
+	if _, err := git.CreateCommitOnBranch(cloneA, git.BranchCommit{Branch: "gitmsg/social", Message: "A: second post", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("A second commit: %v", err)
 	}
 
@@ -355,7 +355,7 @@ func TestFetchAndMergeBranches_eachSide(t *testing.T) {
 	local, remote := setupBareRepoWithOrigin(t)
 	commit := func(repo, branch, message string) string {
 		t.Helper()
-		if _, err := git.CreateCommitOnBranch(repo, branch, message); err != nil {
+		if _, err := git.CreateCommitOnBranch(repo, git.BranchCommit{Branch: branch, Message: message, Signing: git.Unsigned}); err != nil {
 			t.Fatalf("CreateCommitOnBranch(%s): %v", branch, err)
 		}
 		return fullHash(repo, "refs/heads/"+branch)

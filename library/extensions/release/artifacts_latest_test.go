@@ -262,7 +262,7 @@ func TestLatestStableVersion_versionOf(t *testing.T) {
 			workdir := initTestRepo(t)
 			ws := gitmsg.ReadWorkspace(workdir)
 			for _, fields := range tc.fields {
-				hash, err := git.CreateCommitOnBranch(workdir, ReleaseBranch, "A release\n\nGitMsg: ext=\"release\"; type=\"release\"; "+fields+"; v=\"0.1.0\"")
+				hash, err := git.CreateCommitOnBranch(workdir, git.BranchCommit{Branch: ReleaseBranch, Message: "A release\n\nGitMsg: ext=\"release\"; type=\"release\"; " + fields + "; v=\"0.1.0\"", Signing: git.Unsigned})
 				if err != nil {
 					t.Fatalf("CreateCommitOnBranch() error = %v", err)
 				}

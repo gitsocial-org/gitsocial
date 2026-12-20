@@ -371,7 +371,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("CacheReviewFromCommit_nonReview", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		hash, err := git.CreateCommitOnBranch(dir, "gitmsg/review", "Just a plain commit")
+		hash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/review", Message: "Just a plain commit", Signing: git.Unsigned})
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}
@@ -405,7 +405,7 @@ func TestPROperations(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		content := "Test PR\n\n" + `GitMsg: ext="review"; type="pull-request"; state="open"; v="0.1.0"`
-		hash, err := git.CreateCommitOnBranch(dir, "gitmsg/review", content)
+		hash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/review", Message: content, Signing: git.Unsigned})
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}
@@ -469,7 +469,7 @@ func TestGetPR_queryError(t *testing.T) {
 
 func TestCacheReviewFromCommit_cacheError(t *testing.T) {
 	dir := initTestRepo(t)
-	hash, err := git.CreateCommitOnBranch(dir, "gitmsg/review", "Test commit")
+	hash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/review", Message: "Test commit", Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
@@ -675,7 +675,7 @@ func TestMergeOperations(t *testing.T) {
 		ws := gitmsg.ReadWorkspace(dir)
 		branch := ReviewBranch
 		content := testutil.Must(buildPRContentWithState("Closes a sprint", "", CreatePROptions{Base: "#branch:main", Head: "#branch:feature3", Closes: []string{protocol.LocalizeRef(sprint.Data.ID, ws.RepoURL)}}, "", PRStateOpen, nil))
-		hash, err := git.CreateCommitOnBranch(dir, branch, content)
+		hash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
 		if err != nil {
 			t.Fatalf("write the pull request: %v", err)
 		}

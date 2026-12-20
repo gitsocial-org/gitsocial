@@ -11,11 +11,11 @@ import (
 func rewriteExtBranch(t *testing.T, work string) string {
 	t.Helper()
 	git.ExecGit(work, []string{"push", "origin", "main"})
-	first, err := git.CreateCommitOnBranch(work, "gitmsg/social", "first")
+	first, err := git.CreateCommitOnBranch(work, git.BranchCommit{Branch: "gitmsg/social", Message: "first", Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("first commit: %v", err)
 	}
-	if _, err := git.CreateCommitOnBranch(work, "gitmsg/social", "second"); err != nil {
+	if _, err := git.CreateCommitOnBranch(work, git.BranchCommit{Branch: "gitmsg/social", Message: "second", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("second commit: %v", err)
 	}
 	if _, err := PushWithProgress(work, false, nil, "origin", false, false, false, nil); err != nil {
@@ -24,7 +24,7 @@ func rewriteExtBranch(t *testing.T, work string) string {
 	if _, err := git.ExecGit(work, []string{"update-ref", "refs/heads/gitmsg/social", first}); err != nil {
 		t.Fatalf("rewind: %v", err)
 	}
-	if _, err := git.CreateCommitOnBranch(work, "gitmsg/social", "rewritten"); err != nil {
+	if _, err := git.CreateCommitOnBranch(work, git.BranchCommit{Branch: "gitmsg/social", Message: "rewritten", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("rewritten commit: %v", err)
 	}
 	return localRef(t, work, "refs/heads/gitmsg/social")

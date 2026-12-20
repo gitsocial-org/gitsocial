@@ -97,7 +97,7 @@ func TestMergeBranches_fastForwardShape(t *testing.T) {
 	featureTip := writeAndCommit(t, dir, "feature.txt", "one\n", "feature one")
 	ExecGit(dir, []string{"checkout", "-b", "bystander"})
 
-	hash, err := MergeBranches(dir, "main", "feature")
+	hash, err := MergeBranches(dir, "main", "feature", Unsigned)
 	if err != nil {
 		t.Fatalf("MergeBranches() error = %v", err)
 	}
@@ -115,7 +115,7 @@ func TestMergeBranches_fastForwardShape(t *testing.T) {
 func TestMergeBranches_threeWayShape(t *testing.T) {
 	dir, mainTip, featureTip, _ := initDivergedRepo(t)
 
-	hash, err := MergeBranches(dir, "main", "feature")
+	hash, err := MergeBranches(dir, "main", "feature", Unsigned)
 	if err != nil {
 		t.Fatalf("MergeBranches() error = %v", err)
 	}
@@ -137,7 +137,7 @@ func TestMergeBranches_threeWayShape(t *testing.T) {
 func TestSquashMerge(t *testing.T) {
 	dir, mainTip, featureTip, _ := initDivergedRepo(t)
 
-	hash, err := SquashMerge(dir, "main", "feature", "Squashed feature")
+	hash, err := SquashMerge(dir, "main", "feature", "Squashed feature", Unsigned)
 	if err != nil {
 		t.Fatalf("SquashMerge() error = %v", err)
 	}
@@ -163,7 +163,7 @@ func TestSquashMerge(t *testing.T) {
 func TestRebaseMerge(t *testing.T) {
 	dir, mainTip, featureTip, _ := initDivergedRepo(t)
 
-	hash, err := RebaseMerge(dir, "main", "feature")
+	hash, err := RebaseMerge(dir, "main", "feature", Unsigned)
 	if err != nil {
 		t.Fatalf("RebaseMerge() error = %v", err)
 	}
@@ -203,7 +203,7 @@ func TestForceMerge_makesAMergeCommitEvenWhenFastForwardable(t *testing.T) {
 	featureTip := writeAndCommit(t, dir, "feature.txt", "one\n", "feature one")
 	ExecGit(dir, []string{"checkout", "-b", "bystander"})
 
-	hash, err := ForceMerge(dir, "main", "feature")
+	hash, err := ForceMerge(dir, "main", "feature", Unsigned)
 	if err != nil {
 		t.Fatalf("ForceMerge() error = %v", err)
 	}
@@ -219,7 +219,7 @@ func TestForceMerge_makesAMergeCommitEvenWhenFastForwardable(t *testing.T) {
 func TestRebaseBranch(t *testing.T) {
 	dir, mainTip, featureTip, _ := initDivergedRepo(t)
 
-	hash, err := RebaseBranch(dir, "main", "feature")
+	hash, err := RebaseBranch(dir, "main", "feature", Unsigned)
 	if err != nil {
 		t.Fatalf("RebaseBranch() error = %v", err)
 	}
@@ -247,10 +247,10 @@ func TestRebaseBranch_noCommitsToReplay(t *testing.T) {
 	ExecGit(dir, []string{"branch", "feature"})
 	ExecGit(dir, []string{"checkout", "-b", "bystander"})
 
-	if _, err := RebaseBranch(dir, "main", "feature"); err == nil {
+	if _, err := RebaseBranch(dir, "main", "feature", Unsigned); err == nil {
 		t.Error("RebaseBranch() with nothing to replay should error")
 	}
-	if _, err := RebaseMerge(dir, "main", "feature"); err == nil {
+	if _, err := RebaseMerge(dir, "main", "feature", Unsigned); err == nil {
 		t.Error("RebaseMerge() with nothing to replay should error")
 	}
 }
@@ -295,7 +295,7 @@ func TestRangeDiffAndPatchesEqual(t *testing.T) {
 	})
 
 	t.Run("rebased range keeps the same patches", func(t *testing.T) {
-		rebased, err := RebaseBranch(dir, "main", "feature")
+		rebased, err := RebaseBranch(dir, "main", "feature", Unsigned)
 		if err != nil {
 			t.Fatalf("RebaseBranch() error = %v", err)
 		}

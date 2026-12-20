@@ -245,7 +245,7 @@ func TestFetch_everyExtensionIngests(t *testing.T) {
 	}
 	hashes := make(map[string]string, len(items))
 	for _, item := range items {
-		hash, err := git.CreateCommitOnBranch(workdir, "gitmsg/"+item.ext, item.ext+" item\n\n"+item.header)
+		hash, err := git.CreateCommitOnBranch(workdir, git.BranchCommit{Branch: "gitmsg/" + item.ext, Message: item.ext + " item\n\n" + item.header, Signing: git.Unsigned})
 		if err != nil {
 			t.Fatalf("create %s commit: %v", item.ext, err)
 		}
@@ -261,7 +261,7 @@ func TestFetch_everyExtensionIngests(t *testing.T) {
 			t.Fatalf("configure fork: %v", err)
 		}
 	}
-	forkHash, err := git.CreateCommitOnBranch(forkDir, "gitmsg/pm", "fork issue\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`)
+	forkHash, err := git.CreateCommitOnBranch(forkDir, git.BranchCommit{Branch: "gitmsg/pm", Message: "fork issue\n\n" + `GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`, Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("create fork commit: %v", err)
 	}

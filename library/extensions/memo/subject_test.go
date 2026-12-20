@@ -41,7 +41,7 @@ func TestMemoWriters_refuseAnEmptySubject(t *testing.T) {
 			}
 		}
 	}
-	hash, err := git.CreateCommitOnBranch(ws.Dir, MemoBranch, testutil.Must(buildMemoContent("", "", CreateMemoOptions{Tier: TierProject}, "")))
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: MemoBranch, Message: testutil.Must(buildMemoContent("", "", CreateMemoOptions{Tier: TierProject}, "")), Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("commit: %v", err)
 	}

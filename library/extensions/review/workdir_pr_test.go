@@ -19,7 +19,7 @@ func TestResolveBranchTip_PrefersRemoteTracking(t *testing.T) {
 	// Match the workspace's origin URL so findRemoteForURL picks it up.
 	repoURL := "https://github.com/test/repo"
 
-	if _, err := git.CreateCommitOnBranch(dir, "feature", "local commit"); err != nil {
+	if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "feature", Message: "local commit", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch local: %v", err)
 	}
 	localTip, err := git.ReadRef(dir, "feature")
@@ -56,7 +56,7 @@ func TestResolveBranchTip_StrictRemote(t *testing.T) {
 	// A local-only branch with no tracking ref, which strict
 	// remote resolution must error so observation paths can detect deletion
 	// without local-fallback masking.
-	if _, err := git.CreateCommitOnBranch(dir, "local-only-branch", "local-only"); err != nil {
+	if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "local-only-branch", Message: "local-only", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
 	if _, err := resolveBranchTip(gitmsg.ReadWorkspace(dir), protocol.RepoID(repoURL), "local-only-branch"); err == nil {
@@ -129,7 +129,7 @@ func TestUpdatePRTips_NoOpWhenUnchanged(t *testing.T) {
 func TestUpdatePRTips_ErrorsOnDeletedHead(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
-	if _, err := git.CreateCommitOnBranch(dir, "doomed", "doomed branch"); err != nil {
+	if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "doomed", Message: "doomed branch", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
 	created := CreatePR(gitmsg.ReadWorkspace(dir), "Subj", "", CreatePROptions{Base: "main", Head: "doomed"})
@@ -182,7 +182,7 @@ func TestMergePR_AllowsDirtyTree(t *testing.T) {
 func TestMergePR_RejectsMissingHead(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
-	if _, err := git.CreateCommitOnBranch(dir, "doomed-merge", "doomed branch"); err != nil {
+	if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "doomed-merge", Message: "doomed branch", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
 	created := CreatePR(gitmsg.ReadWorkspace(dir), "Subj", "", CreatePROptions{Base: "main", Head: "doomed-merge"})
@@ -229,7 +229,7 @@ func TestMergePR_writesMergedHeadRef(t *testing.T) {
 			if _, err := git.ExecGit(dir, []string{"branch", head, "main"}); err != nil {
 				t.Fatalf("branch %s: %v", head, err)
 			}
-			if _, err := git.CreateCommitOnBranch(dir, head, "work on "+head); err != nil {
+			if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: head, Message: "work on " + head, Signing: git.Unsigned}); err != nil {
 				t.Fatalf("commit on %s: %v", head, err)
 			}
 			headFull := fullRef(t, dir, "refs/heads/"+head)
@@ -270,7 +270,7 @@ func TestMergePR_mergedHeadRef_crossRepo(t *testing.T) {
 	if _, err := git.ExecGit(dir, []string{"branch", "remote-head", "main"}); err != nil {
 		t.Fatalf("branch: %v", err)
 	}
-	if _, err := git.CreateCommitOnBranch(dir, "remote-head", "remote work"); err != nil {
+	if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "remote-head", Message: "remote work", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("commit: %v", err)
 	}
 	headFull := fullRef(t, dir, "refs/heads/remote-head")

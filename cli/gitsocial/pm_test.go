@@ -124,7 +124,7 @@ func TestPMSprintList_sprintWithNoState(t *testing.T) {
 	if _, stderr, code := runInProcess(t, dir, cacheDir, "pm", "init", "--framework", "scrum"); code != 0 {
 		t.Fatalf("pm init: exit %d\n%s", code, stderr)
 	}
-	if _, err := git.CreateCommitOnBranch(dir, pm.PMBranch, "Stateless sprint\n\nGitMsg: ext=\"pm\"; type=\"sprint\"; start=\"2026-02-01\"; end=\"2026-02-14\"; v=\"0.1.0\""); err != nil {
+	if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: pm.PMBranch, Message: "Stateless sprint\n\nGitMsg: ext=\"pm\"; type=\"sprint\"; start=\"2026-02-01\"; end=\"2026-02-14\"; v=\"0.1.0\"", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
 	for _, args := range [][]string{{"pm", "sprint", "list"}, {"pm", "sprint", "list", "--state", "all"}} {

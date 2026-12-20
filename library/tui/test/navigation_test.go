@@ -168,7 +168,7 @@ func commitOutsidePost(t *testing.T, workdir, content string) {
 	if err != nil {
 		t.Fatalf("PostMessage() error = %v", err)
 	}
-	if _, err := git.CreateCommitOnBranch(workdir, "gitmsg/social", message); err != nil {
+	if _, err := git.CreateCommitOnBranch(workdir, git.BranchCommit{Branch: "gitmsg/social", Message: message, Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
 }

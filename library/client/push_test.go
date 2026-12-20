@@ -88,7 +88,7 @@ func TestPushAll_continuesPastFailure(t *testing.T) {
 	if _, err := git.ExecGit(work, []string{"remote", "add", "broken", t.TempDir()}); err != nil {
 		t.Fatalf("add broken: %v", err)
 	}
-	if _, err := git.CreateCommitOnBranch(work, "gitmsg/social", "a post"); err != nil {
+	if _, err := git.CreateCommitOnBranch(work, git.BranchCommit{Branch: "gitmsg/social", Message: "a post", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("commit on branch: %v", err)
 	}
 
@@ -116,7 +116,7 @@ func TestPush_nonS3RemoteSkipsSite(t *testing.T) {
 	}
 	work := setupWork(t, remote)
 	git.ExecGit(work, []string{"push", "origin", "main"})
-	if _, err := git.CreateCommitOnBranch(work, "gitmsg/social", "a post"); err != nil {
+	if _, err := git.CreateCommitOnBranch(work, git.BranchCommit{Branch: "gitmsg/social", Message: "a post", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("commit on branch: %v", err)
 	}
 
@@ -167,7 +167,7 @@ func TestPush_siteOnlyNonS3Errors(t *testing.T) {
 	}
 	work := setupWork(t, remote)
 	git.ExecGit(work, []string{"push", "origin", "main"})
-	if _, err := git.CreateCommitOnBranch(work, "gitmsg/social", "a post"); err != nil {
+	if _, err := git.CreateCommitOnBranch(work, git.BranchCommit{Branch: "gitmsg/social", Message: "a post", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("commit on branch: %v", err)
 	}
 
@@ -235,7 +235,7 @@ func TestPush_emptyBoot(t *testing.T) {
 	work := setupWork(t, remote)
 	// Push main directly so the reason-based gitmsg push has a base, but the
 	// remote is still empty at the moment Push probes it.
-	if _, err := git.CreateCommitOnBranch(work, "gitmsg/social", "a post"); err != nil {
+	if _, err := git.CreateCommitOnBranch(work, git.BranchCommit{Branch: "gitmsg/social", Message: "a post", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("commit on branch: %v", err)
 	}
 

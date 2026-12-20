@@ -41,7 +41,7 @@ func TestPRWriters_refuseAnEmptySubject(t *testing.T) {
 			}
 		}
 	}
-	hash, err := git.CreateCommitOnBranch(ws.Dir, ReviewBranch, testutil.Must(PullRequestMessage("", "", CreatePROptions{Base: "#branch:main", Head: "#branch:feature"})))
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: ReviewBranch, Message: testutil.Must(PullRequestMessage("", "", CreatePROptions{Base: "#branch:main", Head: "#branch:feature"})), Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("commit: %v", err)
 	}

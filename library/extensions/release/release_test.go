@@ -465,7 +465,7 @@ func TestCacheReleaseFromCommit_nonRelease(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	hash, err := git.CreateCommitOnBranch(dir, "gitmsg/release", "Just a plain commit")
+	hash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/release", Message: "Just a plain commit", Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
@@ -482,7 +482,7 @@ func TestCacheReleaseFromCommit_nonRelease(t *testing.T) {
 
 func TestCacheReleaseFromCommit_cacheError(t *testing.T) {
 	dir := initTestRepo(t)
-	hash, err := git.CreateCommitOnBranch(dir, "gitmsg/release", "Test commit")
+	hash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/release", Message: "Test commit", Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
@@ -506,7 +506,7 @@ func TestCacheReleaseFromCommit_crossRepoEdit(t *testing.T) {
 	branch := "gitmsg/release"
 
 	origContent := "Original\n\n" + `GitMsg: ext="release"; tag="v1.0.0"; v="0.1.0"`
-	origHash, err := git.CreateCommitOnBranch(dir, branch, origContent)
+	origHash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: branch, Message: origContent, Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
@@ -514,7 +514,7 @@ func TestCacheReleaseFromCommit_crossRepoEdit(t *testing.T) {
 
 	crossRepoRef := "https://github.com/other/repo#commit:" + origHash + "@" + branch
 	editContent := "Edited\n\n" + `GitMsg: ext="release"; tag="v1.0.1"; edits="` + crossRepoRef + `"; v="0.1.0"`
-	editHash, err := git.CreateCommitOnBranch(dir, branch, editContent)
+	editHash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: branch, Message: editContent, Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
@@ -753,7 +753,7 @@ func TestEditRelease_versionForm(t *testing.T) {
 	if after := releaseTip(t, dir); after != before {
 		t.Errorf("EditRelease(--version banana) wrote %s, want no write", after)
 	}
-	hash, err := git.CreateCommitOnBranch(dir, ReleaseBranch, "Nightly\n\nGitMsg: ext=\"release\"; type=\"release\"; version=\"nightly\"; v=\"0.1.0\"")
+	hash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: ReleaseBranch, Message: "Nightly\n\nGitMsg: ext=\"release\"; type=\"release\"; version=\"nightly\"; v=\"0.1.0\"", Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
@@ -862,7 +862,7 @@ func TestEditRelease_tagOfAnotherRelease(t *testing.T) {
 	if res := EditRelease(ws, third.Data.ID, EditReleaseOptions{Tag: &own}); !res.Success || res.Data.Tag != own {
 		t.Errorf("EditRelease(--tag v3.0.1) = %+v, want an edit", res)
 	}
-	hash, err := git.CreateCommitOnBranch(dir, ReleaseBranch, "Nightly\n\nGitMsg: ext=\"release\"; type=\"release\"; tag=\"nightly\"; version=\"nightly\"; v=\"0.1.0\"")
+	hash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: ReleaseBranch, Message: "Nightly\n\nGitMsg: ext=\"release\"; type=\"release\"; tag=\"nightly\"; version=\"nightly\"; v=\"0.1.0\"", Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
@@ -953,7 +953,7 @@ func TestEditRelease_artifactNames(t *testing.T) {
 		}
 	}
 	old := "Release\n\nGitMsg: ext=\"release\"; type=\"release\"; artifact-url=\"javascript:x\"; artifacts=\"../x\"; checksums=\"../S\"; sbom=\"a/b\"; tag=\"v2.0.0\"; v=\"0.1.0\""
-	hash, err := git.CreateCommitOnBranch(dir, ReleaseBranch, old)
+	hash, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: ReleaseBranch, Message: old, Signing: git.Unsigned})
 	if err != nil {
 		t.Fatal(err)
 	}

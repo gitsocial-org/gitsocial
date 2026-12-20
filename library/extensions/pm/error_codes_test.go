@@ -230,7 +230,7 @@ func TestUpdateIssue_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 	oh, bh := protocol.RefHash(other.Data.ID), protocol.RefHash(blocked.Data.ID)
 	branch := PMBranch
 	stored := "#commit:" + oh + "@gitmsg/pm"
-	hash, err := git.CreateCommitOnBranch(workdir, branch, "Older data\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; milestone=\""+stored+"\"; blocks=\"#commit:"+bh+"@gitmsg/pm\"; v=\"0.1.0\"")
+	hash, err := git.CreateCommitOnBranch(workdir, git.BranchCommit{Branch: branch, Message: "Older data\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; milestone=\"" + stored + "\"; blocks=\"#commit:" + bh + "@gitmsg/pm\"; v=\"0.1.0\"", Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("write the issue: %v", err)
 	}

@@ -1459,7 +1459,7 @@ func TestWriters_refuseAQuoteInAValue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored, err := git.CreateCommitOnBranch(personalDir, personalBranch, "Stored\n\nGitMsg: ext=\"memo\"; type=\"memo\"; labels=\"kind/a\rb\"; v=\"0.1.0\"")
+	stored, err := git.CreateCommitOnBranch(personalDir, git.BranchCommit{Branch: personalBranch, Message: "Stored\n\nGitMsg: ext=\"memo\"; type=\"memo\"; labels=\"kind/a\rb\"; v=\"0.1.0\"", Signing: git.Unsigned})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1502,7 +1502,7 @@ func TestWriters_refuseAHeaderLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored, err := git.CreateCommitOnBranch(personalDir, personalBranch, " GitMsg: x\n\nGitMsg: ext=\"memo\"; type=\"memo\"; v=\"0.1.0\"")
+	stored, err := git.CreateCommitOnBranch(personalDir, git.BranchCommit{Branch: personalBranch, Message: " GitMsg: x\n\nGitMsg: ext=\"memo\"; type=\"memo\"; v=\"0.1.0\"", Signing: git.Unsigned})
 	if err != nil {
 		t.Fatal(err)
 	}

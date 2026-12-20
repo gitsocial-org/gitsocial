@@ -106,7 +106,7 @@ func TestAdoptPR_storedValueWithALineBreak(t *testing.T) {
 	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
 	bws := gitmsg.ReadWorkspace(bob)
 	branch := ReviewBranch
-	hash, err := git.CreateCommitOnBranch(bob, branch, "Fix\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"open\"; base=\""+upstreamURL+"#branch:main\"; head=\"feature\"; labels=\"kind/a\rb\"; v=\"0.1.0\"")
+	hash, err := git.CreateCommitOnBranch(bob, git.BranchCommit{Branch: branch, Message: "Fix\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"open\"; base=\"" + upstreamURL + "#branch:main\"; head=\"feature\"; labels=\"kind/a\rb\"; v=\"0.1.0\"", Signing: git.Unsigned})
 	if err != nil {
 		t.Fatal(err)
 	}

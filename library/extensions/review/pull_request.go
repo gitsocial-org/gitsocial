@@ -73,7 +73,7 @@ func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) R
 	if err != nil {
 		return result.Err[PullRequest](result.InvalidArgument, err.Error())
 	}
-	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
 	if err != nil {
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 	}
@@ -369,7 +369,7 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 	if opts.AuthorTime.IsZero() {
 		cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	}
-	hash, err := git.CreateCommitOnBranchAt(ws.Dir, branch, content, opts.AuthorTime)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, AuthorTime: opts.AuthorTime, Signing: git.Unsigned})
 	if err != nil {
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 	}
@@ -453,7 +453,7 @@ func homeForkPR(ws gitmsg.Workspace, prRef string, existing *ReviewItem, pr Pull
 	if err != nil {
 		return "", &result.Error{Code: result.InvalidArgument, Message: "copy fork PR: " + err.Error()}
 	}
-	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
 	if err != nil {
 		return "", &result.Error{Code: "COMMIT_FAILED", Message: "copy fork PR: " + err.Error()}
 	}
@@ -617,13 +617,13 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 	var mergeErr error
 	switch strategy {
 	case MergeStrategySquash:
-		_, mergeErr = git.SquashMerge(ws.Dir, baseName, headName, pr.Subject)
+		_, mergeErr = git.SquashMerge(ws.Dir, baseName, headName, pr.Subject, git.Unsigned)
 	case MergeStrategyRebase:
-		_, mergeErr = git.RebaseMerge(ws.Dir, baseName, headName)
+		_, mergeErr = git.RebaseMerge(ws.Dir, baseName, headName, git.Unsigned)
 	case MergeStrategyMerge:
-		_, mergeErr = git.ForceMerge(ws.Dir, baseName, headName)
+		_, mergeErr = git.ForceMerge(ws.Dir, baseName, headName, git.Unsigned)
 	default:
-		_, mergeErr = git.MergeBranches(ws.Dir, baseName, headName)
+		_, mergeErr = git.MergeBranches(ws.Dir, baseName, headName, git.Unsigned)
 	}
 	if mergeErr != nil {
 		return result.Err[PullRequest]("MERGE_FAILED", mergeErr.Error())
@@ -836,11 +836,11 @@ func SyncPRBranch(ws gitmsg.Workspace, prRef, strategy string) Result[PullReques
 	}
 	switch strategy {
 	case "merge":
-		if _, err := git.MergeBranchesNamed(ws.Dir, headName, baseName, baseLabel); err != nil {
+		if _, err := git.MergeBranchesNamed(ws.Dir, headName, baseName, baseLabel, git.Unsigned); err != nil {
 			return result.Err[PullRequest]("SYNC_FAILED", fmt.Sprintf("cannot merge %s into %s: %s", baseLabel, headName, err))
 		}
 	default:
-		if _, err := git.RebaseBranch(ws.Dir, baseName, headName); err != nil {
+		if _, err := git.RebaseBranch(ws.Dir, baseName, headName, git.Unsigned); err != nil {
 			return result.Err[PullRequest]("SYNC_FAILED", fmt.Sprintf("cannot rebase %s on %s: %s", headName, baseLabel, err))
 		}
 	}
@@ -886,7 +886,7 @@ func RetractPR(ws gitmsg.Workspace, prRef string) Result[bool] {
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}

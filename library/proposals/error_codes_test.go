@@ -196,7 +196,7 @@ func TestApply_unsupportedExt(t *testing.T) {
 		Ext: "social", V: "0.1.0",
 		Fields: map[string]string{"type": "post", "edits": post.Data.ID},
 	}, nil))
-	if _, err := git.CreateCommitOnBranch(alice, gitmsg.GetExtBranch(alice, "social"), proposal); err != nil {
+	if _, err := git.CreateCommitOnBranch(alice, git.BranchCommit{Branch: gitmsg.GetExtBranch(alice, "social"), Message: proposal, Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
 	if _, err := fetch.SyncWorkspaceLocal(gitmsg.ReadWorkspace(alice), []fetch.WorkspaceSyncFunc{social.SyncWorkspaceBatch}); err != nil {

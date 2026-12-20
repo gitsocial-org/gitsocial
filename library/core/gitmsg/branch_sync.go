@@ -122,17 +122,15 @@ func pushBranchWithMergeTo(repoPath, remote, branch string, t transfer) error {
 // writeMergeCommit creates an empty-tree merge commit with the given parents
 // and points branchRef at it.
 func writeMergeCommit(repoPath, branchRef, branchLabel, localTip, remoteTip string) error {
-	args := []string{
-		"commit-tree", git.EmptyTreeHash,
-		"-m", "merge " + branchLabel + " (auto-merged on append-only sync)",
-		"-p", localTip,
-		"-p", remoteTip,
-	}
-	out, err := git.ExecGit(repoPath, args)
+	mergeHash, err := git.CommitTree(repoPath, git.TreeCommit{
+		Tree:    git.EmptyTreeHash,
+		Parents: []string{localTip, remoteTip},
+		Message: "merge " + branchLabel + " (auto-merged on append-only sync)",
+		Signing: git.Unsigned,
+	})
 	if err != nil {
 		return err
 	}
-	mergeHash := strings.TrimSpace(out.Stdout)
 	if mergeHash == "" {
 		return errors.New("commit-tree returned empty hash")
 	}

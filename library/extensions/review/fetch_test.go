@@ -37,7 +37,7 @@ func TestFetchForks(t *testing.T) {
 
 	t.Run("withSuccess", func(t *testing.T) {
 		srcDir := initTestRepo(t)
-		git.CreateCommitOnBranch(srcDir, "gitmsg/review", "PR\n\n"+`GitMsg: ext="review"; type="pull-request"; state="open"; v="0.1.0"`)
+		git.CreateCommitOnBranch(srcDir, git.BranchCommit{Branch: "gitmsg/review", Message: "PR\n\n" + `GitMsg: ext="review"; type="pull-request"; state="open"; v="0.1.0"`, Signing: git.Unsigned})
 		bareDir := t.TempDir()
 		git.ExecGit(bareDir, []string{"init", "--bare"})
 		git.ExecGit(srcDir, []string{"push", bareDir, "gitmsg/review"})
@@ -94,7 +94,7 @@ func TestFetchForks(t *testing.T) {
 func workspaceWithMovedHead(t *testing.T) (string, string) {
 	t.Helper()
 	dir := initTestRepo(t)
-	if _, err := git.CreateCommitOnBranch(dir, "feature", "v1"); err != nil {
+	if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "feature", Message: "v1", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch v1: %v", err)
 	}
 	v1Tip, err := git.ReadRef(dir, "feature")
@@ -121,7 +121,7 @@ func workspaceWithMovedHead(t *testing.T) (string, string) {
 func reviewRemote(t *testing.T) string {
 	t.Helper()
 	srcDir := initTestRepo(t)
-	if _, err := git.CreateCommitOnBranch(srcDir, "gitmsg/review", "PR\n\n"+`GitMsg: ext="review"; type="pull-request"; state="open"; base="#branch:main"; head="#branch:feature"; v="0.1.0"`); err != nil {
+	if _, err := git.CreateCommitOnBranch(srcDir, git.BranchCommit{Branch: "gitmsg/review", Message: "PR\n\n" + `GitMsg: ext="review"; type="pull-request"; state="open"; base="#branch:main"; head="#branch:feature"; v="0.1.0"`, Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
 	bareDir := t.TempDir()

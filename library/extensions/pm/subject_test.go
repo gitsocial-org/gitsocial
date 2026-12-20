@@ -16,7 +16,7 @@ import (
 // emptySubjectItem writes a pm message of another writer with no subject and caches it, and returns its reference.
 func emptySubjectItem(t *testing.T, ws gitmsg.Workspace, message string, cacheItem func(gitmsg.Workspace, cache.RowKey) error) string {
 	t.Helper()
-	hash, err := git.CreateCommitOnBranch(ws.Dir, PMBranch, message)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: PMBranch, Message: message, Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("commit: %v", err)
 	}

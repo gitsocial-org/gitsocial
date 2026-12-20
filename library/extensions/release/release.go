@@ -79,7 +79,7 @@ func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateRelease
 		}
 	}
 	branch := ReleaseBranch
-	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
 	if err != nil {
 		return result.Err[Release]("COMMIT_FAILED", err.Error())
 	}
@@ -192,7 +192,7 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 	if opts.AuthorTime.IsZero() {
 		cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	}
-	hash, err := git.CreateCommitOnBranchAt(ws.Dir, branch, content, opts.AuthorTime)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, AuthorTime: opts.AuthorTime, Signing: git.Unsigned})
 	if err != nil {
 		return result.Err[Release]("COMMIT_FAILED", err.Error())
 	}
@@ -232,7 +232,7 @@ func RetractRelease(ws gitmsg.Workspace, releaseRef string) Result[bool] {
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}

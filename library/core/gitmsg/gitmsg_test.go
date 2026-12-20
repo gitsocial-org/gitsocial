@@ -524,8 +524,8 @@ func TestGetExtBranches(t *testing.T) {
 	dir := initTestRepo(t)
 
 	// Create gitmsg branches
-	git.CreateCommitOnBranch(dir, "gitmsg/social", "social")
-	git.CreateCommitOnBranch(dir, "gitmsg/pm", "pm")
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "social", Signing: git.Unsigned})
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/pm", Message: "pm", Signing: git.Unsigned})
 
 	branches := GetExtBranches(dir)
 	if len(branches) < 2 {
@@ -763,7 +763,7 @@ func TestGetUnpushedCounts_noRemote(t *testing.T) {
 	dir := initTestRepo(t)
 
 	// Create the gitmsg branch so there are commits to count
-	git.CreateCommitOnBranch(dir, "gitmsg/social", "post 1")
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post 1", Signing: git.Unsigned})
 
 	counts, err := GetUnpushedCounts(dir, "gitmsg/social", "")
 	if err != nil {
@@ -1040,7 +1040,7 @@ func TestPush_noRemote(t *testing.T) {
 	dir := initTestRepo(t)
 
 	// Create a gitmsg branch but no remote
-	git.CreateCommitOnBranch(dir, "gitmsg/social", "post")
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post", Signing: git.Unsigned})
 
 	_, err := PushWithProgress(dir, true, nil, "", false, false, false, nil)
 	if err == nil {
@@ -1062,14 +1062,14 @@ func TestPush_dryRun(t *testing.T) {
 	git.ExecGit(dir, []string{"push", "origin", "main"})
 
 	// Create a gitmsg branch with commits
-	git.CreateCommitOnBranch(dir, "gitmsg/social", "post 1")
-	git.CreateCommitOnBranch(dir, "gitmsg/social", "post 2")
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post 1", Signing: git.Unsigned})
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post 2", Signing: git.Unsigned})
 
 	// Push the branch to remote first so ValidatePushPreconditions passes
 	git.ExecGit(dir, []string{"push", "origin", "gitmsg/social"})
 
 	// Add more commits locally
-	git.CreateCommitOnBranch(dir, "gitmsg/social", "post 3")
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post 3", Signing: git.Unsigned})
 
 	result, err := PushWithProgress(dir, true, nil, "", false, false, false, nil)
 	if err != nil {
@@ -1094,15 +1094,15 @@ func TestPush_dryRunWithUnpushedRefs(t *testing.T) {
 	git.ExecGit(dir, []string{"push", "origin", "main"})
 
 	// Create gitmsg branch and push it
-	git.CreateCommitOnBranch(dir, "gitmsg/social", "post 1")
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post 1", Signing: git.Unsigned})
 	git.ExecGit(dir, []string{"push", "origin", "gitmsg/social"})
 
 	// Fetch so we have origin/gitmsg/social
 	git.ExecGit(dir, []string{"fetch", "origin"})
 
 	// Create more local commits (unpushed)
-	git.CreateCommitOnBranch(dir, "gitmsg/social", "post 2")
-	git.CreateCommitOnBranch(dir, "gitmsg/social", "post 3")
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post 2", Signing: git.Unsigned})
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post 3", Signing: git.Unsigned})
 
 	result, err := PushWithProgress(dir, true, nil, "", false, false, false, nil)
 	if err != nil {
@@ -1127,11 +1127,11 @@ func TestGetUnpushedCounts_withRemote(t *testing.T) {
 	git.ExecGit(dir, []string{"push", "origin", "main"})
 
 	// Create gitmsg branch, push, then add more commits
-	git.CreateCommitOnBranch(dir, "gitmsg/social", "post 1")
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post 1", Signing: git.Unsigned})
 	git.ExecGit(dir, []string{"push", "origin", "gitmsg/social"})
 	git.ExecGit(dir, []string{"fetch", "origin"})
 
-	git.CreateCommitOnBranch(dir, "gitmsg/social", "post 2")
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post 2", Signing: git.Unsigned})
 
 	counts, err := GetUnpushedCounts(dir, "gitmsg/social", "")
 	if err != nil {
@@ -1211,11 +1211,11 @@ func TestPush_actualPush(t *testing.T) {
 	git.ExecGit(dir, []string{"push", "origin", "main"})
 
 	// Create gitmsg branch, push initial, then add more
-	git.CreateCommitOnBranch(dir, "gitmsg/social", "post 1")
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post 1", Signing: git.Unsigned})
 	git.ExecGit(dir, []string{"push", "origin", "gitmsg/social"})
 	git.ExecGit(dir, []string{"fetch", "origin"})
 
-	git.CreateCommitOnBranch(dir, "gitmsg/social", "post 2")
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post 2", Signing: git.Unsigned})
 
 	// Create unpushed gitmsg refs
 	head, _ := git.ReadRef(dir, "HEAD")

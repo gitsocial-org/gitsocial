@@ -127,7 +127,7 @@ func TestDeleteRepository_keepsTheLists(t *testing.T) {
 	ws := gitmsg.ReadWorkspace(own)
 	src := testutil.CopyRepo(t, template)
 	id := protocol.NormalizeURL(src)
-	if _, err := git.CreateCommitOnBranch(src, "gitmsg/social", "A post\n\n"+`GitMsg: ext="social"; type="post"; v="0.1.0"`); err != nil {
+	if _, err := git.CreateCommitOnBranch(src, git.BranchCommit{Branch: "gitmsg/social", Message: "A post\n\n" + `GitMsg: ext="social"; type="post"; v="0.1.0"`, Signing: git.Unsigned}); err != nil {
 		t.Fatal(err)
 	}
 	if err := gitmsg.WriteList(src, "social", "follow", gitmsg.ListData{ID: "follow", Name: "follow", Version: "0.1.0"}); err != nil {

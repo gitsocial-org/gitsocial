@@ -213,7 +213,7 @@ func WriteBranch(ws gitmsg.Workspace) (string, error) {
 
 // commitSocialMessage commits a message on the social branch at the author time at (zero is the time of the commit) and reads back the message as git gives it, its author, its author time and its push state.
 func commitSocialMessage(ws gitmsg.Workspace, branch, message string, at time.Time) (string, string, resolve.Author, time.Time, bool, error) {
-	hash, err := git.CreateCommitOnBranchAt(ws.Dir, branch, message, at)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: message, AuthorTime: at, Signing: git.Unsigned})
 	if err != nil {
 		return "", "", resolve.Author{}, time.Time{}, false, fmt.Errorf("create commit on %s: %w", branch, err)
 	}

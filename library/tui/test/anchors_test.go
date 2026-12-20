@@ -185,7 +185,7 @@ func TestReleaseDetail_versionByTheRule(t *testing.T) {
 		if res := release.AddArtifacts(ws, tc.version, []string{sbom, app}); !res.Success {
 			t.Fatalf("record %s: %s", tc.version, resultErrMsg(res.Error))
 		}
-		hash, err := git.CreateCommitOnBranch(f.Workdir, release.ReleaseBranch, "Release "+tc.version+"\n\nGitMsg: ext=\"release\"; type=\"release\"; artifacts=\"app.tar.gz\"; sbom=\"sbom.spdx.json\"; "+tc.fields+"; v=\"0.1.0\"")
+		hash, err := git.CreateCommitOnBranch(f.Workdir, git.BranchCommit{Branch: release.ReleaseBranch, Message: "Release " + tc.version + "\n\nGitMsg: ext=\"release\"; type=\"release\"; artifacts=\"app.tar.gz\"; sbom=\"sbom.spdx.json\"; " + tc.fields + "; v=\"0.1.0\"", Signing: git.Unsigned})
 		if err != nil {
 			t.Fatalf("commit the release: %v", err)
 		}

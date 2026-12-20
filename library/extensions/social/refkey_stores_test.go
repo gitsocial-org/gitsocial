@@ -67,7 +67,7 @@ func TestSocialStores_noCommitReference(t *testing.T) {
 	})
 	t.Run("local write", func(t *testing.T) {
 		ws := gitmsg.ReadWorkspace(initWorkspace(t))
-		hash, err := git.CreateCommitOnBranch(ws.Dir, "gitmsg/social", content)
+		hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: "gitmsg/social", Message: content, Signing: git.Unsigned})
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch: %v", err)
 		}

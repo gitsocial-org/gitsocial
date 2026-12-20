@@ -47,7 +47,7 @@ func newCloseSource(t *testing.T) *closeSource {
 func sourceCommit(t *testing.T, s *closeSource, branch, message string, when time.Time) string {
 	t.Helper()
 	t.Setenv("GIT_COMMITTER_DATE", fmt.Sprintf("@%d +0000", when.Unix()))
-	hash, err := git.CreateCommitOnBranchAt(s.dir, branch, message, when)
+	hash, err := git.CreateCommitOnBranch(s.dir, git.BranchCommit{Branch: branch, Message: message, AuthorTime: when, Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("commit on %s: %v", branch, err)
 	}

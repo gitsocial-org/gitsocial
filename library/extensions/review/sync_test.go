@@ -381,8 +381,8 @@ func TestSyncWorkspace(t *testing.T) {
 		dir := initTestRepo(t)
 		// own URL: a parallel sync of another copy of the template marks rows it does not reach stale
 		git.ExecGit(dir, []string{"remote", "set-url", "origin", "https://github.com/test/sync-with-commits.git"})
-		git.CreateCommitOnBranch(dir, "gitmsg/review", "Add feature\n\n"+`GitMsg: ext="review"; type="pull-request"; state="open"; base="#branch:main"; head="#branch:feature"; v="0.1.0"`)
-		git.CreateCommitOnBranch(dir, "gitmsg/review", "Fix bug\n\n"+`GitMsg: ext="review"; type="pull-request"; state="open"; base="#branch:main"; head="#branch:bugfix"; v="0.1.0"`)
+		git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/review", Message: "Add feature\n\n" + `GitMsg: ext="review"; type="pull-request"; state="open"; base="#branch:main"; head="#branch:feature"; v="0.1.0"`, Signing: git.Unsigned})
+		git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/review", Message: "Fix bug\n\n" + `GitMsg: ext="review"; type="pull-request"; state="open"; base="#branch:main"; head="#branch:bugfix"; v="0.1.0"`, Signing: git.Unsigned})
 
 		if err := syncWorkspace(dir); err != nil {
 			t.Fatalf("syncWorkspace() error = %v", err)

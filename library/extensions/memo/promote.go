@@ -59,7 +59,7 @@ func PromoteMemo(ws gitmsg.Workspace, memoRef string, target Tier) Result[Memo] 
 	if terr != nil {
 		return result.Err[Memo]("TIER_INIT_FAILED", terr.Error())
 	}
-	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
+	hash, err := git.CreateCommitOnBranch(repoDir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
 	}

@@ -67,7 +67,7 @@ func TestCodeBranchesToPush_contentBranchIsNoDefault(t *testing.T) {
 		}
 	}
 	commitFile(t, dir, "code.txt", "one\n", "code work")
-	if _, err := git.CreateCommitOnBranch(dir, "gitmsg/social", "a post"); err != nil {
+	if _, err := git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "a post", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("commit a post: %v", err)
 	}
 	branches, err := CodeBranchesToPush(gitmsg.ReadWorkspace(dir), "origin")

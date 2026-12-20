@@ -38,7 +38,7 @@ func CreateSprint(ws gitmsg.Workspace, title, body string, opts CreateSprintOpti
 	if err != nil {
 		return result.Err[Sprint](result.InvalidArgument, err.Error())
 	}
-	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
 	if err != nil {
 		return result.Err[Sprint]("COMMIT_FAILED", err.Error())
 	}
@@ -138,7 +138,7 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 		return result.Err[Sprint](result.InvalidArgument, err.Error())
 	}
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
 	if err != nil {
 		return result.Err[Sprint]("COMMIT_FAILED", err.Error())
 	}
@@ -196,7 +196,7 @@ func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}

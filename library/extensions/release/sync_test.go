@@ -206,8 +206,8 @@ func TestSyncWorkspace(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	git.CreateCommitOnBranch(dir, "gitmsg/release", "Release v1.0.0\n\n"+`GitMsg: ext="release"; tag="v1.0.0"; version="1.0.0"; v="0.1.0"`)
-	git.CreateCommitOnBranch(dir, "gitmsg/release", "Release v2.0.0\n\n"+`GitMsg: ext="release"; tag="v2.0.0"; version="2.0.0"; v="0.1.0"`)
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/release", Message: "Release v1.0.0\n\n" + `GitMsg: ext="release"; tag="v1.0.0"; version="1.0.0"; v="0.1.0"`, Signing: git.Unsigned})
+	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/release", Message: "Release v2.0.0\n\n" + `GitMsg: ext="release"; tag="v2.0.0"; version="2.0.0"; v="0.1.0"`, Signing: git.Unsigned})
 
 	if err := syncWorkspace(dir); err != nil {
 		t.Fatalf("syncWorkspace() error = %v", err)

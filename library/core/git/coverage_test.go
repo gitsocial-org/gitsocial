@@ -155,7 +155,7 @@ func TestCreateCommitOnBranch_commitTreeError(t *testing.T) {
 	}))
 	defer restore()
 
-	_, err := CreateCommitOnBranch(dir, "newbranch", "test")
+	_, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "newbranch", Message: "test", Signing: Unsigned})
 	if err == nil {
 		t.Fatal("CreateCommitOnBranch() should error when commit-tree fails")
 	}
@@ -174,7 +174,7 @@ func TestCreateCommitOnBranch_updateRefError(t *testing.T) {
 	}))
 	defer restore()
 
-	_, err := CreateCommitOnBranch(dir, "newbranch", "test")
+	_, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "newbranch", Message: "test", Signing: Unsigned})
 	if err == nil {
 		t.Fatal("CreateCommitOnBranch() should error when update-ref fails")
 	}
@@ -185,7 +185,7 @@ func TestCreateCommitOnBranch_updateRefError(t *testing.T) {
 
 func TestCreateCommitOnBranch_existingBranch_commitTreeError(t *testing.T) {
 	dir := initTestRepo(t)
-	CreateCommitOnBranch(dir, "feat", "first")
+	CreateCommitOnBranch(dir, BranchCommit{Branch: "feat", Message: "first", Signing: Unsigned})
 	restore := SetExecutor(mockExecutor(func(args []string) (*ExecResult, error, bool) {
 		if len(args) > 0 && args[0] == "commit-tree" {
 			return nil, errMock, true
@@ -194,7 +194,7 @@ func TestCreateCommitOnBranch_existingBranch_commitTreeError(t *testing.T) {
 	}))
 	defer restore()
 
-	_, err := CreateCommitOnBranch(dir, "feat", "second")
+	_, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "feat", Message: "second", Signing: Unsigned})
 	if err == nil {
 		t.Fatal("should error when commit-tree fails on existing branch")
 	}
@@ -205,7 +205,7 @@ func TestCreateCommitOnBranch_existingBranch_commitTreeError(t *testing.T) {
 
 func TestCreateCommitOnBranch_existingBranch_updateRefError(t *testing.T) {
 	dir := initTestRepo(t)
-	CreateCommitOnBranch(dir, "feat", "first")
+	CreateCommitOnBranch(dir, BranchCommit{Branch: "feat", Message: "first", Signing: Unsigned})
 	restore := SetExecutor(mockExecutor(func(args []string) (*ExecResult, error, bool) {
 		if len(args) > 0 && args[0] == "update-ref" {
 			return nil, errMock, true
@@ -214,7 +214,7 @@ func TestCreateCommitOnBranch_existingBranch_updateRefError(t *testing.T) {
 	}))
 	defer restore()
 
-	_, err := CreateCommitOnBranch(dir, "feat", "second")
+	_, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "feat", Message: "second", Signing: Unsigned})
 	if err == nil {
 		t.Fatal("should error when update-ref fails on existing branch")
 	}
@@ -233,7 +233,7 @@ func TestCreateCommitOnBranch_shortHashFallback(t *testing.T) {
 	}))
 	defer restore()
 
-	hash, err := CreateCommitOnBranch(dir, "newbranch", "test")
+	hash, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "newbranch", Message: "test", Signing: Unsigned})
 	if err != nil {
 		t.Fatalf("should fallback, got error = %v", err)
 	}
@@ -244,7 +244,7 @@ func TestCreateCommitOnBranch_shortHashFallback(t *testing.T) {
 
 func TestCreateCommitOnBranch_existingBranch_shortHashFallback(t *testing.T) {
 	dir := initTestRepo(t)
-	CreateCommitOnBranch(dir, "feat", "first")
+	CreateCommitOnBranch(dir, BranchCommit{Branch: "feat", Message: "first", Signing: Unsigned})
 	restore := SetExecutor(mockExecutor(func(args []string) (*ExecResult, error, bool) {
 		if len(args) >= 2 && args[0] == "rev-parse" && args[1] == "--short=12" {
 			return nil, errMock, true
@@ -253,7 +253,7 @@ func TestCreateCommitOnBranch_existingBranch_shortHashFallback(t *testing.T) {
 	}))
 	defer restore()
 
-	hash, err := CreateCommitOnBranch(dir, "feat", "second")
+	hash, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "feat", Message: "second", Signing: Unsigned})
 	if err != nil {
 		t.Fatalf("should fallback, got error = %v", err)
 	}
@@ -287,7 +287,7 @@ func TestMergeBranches_fastForward_resolveHeadError(t *testing.T) {
 	}))
 	defer restore()
 
-	_, err := MergeBranches(dir, "main", "feature")
+	_, err := MergeBranches(dir, "main", "feature", Unsigned)
 	if err == nil {
 		t.Fatal("should error when rev-parse fails")
 	}
@@ -311,7 +311,7 @@ func TestMergeBranches_fastForward_updateRefError(t *testing.T) {
 	}))
 	defer restore()
 
-	_, err := MergeBranches(dir, "main", "feature")
+	_, err := MergeBranches(dir, "main", "feature", Unsigned)
 	if err == nil {
 		t.Fatal("should error when update-ref fails")
 	}
@@ -340,7 +340,7 @@ func TestMergeBranches_conflict_plumbing(t *testing.T) {
 
 	ExecGit(dir, []string{"checkout", "-b", "other"})
 
-	_, err := MergeBranches(dir, "main", "feature")
+	_, err := MergeBranches(dir, "main", "feature", Unsigned)
 	if err == nil {
 		t.Error("should error on conflict in plumbing merge path")
 	}
@@ -372,7 +372,7 @@ func TestMergeBranches_nonFF_resolveBaseError(t *testing.T) {
 	}))
 	defer restore()
 
-	_, err := MergeBranches(dir, "main", "feature")
+	_, err := MergeBranches(dir, "main", "feature", Unsigned)
 	if err == nil {
 		t.Fatal("should error when resolving base branch fails")
 	}
@@ -404,7 +404,7 @@ func TestMergeBranches_nonFF_resolveHeadError(t *testing.T) {
 	}))
 	defer restore()
 
-	_, err := MergeBranches(dir, "main", "feature")
+	_, err := MergeBranches(dir, "main", "feature", Unsigned)
 	if err == nil {
 		t.Fatal("should error when resolving head branch fails")
 	}
@@ -436,7 +436,7 @@ func TestMergeBranches_nonFF_commitTreeError(t *testing.T) {
 	}))
 	defer restore()
 
-	_, err := MergeBranches(dir, "main", "feature")
+	_, err := MergeBranches(dir, "main", "feature", Unsigned)
 	if err == nil {
 		t.Fatal("should error when commit-tree fails")
 	}
@@ -468,7 +468,7 @@ func TestMergeBranches_nonFF_updateRefError(t *testing.T) {
 	}))
 	defer restore()
 
-	_, err := MergeBranches(dir, "main", "feature")
+	_, err := MergeBranches(dir, "main", "feature", Unsigned)
 	if err == nil {
 		t.Fatal("should error when update-ref fails")
 	}
@@ -674,7 +674,7 @@ func TestMergeBranches_fastForward_plumbing(t *testing.T) {
 	// Switch to other branch so plumbing fast-forward path is used
 	ExecGit(dir, []string{"checkout", "-b", "other"})
 
-	hash, err := MergeBranches(dir, "main", "feature")
+	hash, err := MergeBranches(dir, "main", "feature", Unsigned)
 	if err != nil {
 		t.Fatalf("MergeBranches() error = %v", err)
 	}
@@ -892,7 +892,7 @@ func TestGetRemoteDefaultBranch_emptyBranch(t *testing.T) {
 // TestCreateCommitOnBranch_threeProcesses: a commit on a branch with a tip starts one rev-parse, one commit-tree and one update-ref, keeps the tree of the tip, and returns 12 characters.
 func TestCreateCommitOnBranch_threeProcesses(t *testing.T) {
 	dir := initTestRepo(t)
-	if _, err := CreateCommitOnBranch(dir, "feat", "first"); err != nil {
+	if _, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "feat", Message: "first", Signing: Unsigned}); err != nil {
 		t.Fatalf("first commit: %v", err)
 	}
 	var started []string
@@ -900,7 +900,7 @@ func TestCreateCommitOnBranch_threeProcesses(t *testing.T) {
 		started = append(started, args[0])
 		return DefaultExec(ctx, workdir, args)
 	})
-	hash, err := CreateCommitOnBranch(dir, "feat", "second")
+	hash, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "feat", Message: "second", Signing: Unsigned})
 	restore()
 	if err != nil {
 		t.Fatalf("second commit: %v", err)
@@ -952,11 +952,11 @@ func TestCreateCommitOnBranchAt_authorTime(t *testing.T) {
 	dir := initTestRepo(t)
 	at := time.Date(2024, 7, 1, 9, 30, 0, 0, time.UTC)
 	before := time.Now().Add(-time.Second).Unix()
-	hash, err := CreateCommitOnBranchAt(dir, "feat", "dated", at)
+	hash, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "feat", Message: "dated", AuthorTime: at, Signing: Unsigned})
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranchAt() error = %v", err)
 	}
-	next, err := CreateCommitOnBranch(dir, "feat", "now")
+	next, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "feat", Message: "now", Signing: Unsigned})
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}

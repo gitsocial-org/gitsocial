@@ -76,7 +76,7 @@ func TestCacheReleaseFromCommit_typeRule(t *testing.T) {
 	workdir := initTestRepo(t)
 	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	for _, fields := range []string{`tag="v1.0.0"`, `type="note"; tag="v9.0.0"`} {
-		hash, err := git.CreateCommitOnBranch(workdir, ReleaseBranch, "subject\n\nGitMsg: ext=\"release\"; "+fields+"; v=\"0.1.0\"")
+		hash, err := git.CreateCommitOnBranch(workdir, git.BranchCommit{Branch: ReleaseBranch, Message: "subject\n\nGitMsg: ext=\"release\"; " + fields + "; v=\"0.1.0\"", Signing: git.Unsigned})
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}
@@ -98,7 +98,7 @@ func TestCacheReleaseFromCommit_refKey(t *testing.T) {
 	if err := cache.InsertCommits([]cache.Commit{{Hash: canonical, RepoURL: fork, Branch: ReleaseBranch, Message: "v1\n\nGitMsg: ext=\"release\"; tag=\"v1.0.0\"; v=\"0.1.0\"", Timestamp: time.Now()}}); err != nil {
 		t.Fatalf("InsertCommits: %v", err)
 	}
-	hash, err := git.CreateCommitOnBranch(workdir, ReleaseBranch, "v1\n\nGitMsg: ext=\"release\"; edits=\""+fork+"#commit:"+canonical+"@feature+x\"; tag=\"v1.0.1\"; v=\"0.1.0\"")
+	hash, err := git.CreateCommitOnBranch(workdir, git.BranchCommit{Branch: ReleaseBranch, Message: "v1\n\nGitMsg: ext=\"release\"; edits=\"" + fork + "#commit:" + canonical + "@feature+x\"; tag=\"v1.0.1\"; v=\"0.1.0\"", Signing: git.Unsigned})
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}

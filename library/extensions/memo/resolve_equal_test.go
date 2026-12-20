@@ -144,7 +144,7 @@ func TestCacheMemoFromCommit_typeRule(t *testing.T) {
 	const repo = "https://example.com/memo/local"
 	want := ""
 	for _, fields := range []string{``, `type="note"; `} {
-		hash, err := git.CreateCommitOnBranch(workdir, MemoBranch, "subject\n\nGitMsg: ext=\"memo\"; "+fields+"v=\"0.1.0\"")
+		hash, err := git.CreateCommitOnBranch(workdir, git.BranchCommit{Branch: MemoBranch, Message: "subject\n\nGitMsg: ext=\"memo\"; " + fields + "v=\"0.1.0\"", Signing: git.Unsigned})
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}

@@ -47,7 +47,7 @@ func TestPush_explicitRemoteWins(t *testing.T) {
 	git.ExecGit(work, []string{"push", "backup", "main"})
 
 	// Create a gitmsg/social commit and a list ref (a refs/gitmsg/* state ref).
-	if _, err := git.CreateCommitOnBranch(work, "gitmsg/social", "a post"); err != nil {
+	if _, err := git.CreateCommitOnBranch(work, git.BranchCommit{Branch: "gitmsg/social", Message: "a post", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("commit on branch: %v", err)
 	}
 	socialTip := fullHash(work, "refs/heads/gitmsg/social")
@@ -58,7 +58,7 @@ func TestPush_explicitRemoteWins(t *testing.T) {
 	// A state ref nested under a pushed branch name: the branch push creates the
 	// refs/remotes/backup/gitmsg/release tracking ref before the mirror step, so
 	// the old namespace couldn't hold this ref's mirror (D/F conflict).
-	if _, err := git.CreateCommitOnBranch(work, "gitmsg/release", "a release"); err != nil {
+	if _, err := git.CreateCommitOnBranch(work, git.BranchCommit{Branch: "gitmsg/release", Message: "a release", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("commit on branch: %v", err)
 	}
 	nestedRef := "refs/gitmsg/release/config"

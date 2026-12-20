@@ -23,7 +23,7 @@ func TestApply_emptySubjectIsRefused(t *testing.T) {
 		t.Fatalf("CreateIssue: %s", created.Error.Message)
 	}
 	fields := map[string]string{"type": "issue", "state": "open", "edits": protocol.LocalizeRef(created.Data.ID, alice.RepoURL)}
-	if _, err := git.CreateCommitOnBranch(alice.Dir, pm.PMBranch, testutil.Must(protocol.FormatMessage("", protocol.Header{Ext: "pm", V: "0.1.0", Fields: fields}, nil))); err != nil {
+	if _, err := git.CreateCommitOnBranch(alice.Dir, git.BranchCommit{Branch: pm.PMBranch, Message: testutil.Must(protocol.FormatMessage("", protocol.Header{Ext: "pm", V: "0.1.0", Fields: fields}, nil)), Signing: git.Unsigned}); err != nil {
 		t.Fatalf("commit the proposal: %v", err)
 	}
 	if _, err := fetch.SyncWorkspaceLocal(alice, []fetch.WorkspaceSyncFunc{pm.SyncWorkspaceBatch}); err != nil {

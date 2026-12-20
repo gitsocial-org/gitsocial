@@ -133,7 +133,7 @@ func TestProposalAccept_invalidArgumentIsExitCode2(t *testing.T) {
 		if err != nil {
 			t.Fatalf("format the proposal: %v", err)
 		}
-		if _, err := git.CreateCommitOnBranch(proposer, pm.PMBranch, message); err != nil {
+		if _, err := git.CreateCommitOnBranch(proposer, git.BranchCommit{Branch: pm.PMBranch, Message: message, Signing: git.Unsigned}); err != nil {
 			t.Fatalf("commit the proposal: %v", err)
 		}
 		mustRunCLI(t, proposer, cacheDir, "history", issue)

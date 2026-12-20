@@ -120,7 +120,7 @@ func rawProposal(t *testing.T, alice, ext, itemRef, content string, fields map[s
 	for k, v := range fields {
 		header.Fields[k] = v
 	}
-	if _, err := git.CreateCommitOnBranch(alice, gitmsg.GetExtBranch(alice, ext), testutil.Must(protocol.FormatMessage(content, header, nil))); err != nil {
+	if _, err := git.CreateCommitOnBranch(alice, git.BranchCommit{Branch: gitmsg.GetExtBranch(alice, ext), Message: testutil.Must(protocol.FormatMessage(content, header, nil)), Signing: git.Unsigned}); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
 	if _, err := fetch.SyncWorkspaceLocal(gitmsg.ReadWorkspace(alice), []fetch.WorkspaceSyncFunc{pm.SyncWorkspaceBatch, review.SyncWorkspaceBatch, release.SyncWorkspaceBatch}); err != nil {

@@ -53,7 +53,7 @@ func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOption
 	if err != nil {
 		return result.Err[Memo](writeErrorCode(err, "TIER_INIT_FAILED"), err.Error())
 	}
-	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
+	hash, err := git.CreateCommitOnBranch(repoDir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
 	}
@@ -134,7 +134,7 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 		return result.Err[Memo](result.InvalidArgument, err.Error())
 	}
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
+	hash, err := git.CreateCommitOnBranch(repoDir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
 	}
@@ -178,7 +178,7 @@ func RetractMemo(ws gitmsg.Workspace, memoRef string) Result[bool] {
 		return result.Err[bool](result.InvalidArgument, err.Error())
 	}
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
-	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
+	hash, err := git.CreateCommitOnBranch(repoDir, git.BranchCommit{Branch: branch, Message: content, Signing: git.Unsigned})
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}

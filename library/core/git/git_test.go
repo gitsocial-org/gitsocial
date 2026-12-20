@@ -452,7 +452,7 @@ func TestCreateCommitOnBranch(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
 
-	hash, err := CreateCommitOnBranch(dir, "feature", "feature commit")
+	hash, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "feature", Message: "feature commit", Signing: Unsigned})
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
@@ -469,13 +469,13 @@ func TestCreateCommitOnBranch_existingBranch(t *testing.T) {
 	dir := initTestRepo(t)
 
 	// Create first commit on branch
-	hash1, err := CreateCommitOnBranch(dir, "feature", "first")
+	hash1, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "feature", Message: "first", Signing: Unsigned})
 	if err != nil {
 		t.Fatalf("first CreateCommitOnBranch() error = %v", err)
 	}
 
 	// Create second commit (should have parent)
-	hash2, err := CreateCommitOnBranch(dir, "feature", "second")
+	hash2, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "feature", Message: "second", Signing: Unsigned})
 	if err != nil {
 		t.Fatalf("second CreateCommitOnBranch() error = %v", err)
 	}
@@ -512,7 +512,7 @@ func TestCreateCommitOnBranch_keepsTheBranchTree(t *testing.T) {
 	}
 	before := treeOf(t, dir, "main")
 
-	hash, err := CreateCommitOnBranch(dir, "main", "A post")
+	hash, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "main", Message: "A post", Signing: Unsigned})
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
@@ -532,11 +532,11 @@ func TestCreateCommitOnBranch_gitmsgBranchStaysEmpty(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
 
-	first, err := CreateCommitOnBranch(dir, "gitmsg/social", "first")
+	first, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "gitmsg/social", Message: "first", Signing: Unsigned})
 	if err != nil {
 		t.Fatalf("first CreateCommitOnBranch() error = %v", err)
 	}
-	second, err := CreateCommitOnBranch(dir, "gitmsg/social", "second")
+	second, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "gitmsg/social", Message: "second", Signing: Unsigned})
 	if err != nil {
 		t.Fatalf("second CreateCommitOnBranch() error = %v", err)
 	}
@@ -637,7 +637,7 @@ func TestMergeBranches_fastForward(t *testing.T) {
 	ExecGit(dir, []string{"checkout", "main"})
 
 	// Fast-forward main to feature (main is ancestor of feature)
-	hash, err := MergeBranches(dir, "main", "feature")
+	hash, err := MergeBranches(dir, "main", "feature", Unsigned)
 	if err != nil {
 		t.Fatalf("MergeBranches() error = %v", err)
 	}
@@ -662,7 +662,7 @@ func TestMergeBranches_currentBranch(t *testing.T) {
 	ExecGit(dir, []string{"commit", "-m", "main change"})
 
 	// Merge feature into current branch (main)
-	hash, err := MergeBranches(dir, "main", "feature")
+	hash, err := MergeBranches(dir, "main", "feature", Unsigned)
 	if err != nil {
 		t.Fatalf("MergeBranches() error = %v", err)
 	}
@@ -795,7 +795,7 @@ func TestGetCommits_allLeavesOutStateRefs(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
 	mainTip, _ := ReadRef(dir, "refs/heads/main")
-	social, err := CreateCommitOnBranch(dir, "gitmsg/social", "a post")
+	social, err := CreateCommitOnBranch(dir, BranchCommit{Branch: "gitmsg/social", Message: "a post", Signing: Unsigned})
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
@@ -1056,7 +1056,7 @@ func TestMergeBranches_nonFastForward(t *testing.T) {
 	// Switch away from main so we hit the plumbing merge path
 	ExecGit(dir, []string{"checkout", "feature"})
 
-	hash, err := MergeBranches(dir, "main", "feature")
+	hash, err := MergeBranches(dir, "main", "feature", Unsigned)
 	if err != nil {
 		t.Fatalf("MergeBranches() error = %v", err)
 	}
@@ -1085,7 +1085,7 @@ func TestMergeBranches_conflict(t *testing.T) {
 	ExecGit(dir, []string{"commit", "-m", "main change"})
 
 	// Merge on current branch (main) with conflict
-	_, err := MergeBranches(dir, "main", "feature")
+	_, err := MergeBranches(dir, "main", "feature", Unsigned)
 	if err == nil {
 		t.Error("MergeBranches() should error on conflict")
 	}
@@ -1312,7 +1312,7 @@ func TestGetCommits_includeRefs(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
 
-	CreateCommitOnBranch(dir, "gitmsg/social", "social commit")
+	CreateCommitOnBranch(dir, BranchCommit{Branch: "gitmsg/social", Message: "social commit", Signing: Unsigned})
 
 	commits, err := GetCommits(dir, &GetCommitsOptions{
 		Branch:      "main",
@@ -1330,7 +1330,7 @@ func TestListLocalBranches_excludesGitmsg(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
 
-	CreateCommitOnBranch(dir, "gitmsg/social", "social")
+	CreateCommitOnBranch(dir, BranchCommit{Branch: "gitmsg/social", Message: "social", Signing: Unsigned})
 	ExecGit(dir, []string{"checkout", "-b", "feature"})
 	CreateCommit(dir, CommitOptions{Message: "feature", AllowEmpty: true})
 	ExecGit(dir, []string{"checkout", "main"})
