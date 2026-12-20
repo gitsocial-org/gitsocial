@@ -332,9 +332,11 @@ func TestLookupBinding_RanksForgeAPIOverGPGOverDNS(t *testing.T) {
 	}
 }
 
-func TestDNSVerification_DisabledByDefault_ExcludesDNSBindings(t *testing.T) {
+// TestDNSVerification_Off_ExcludesDNSBindings: with the domain source off, a dns row gives no badge and no binding.
+func TestDNSVerification_Off_ExcludesDNSBindings(t *testing.T) {
 	setupTestCache(t)
-	// DNS NOT enabled (default false)
+	defer SetDNSVerificationEnabled(IsDNSVerificationEnabled())
+	SetDNSVerificationEnabled(false)
 	const fp = "DNSGATEFP"
 	const email = "alice@example.com"
 	insertTestBinding(t, &Binding{
@@ -379,28 +381,25 @@ func TestDNSVerification_Disabled_ForgeBindingStillCounts(t *testing.T) {
 	}
 }
 
+// TestLookupBinding_TTLExpiry: a positive row of each age is a binding, and a negative row older than 1 hour is none.
 func TestLookupBinding_TTLExpiry(t *testing.T) {
 	setupTestCache(t)
-	const fp = "FRESHFINGERPRINT"
 	const email = "alice@example.com"
-	// Stale positive (older than 24h)
 	insertTestBinding(t, &Binding{
-		KeyFingerprint: fp, Email: email,
+		KeyFingerprint: "OLDPOSITIVEFP", Email: email,
 		Source: SourceForgeGPG, ForgeHost: "github.com",
 		ResolvedAt: time.Now().Add(-25 * time.Hour), Verified: true,
 	})
-	if LookupBinding(fp, email) != nil {
-		t.Error("expected nil for expired positive binding")
+	if got := LookupBinding("OLDPOSITIVEFP", email); got == nil || !got.Verified {
+		t.Errorf("LookupBinding() of a positive row of 25 hours = %+v, want the row", got)
 	}
-
-	// Stale negative (older than 1h)
 	insertTestBinding(t, &Binding{
-		KeyFingerprint: fp, Email: email,
+		KeyFingerprint: "OLDNEGATIVEFP", Email: email,
 		Source: SourceForgeAPI, ForgeHost: "github.com",
 		ResolvedAt: time.Now().Add(-2 * time.Hour), Verified: false,
 	})
-	if LookupBinding(fp, email) != nil {
-		t.Error("expected nil when only expired bindings exist")
+	if LookupBinding("OLDNEGATIVEFP", email) != nil {
+		t.Error("expected nil when only expired negative bindings exist")
 	}
 }
 

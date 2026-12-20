@@ -122,9 +122,8 @@ var noHostEmails = []string{
 	"alice@localhost", "alice@example.test.", "alice@" + strings.Repeat("a", 64) + ".test", "alice@-example.test", "alice@example-.test", "alice@exa_mple.test",
 }
 
-// TestDomainHost_noRequest: an email with no host sends no request; a DNS name of an email is its host in lower case.
+// TestDomainHost_noRequest: an email with no host sends no request through ResolveIdentity and the pass, and the pass makes its positive row negative; a DNS name of an email is its host in lower case.
 func TestDomainHost_noRequest(t *testing.T) {
-	setupTestCache(t)
 	var mu sync.Mutex
 	var requested []string
 	withDomainServer(t, func(w http.ResponseWriter, r *http.Request) {
@@ -139,6 +138,18 @@ func TestDomainHost_noRequest(t *testing.T) {
 		}
 		if _, err := ResolveIdentity(email); err == nil {
 			t.Errorf("ResolveIdentity(%q) = nil error, want an error", email)
+		}
+	}
+	repoURL := domainRepo(t)
+	_, signer := testSSHKey("no host")
+	for _, email := range noHostEmails {
+		insertPair(t, repoURL, signer, email)
+		positiveDNSRow(t, signer, NormalizeEmail(email))
+	}
+	CheckDomains(repoURL)
+	for _, email := range noHostEmails {
+		if _, positive, _ := dnsRow(t, signer, NormalizeEmail(email)); positive {
+			t.Errorf("the positive row of %q stays after the pass", email)
 		}
 	}
 	if len(requested) != 0 {

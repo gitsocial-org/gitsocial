@@ -273,16 +273,19 @@ func IsVerifiedCommitBatch(repoURL protocol.RepoID, hashes []string, email strin
 	return verified
 }
 
-// LookupBinding returns the best cached binding for display: any positive
-// (preferring forge_api, then forge_gpg, then dns) or the most recent negative
-// if no positive exists. Returns nil when no fresh row matches.
+// LookupBinding returns the best stored binding for display: a positive row of each age, forge_api before forge_gpg before dns, else the latest negative row younger than 1 hour, else nil.
 func LookupBinding(signerKey, email string) *Binding {
 	signerKey = NormalizeSignerKey(signerKey)
 	email = NormalizeEmail(email)
 	if signerKey == "" || email == "" {
 		return nil
 	}
-	rows := loadFreshBindings(email, signerKey)
+	var rows []Binding
+	for _, b := range loadBindings(email, signerKey) {
+		if b.Verified || b.ResolvedAt.IsZero() || time.Since(b.ResolvedAt) <= bindingNegativeTTL {
+			rows = append(rows, b)
+		}
+	}
 	if len(rows) == 0 {
 		return nil
 	}
@@ -402,12 +405,7 @@ func loadBindings(email, signerKey string) []Binding {
 	return rows
 }
 
-// VerifyBinding resolves a (signerKey, email) pair against each external source
-// independently and caches per-source outcomes. Optional repoURL/sha enable the
-// forge commits API source. The returned Binding is the strongest result: any
-// source affirming the binding wins; if none affirm, a negative summary is
-// returned. Negative cache entries from one source never short-circuit attempts
-// against other sources.
+// VerifyBinding checks a pair against each forge source of the repository and stores the result of each; a known positive forge row sends no request, and a repository with no forge adapter gets no row.
 func VerifyBinding(signerKey, email string, repoURL protocol.RepoID, sha string) (*Binding, error) {
 	signerKey = strings.TrimSpace(signerKey)
 	email = NormalizeEmail(email)
@@ -415,18 +413,19 @@ func VerifyBinding(signerKey, email string, repoURL protocol.RepoID, sha string)
 		return nil, fmt.Errorf("signer key and email are required")
 	}
 
-	if existing := LookupBinding(signerKey, email); existing != nil && existing.Verified {
-		return existing, nil
-	}
 	if known := knownForgeBinding(signerKey, email); known != nil {
 		return known, nil
+	}
+	host := hostOf(repoURL)
+	if forge.Lookup(host) == nil {
+		return &Binding{KeyFingerprint: NormalizeSignerKey(signerKey), Email: email, ResolvedAt: time.Now().UTC()}, nil
 	}
 
 	flightKey := NormalizeSignerKey(signerKey) + "\x00" + email
 	if _, loaded := inflight.LoadOrStore(flightKey, struct{}{}); loaded {
 		time.Sleep(50 * time.Millisecond)
-		if existing := LookupBinding(signerKey, email); existing != nil && existing.Verified {
-			return existing, nil
+		if known := knownForgeBinding(signerKey, email); known != nil {
+			return known, nil
 		}
 	}
 	defer inflight.Delete(flightKey)
@@ -434,7 +433,6 @@ func VerifyBinding(signerKey, email string, repoURL protocol.RepoID, sha string)
 	ctx, cancel := context.WithTimeout(context.Background(), bindingFetchTime)
 	defer cancel()
 
-	host := hostOf(repoURL)
 	type sourceAttempt struct {
 		src  Source
 		host string

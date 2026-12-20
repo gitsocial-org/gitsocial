@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/storage"
@@ -174,6 +175,7 @@ func fetchFork(ws gitmsg.Workspace, forkDir string, forkURL protocol.RepoID, pro
 			log.Debug("marked stale fork commits", "fork", forkURL, "branch", branch, "count", staled)
 		}
 	}
+	identity.CheckDomains(forkURL)
 	if err := cache.UpdateRepositoryLastFetch(forkURL); err != nil {
 		log.Debug("update last fetch failed", "url", forkURL, "error", err)
 	}

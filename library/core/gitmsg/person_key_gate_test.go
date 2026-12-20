@@ -44,16 +44,18 @@ func TestLibrary_personKey(t *testing.T) {
 // personKeyAllowed holds each violation, as rule, package, function and operand, that stays for a reason, with the reason.
 func personKeyAllowed() map[string]string {
 	const keyColumn = "the column is stored in the form of the key by its only writer"
+	const bindingColumn = "the email column of core_verified_bindings is stored in the form of the key by its two writers, storeBinding and writeDomainResult"
 	const shownColumn = "the stored text of a column: the shown email is stored where its text differs from the actor email"
 	return map[string]string{
 		"1 library/core/cache.displayColumns != actor.Email":                               shownColumn,
 		"1 library/core/cache.displayColumns != shown.Email":                               shownColumn,
 		"1 library/core/notifications.ExtractMentions index email":                         "the stored form of a mention row: the mention pattern is ASCII, so the lower case is the key of a person",
 		"1 library/core/notifications.ExtractMentions strings.ToLower m.Email":             "the stored form of a mention row: the mention pattern is ASCII, so the lower case is the key of a person",
-		"3 library/core/identity.IsVerified email =":                                       keyColumn,
-		"3 library/core/identity.IsVerifiedCommit b.email =":                               keyColumn,
-		"3 library/core/identity.IsVerifiedCommitBatch b.email =":                          keyColumn,
-		"3 library/core/identity.loadBindings email =":                                     keyColumn,
+		"3 library/core/identity.IsVerified email =":                                       bindingColumn,
+		"3 library/core/identity.IsVerifiedCommit b.email =":                               bindingColumn,
+		"3 library/core/identity.IsVerifiedCommitBatch b.email =":                          bindingColumn,
+		"3 library/core/identity.loadBindings email =":                                     bindingColumn,
+		"3 library/core/identity.writeDomainResult email =":                                bindingColumn,
 		"3 library/core/notifications.mentionProvider.GetNotifications m.email =":          keyColumn,
 		"1 library/core/site.sitePageAuthorBit != email":                                   "a display: the title shows the email when the label is not that text",
 		"1 library/extensions/social.matchesLogFilters strings.ToLower entry.Author.Email": "a text search: a part of the email, with no case",

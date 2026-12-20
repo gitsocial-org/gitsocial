@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
@@ -362,6 +363,7 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 	if fetchErr == nil {
 		runHooks(ws, hooks, storageDir, repoURL, branch)
 	}
+	identity.CheckDomains(repoURL)
 	return count, "", fetchErr
 }
 

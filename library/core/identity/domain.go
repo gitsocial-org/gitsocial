@@ -22,10 +22,11 @@ const (
 	domainRequestTime   = 3 * time.Second
 	domainBodyLimit     = 64 << 10
 	domainRedirects     = 3
-	domainAnswerAge     = 24 * time.Hour     // an answer of this age makes the host due for a request
-	domainAnswerUse     = 7 * 24 * time.Hour // a result uses a stored answer until this age
-	domainQuietAnswered = 1 * time.Hour      // no request after "no answer" for a host with a stored answer
-	domainQuietNever    = 24 * time.Hour     // no request after "no answer" for a host that never answered
+	domainAnswerAge     = 24 * time.Hour                        // an answer of this age makes the host due for a request
+	domainAnswerUse     = 7 * 24 * time.Hour                    // a result uses a stored answer until this age
+	domainQuietAnswered = 1 * time.Hour                         // no request after "no answer" for a host with a stored answer
+	domainQuietNever    = 24 * time.Hour                        // no request after "no answer" for a host that never answered
+	domainTimeLayout    = "2006-01-02T15:04:05.000000000Z07:00" // a fixed width, so the text of two times compares as the times
 )
 
 // The results of a pair from the stored answers.
@@ -126,7 +127,7 @@ func fetchDomainDocument(ctx context.Context, host string) error {
 		return err
 	}
 	document, answered, reason := requestDomainDocument(ctx, client, host, "https://"+host+"/.well-known/gitmsg-id.json")
-	now := time.Now().UTC().Format(time.RFC3339Nano)
+	now := time.Now().UTC().Format(domainTimeLayout)
 	err = cache.ExecLocked(func(db *sql.DB) error {
 		if !answered {
 			_, err := db.Exec(`INSERT INTO core_domain_documents (host, tried_at) VALUES (?, ?)
@@ -242,9 +243,6 @@ func freshAnswer(row domainRow, now time.Time) (string, bool) {
 // domainResult gives the result of a pair from the stored answers of the host of its email and of the parent of a mail subdomain, with no request.
 func domainResult(signerKey, email string) int {
 	host := domainHost(email)
-	if host == "" {
-		return domainDenied
-	}
 	rows, err := readDomainRows([]string{host, mailParentDomain(host)})
 	if err != nil {
 		return domainUnknown
@@ -252,8 +250,11 @@ func domainResult(signerKey, email string) int {
 	return resultOfRows(rows, host, localPart(email), signerKey, time.Now())
 }
 
-// resultOfRows gives the result of the pair of the local part and the signer key at the host from the stored rows: the parent of a mail subdomain decides only when the host has no document.
+// resultOfRows gives the result of the pair of the local part and the signer key at the host from the stored rows: denied with no host, and the parent of a mail subdomain decides only when the host has no document.
 func resultOfRows(rows map[string]domainRow, host, local, signerKey string, now time.Time) int {
+	if host == "" {
+		return domainDenied
+	}
 	identities, ok := decidingAnswer(rows, host, now)
 	if !ok {
 		return domainUnknown

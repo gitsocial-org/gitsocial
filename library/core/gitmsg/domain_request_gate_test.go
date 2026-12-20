@@ -3,6 +3,7 @@ package gitmsg
 
 import (
 	"regexp"
+	"slices"
 	"testing"
 )
 
@@ -11,34 +12,30 @@ var (
 	domainFilePath       = regexp.MustCompile(`gitmsg-id\.json`)
 )
 
-// domainRequestOwners holds each function that may have a text of a rule, with what it does.
-func domainRequestOwners() map[string]string {
-	return map[string]string{
-		"library/core/identity.fetchDomainDocument": "the one request of the domain file of a host and the store of its answer",
-	}
-}
-
-// TestLibrary_oneDomainRequest: in the non-test source of the library and the CLI, only identity.fetchDomainDocument has an SQL text that writes a row of core_domain_documents, also joined by +, and only it has a text with the path of the domain file, so it is the one request and the one writer of the stored answers.
+// TestLibrary_oneDomainRequest: in the non-test source of the library and the CLI, only identity.fetchDomainDocument writes a row of core_domain_documents and only the pass deletes one, with an SQL text also joined by +, and only identity.fetchDomainDocument has a text with the path of the domain file, so it is the one request and the one writer of the stored answers.
 func TestLibrary_oneDomainRequest(t *testing.T) {
 	for _, rule := range []struct {
 		name    string
 		pattern *regexp.Regexp
+		owners  []string
 	}{
-		{"writes a row of core_domain_documents", domainDocumentsWrite},
-		{"has the path of the domain file", domainFilePath},
+		{"writes a row of core_domain_documents", domainDocumentsWrite, []string{"library/core/identity.fetchDomainDocument", "library/core/identity.deleteOldDomainAnswers"}},
+		{"has the path of the domain file", domainFilePath, []string{"library/core/identity.fetchDomainDocument"}},
 	} {
 		used := map[string]bool{}
 		for _, f := range parseGateFiles(t, moduleRoot(t), "library", "cli") {
 			for _, owner := range sqlWriters(f, rule.pattern) {
-				if _, ok := domainRequestOwners()[owner]; ok {
+				if slices.Contains(rule.owners, owner) {
 					used[owner] = true
 					continue
 				}
 				t.Errorf("%s, in %s, %s: send the request and store its answer in identity.fetchDomainDocument", owner, f.name, rule.name)
 			}
 		}
-		if len(used) == 0 {
-			t.Errorf("no function %s, want identity.fetchDomainDocument", rule.name)
+		for _, owner := range rule.owners {
+			if !used[owner] {
+				t.Errorf("%s no longer %s: change the owners of the gate", owner, rule.name)
+			}
 		}
 	}
 }

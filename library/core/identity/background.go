@@ -116,9 +116,7 @@ type VerifyCandidate struct {
 	Email     string
 }
 
-// VerifyCandidates resolves bindings for the given candidates in parallel,
-// skipping anything already in the cache. Path failures are non-fatal — they
-// produce negative cache entries that the next fetch will retry.
+// VerifyCandidates checks each distinct pair of the candidates against the forge sources in parallel; VerifyBinding skips a source by its own fresh row.
 func VerifyCandidates(candidates []VerifyCandidate, parallel int) {
 	if len(candidates) == 0 {
 		return
@@ -138,9 +136,6 @@ func VerifyCandidates(candidates []VerifyCandidate, parallel int) {
 			continue
 		}
 		seen[key] = true
-		if existing := LookupBinding(c.SignerKey, c.Email); existing != nil {
-			continue
-		}
 		work = append(work, c)
 	}
 	if len(work) == 0 {
