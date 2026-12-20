@@ -201,6 +201,7 @@ func looseHashAllowed() map[string]string {
 		"library/core/protocol.NormalizeHash":                   "a text format: the hash text alone",
 		"library/core/protocol.ValidateHash":                    "a text format: the hash text alone",
 		"library/core/resolve.LaterVersion":                     "a pure comparison of two version hashes",
+		"library/core/resolve.Marks":                            "a pure rule: the attested email of a version of one item, by the hash of its entry",
 		"library/extensions/memo.memoItemByRef":                 "the search of a user reference: a hash prefix in one repository or in each",
 		"library/extensions/pm.pmItemByRef":                     "the search of a user reference: a hash prefix in one repository or in each",
 		"library/extensions/release.releaseItemByRef":           "the search of a user reference: a hash prefix in one repository or in each",

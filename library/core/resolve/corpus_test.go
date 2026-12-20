@@ -754,6 +754,11 @@ func corpusCoreAdapters() map[string]func(json.RawMessage) (any, error) {
 			}
 			return nil, err
 		},
+		"Marks": func(raw json.RawMessage) (any, error) {
+			first, shown, attested, err := marksInput(raw)
+			author, editor, adopter := Marks(first, shown, attested)
+			return map[string]bool{"author": author, "editor": editor, "adopter": adopter}, err
+		},
 		"DefaultType": func(raw json.RawMessage) (any, error) {
 			var in struct {
 				Ext string `json:"ext"`

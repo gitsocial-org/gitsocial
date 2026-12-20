@@ -327,6 +327,23 @@
     return personKey(shown.email) === personKey(displayAuthor(first).email) ? null : shown;
   }
 
+  // marks returns the verified marks of an item for its first version and the version that shows, as resolve.Marks does; attested gives the email that the signer key of a commit is bound to, "" for none.
+  function marks(first, shown, attested) {
+    const signed = (e) => samePerson(attested(e.hash), e.email);
+    const covers = (e) => signed(e) && showsGitAuthor(e);
+    const edited = shown.hash !== first.hash;
+    if ((first.fields || {}).adopts) return { author: false, editor: edited && !samePerson(first.email, shown.email) && covers(shown), adopter: signed(first) && (!edited || signed(shown)) };
+    if (!edited) return { author: covers(first), editor: false, adopter: false };
+    return { author: covers(first) && covers(shown), editor: editor(first, shown) !== null && covers(shown), adopter: false };
+  }
+
+  // showsGitAuthor tells if the author that a version shows is its git author: the same person by email, and no origin name with no origin email.
+  function showsGitAuthor(e) {
+    const f = e.fields || {};
+    if (f["origin-author-name"] && !f["origin-author-email"]) return false;
+    return samePerson(displayAuthor(e).email, e.email);
+  }
+
   // DEFAULT_TYPES are the item types of the extensions when a header names none.
   const DEFAULT_TYPES = Object.freeze({ social: "post", pm: "issue", review: "pull-request", release: "release", memo: "memo" });
 
@@ -1115,7 +1132,7 @@
   // extractTrailers returns the git trailers of the footer of a message as protocol.ExtractTrailers does, each as key and value.
   function extractTrailers(message) { return splitTrailers(message).trailers; }
 
-  const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, historyLabels, refTarget, refKey, branchTarget, branchLabel, fields, items, displayAuthor, displayTime, actor, parseTime, adopted, refSection, editor, defaultType, labels,
+  const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, historyLabels, refTarget, refKey, branchTarget, branchLabel, fields, items, displayAuthor, displayTime, actor, parseTime, adopted, refSection, editor, marks, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline, mergeIndex, mergeCandidates,
     isCanceled, itemState, isOpen, hierarchy, links, linkFields, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,

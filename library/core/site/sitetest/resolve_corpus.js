@@ -74,6 +74,7 @@ function adapters(GSR) {
       return ref && { author: ref.author, ref: ref.ref };
     },
     Editor: (i) => GSR.editor(entryOf(i.first), entryOf(i.latest)),
+    Marks: (i) => GSR.marks(entryOf(i.first), entryOf(i.shown || i.first), (h) => (i.attested || {})[h] || ""),
     DefaultType: (i) => GSR.defaultType(i.ext),
     Labels: (i) => GSR.labels(i.value),
     FixedFields: () => GSR.fixedFields,
