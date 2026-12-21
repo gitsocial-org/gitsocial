@@ -92,7 +92,7 @@ With `--json`, a push to one remote prints its result as an object, and a push t
 
 ### gitsocial serve
 
-Shows the site of the workspace in a browser. It starts a loopback bucket in the process, pushes the workspace to it and serves the site app from the bucket. A change to a branch, a tag or a state ref pushes again, and a failed push keeps the last build served. It fetches on start and then on the `fetch.auto.interval`, the same sequence as `gitsocial fetch`, so a new item from `origin` or a followed repository reaches the site while it runs; a code branch of `origin` shows after you pull it. The site has no HTML pages. Ctrl-C stops it.
+Shows the site of the workspace in a browser. It starts a loopback bucket in the process, pushes the workspace to it and serves the site app from the bucket. A change to a branch, a tag or a state ref pushes again, and a failed push keeps the last build served. Each push asks the forge and the domain sources for the signature records of the site. It fetches on start and then on the `fetch.auto.interval`, the same sequence as `gitsocial fetch`, so a new item from `origin` or a followed repository reaches the site while it runs; a code branch of `origin` shows after you pull it. The site has no HTML pages. Ctrl-C stops it.
 
 ```
 gitsocial serve                      # serving http://127.0.0.1:4747/gitsocial/<repo>/
@@ -129,6 +129,7 @@ gitsocial mirror --dry-run <forge-url> <s3-url>            # the provider checkl
 - The forge URL stays `origin`, and the bucket is a second remote. All upstream branches are mirrored, unless you give `--default-branch-only`.
 - `--url` sets `site.url` and turns the HTML pages on. `-n` sets the maximum number of items for each type on import. `-y` skips all prompts, and missing credentials then cause an error that names the `gitsocial config credentials set` command.
 - Do these steps in the dashboard of the provider: create the bucket, allow public reads and attach a domain.
+- Each push asks the forge and the domain sources for the signature records of the site; `--no-check` sends no such request.
 - With `--json`, `--dry-run` prints the plan as one document, without the checklist of the provider. A run prints one summary; when the push or the import fails, the summary has the error in `error`, with exit code 1.
 
 ### gitsocial clone

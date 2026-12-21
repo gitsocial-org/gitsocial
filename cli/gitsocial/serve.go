@@ -45,7 +45,8 @@ func newServeCmd() *cobra.Command {
 		Long: `Show the site of the workspace in a browser. serve starts a loopback
 bucket in the process, pushes the workspace to it and serves the site
 app from the bucket. A change to a branch, a tag or a state ref pushes
-again. It fetches on start and then every fetch.auto.interval seconds,
+again, and each push asks the forge and the domain sources for the
+signature records. It fetches on start and then every fetch.auto.interval seconds,
 so a new item from origin or a followed repository reaches the site;
 --fetch=false turns the fetch off. The site has no HTML pages. Ctrl-C
 stops it.

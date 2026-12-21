@@ -24,6 +24,7 @@ func newPushCmd() *cobra.Command {
 	var allBranches bool
 	var allRemotes bool
 	var full bool
+	var noCheck bool
 
 	cmd := &cobra.Command{
 		Use:         "push [remote...]",
@@ -44,7 +45,8 @@ Each push:
   tags            every local tag
   code branches   the default branch when it is ahead, and open PR heads
   LFS objects     of the artifact refs, not to an s3 remote
-  the site        rebuilt on an s3 remote with site.publish
+  the site        rebuilt on an s3 remote with site.publish, with the
+                  signature records after a check of the sources
 
 Examples:
   gitsocial push                 # resolved remotes, data and site
@@ -54,7 +56,8 @@ Examples:
   gitsocial push --no-code       # data and site, no code branches
   gitsocial push --site-only     # rebuild the site from the refs in the bucket, send none
   gitsocial push --all-branches  # every local branch
-  gitsocial push --full          # detach a thin fork bucket`,
+  gitsocial push --full          # detach a thin fork bucket
+  gitsocial push --no-check      # site records from the cache, no request`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
@@ -115,6 +118,7 @@ Examples:
 				AllBranches: allBranches,
 				Full:        full,
 				CacheDir:    cfg.CacheDir,
+				NoCheck:     noCheck,
 			}
 			results, err := client.PushAll(ws, remotes, opts, onRemote, onBranch, siteProgress)
 			siteDone()
@@ -155,6 +159,7 @@ Examples:
 	cmd.Flags().BoolVar(&allBranches, "all-branches", false, "Send every local branch")
 	cmd.Flags().BoolVar(&allRemotes, "all-remotes", false, "Push to every configured remote")
 	cmd.Flags().BoolVar(&full, "full", false, "Detach a thin fork bucket and upload every object")
+	cmd.Flags().BoolVar(&noCheck, "no-check", false, "Send no request for the signature records")
 	cmd.MarkFlagsMutuallyExclusive("no-site", "site-only")
 
 	return cmd

@@ -31,6 +31,7 @@ type Options struct {
 	Full        bool   // detach a thin fork relationship: upload everything the bucket lacks
 	Force       bool   // force each transfer of the data push, for a remote that is a copy of the workspace
 	CacheDir    string // the cache directory of the fork repositories; "" publishes no fork pull request
+	NoCheck     bool   // send no request for the signature records: the site pass writes the bindings of the cache
 }
 
 // SiteOutcome is the site step's result in a push. Published is true
@@ -290,7 +291,7 @@ func rebuildSiteOnly(ws gitmsg.Workspace, remote string, opts Options, progress 
 	if !strings.HasPrefix(remoteURL, "s3://") {
 		return nil, fmt.Errorf("remote %q is %s, not an s3 remote", remote, protocol.WithoutUserInformation(remoteURL))
 	}
-	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, objstore.ReadSiteOverride(ws.Dir, remote), progress, forkPullSource(ws, opts.CacheDir), markSource(ws, opts.CacheDir), true)
+	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, objstore.ReadSiteOverride(ws.Dir, remote), progress, forkPullSource(ws, opts.CacheDir), markSource(ws, opts.CacheDir, !opts.NoCheck, progress), true)
 	if err != nil {
 		return nil, fmt.Errorf("rebuild site at %s: %w", remoteURL, err)
 	}
@@ -319,7 +320,7 @@ func rebuildSite(ws gitmsg.Workspace, remote, remoteURL string, opts Options, pr
 	if opts.DryRun {
 		return SiteOutcome{Skipped: "dry-run"}
 	}
-	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, objstore.ReadSiteOverride(ws.Dir, remote), progress, forkPullSource(ws, opts.CacheDir), markSource(ws, opts.CacheDir), false)
+	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, objstore.ReadSiteOverride(ws.Dir, remote), progress, forkPullSource(ws, opts.CacheDir), markSource(ws, opts.CacheDir, !opts.NoCheck, progress), false)
 	if errors.Is(err, objstore.ErrThinBucket) {
 		// A thin fork bucket has no site by design; that is a skip, not a failure
 		// (an explicit `--site-only` still errors, see rebuildSiteOnly).

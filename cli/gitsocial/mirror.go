@@ -41,6 +41,7 @@ type mirrorFlags struct {
 	noSite            bool
 	dryRun            bool
 	fullFetch         bool
+	noCheck           bool
 }
 
 // mirrorTarget is one bucket a mirror run pushes to: the git remote name and
@@ -84,7 +85,8 @@ provider dashboard steps. --dry-run prints that checklist and the plan.
 Examples:
   gitsocial mirror https://github.com/org/repo s3://<host>/<bucket>/repo
   gitsocial mirror --url https://project.example.org/
-  gitsocial mirror -n 50 --dry-run`,
+  gitsocial mirror -n 50 --dry-run
+  gitsocial mirror --no-check     # site records from the cache, no request`,
 		Args: cobra.MaximumNArgs(2),
 		// A failure mid-run is no usage error: failError prints its one line.
 		SilenceUsage:  true,
@@ -103,6 +105,7 @@ Examples:
 	cmd.Flags().BoolVar(&f.noSite, "no-site", false, "Skip the site rebuild")
 	cmd.Flags().BoolVar(&f.fullFetch, "full-fetch", false, "Also fetch forks, followed repos and identity bindings")
 	cmd.Flags().BoolVar(&f.dryRun, "dry-run", false, "Print the provider checklist and the plan")
+	cmd.Flags().BoolVar(&f.noCheck, "no-check", false, "Send no request for the signature records")
 	return cmd
 }
 
@@ -804,6 +807,7 @@ func runMirrorPush(cmd *cobra.Command, cfg *Config, targets []mirrorTarget, f *m
 			NoSite:      f.noSite,
 			AllBranches: !f.defaultBranchOnly,
 			CacheDir:    cfg.CacheDir,
+			NoCheck:     f.noCheck,
 		}
 		if !cfg.JSONOutput {
 			fmt.Fprintf(cmd.OutOrStdout(), "Pushing to %s (%s) ...\n", t.name, t.url)
@@ -819,7 +823,7 @@ func runMirrorPush(cmd *cobra.Command, cfg *Config, targets []mirrorTarget, f *m
 		// first would tell the user to push again in the same breath as finishing
 		// the job for them.
 		if result.Site.Published && !result.Site.Complete {
-			complete, err := drainMirrorSitePages(cfg, t.name, siteProgress)
+			complete, err := drainMirrorSitePages(cfg, t.name, f.noCheck, siteProgress)
 			if err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "warning: site refresh on %s: %v\n", t.name, err)
 			}
@@ -841,9 +845,9 @@ func runMirrorPush(cmd *cobra.Command, cfg *Config, targets []mirrorTarget, f *m
 // a progress phase read in passing, so the loop cannot be fooled by wording;
 // the caller folds the answer into the result it prints, so the reported site
 // state is the one the run actually left behind.
-func drainMirrorSitePages(cfg *Config, remote string, progress objstore.Progress) (bool, error) {
+func drainMirrorSitePages(cfg *Config, remote string, noCheck bool, progress objstore.Progress) (bool, error) {
 	for pass := 0; pass < mirrorSitePassCap; pass++ {
-		result, err := client.Push(cfg.Workspace, remote, client.Options{SiteOnly: true, CacheDir: cfg.CacheDir}, nil, progress)
+		result, err := client.Push(cfg.Workspace, remote, client.Options{SiteOnly: true, CacheDir: cfg.CacheDir, NoCheck: noCheck}, nil, progress)
 		if err != nil {
 			return false, err
 		}

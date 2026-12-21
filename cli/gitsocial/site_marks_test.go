@@ -2,8 +2,10 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity/forge"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 )
 
@@ -294,7 +297,7 @@ func setCacheVersion(t *testing.T, cacheDir string, step int) {
 	}
 }
 
-// TestPush_newSignedCommitGetsItsRecord: a signed commit and then gitsocial push or push --site-only, with a binding of its key in the cache and no fetch, gives its record and sends no request.
+// TestPush_newSignedCommitGetsItsRecord: a signed commit and then gitsocial push --no-check or push --no-check --site-only, with a binding of its key in the cache and no fetch, gives its record and sends no request.
 func TestPush_newSignedCommitGetsItsRecord(t *testing.T) {
 	var requests atomic.Int64
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -310,12 +313,120 @@ func TestPush_newSignedCommitGetsItsRecord(t *testing.T) {
 		if args[0] == "--site-only" {
 			gitIn(t, dir, env, "-c", "gitsocial.pushSite=false", "push", "-q", "bucket", "main", "refs/gitmsg/core/config")
 		}
-		pushWithCache(t, dir, cacheDir, append(env, "HTTPS_PROXY="+proxy.URL, "HTTP_PROXY="+proxy.URL), args...)
+		pushWithCache(t, dir, cacheDir, append(env, "HTTPS_PROXY="+proxy.URL, "HTTP_PROXY="+proxy.URL), append([]string{"--no-check"}, args...)...)
 		if records := bucketRecords(t, fixture); records[hash] != "cli-test@test.com" {
 			t.Errorf("push %v: records = %v, want the record of the new signed commit %s", args, records, hash)
 		}
 	}
 	if n := requests.Load(); n != 0 {
 		t.Errorf("the pushes sent %d requests", n)
+	}
+}
+
+// checkForge is a forge of the test process that answers the commits API with its answer and counts its requests.
+type checkForge struct {
+	host     string
+	answer   func() (*forge.CommitVerification, error)
+	requests atomic.Int64
+}
+
+func (f *checkForge) Host() string { return f.host }
+
+func (f *checkForge) FetchGPGKeys(context.Context, string) (string, error) {
+	return "", forge.ErrNotFound
+}
+
+func (f *checkForge) FetchCommitVerification(context.Context, string, string, string) (*forge.CommitVerification, error) {
+	f.requests.Add(1)
+	return f.answer()
+}
+
+// inProcessBucket makes a publishing bucket of the test whose workspace has its origin on the host of the forge, and sets the environment of the bucket in the test process, with no alias of the helper, so an in-process push may only run the site step.
+func inProcessBucket(t *testing.T, f *checkForge) (string, string, *s3Fixture, []string) {
+	t.Helper()
+	t.Setenv("GITSOCIAL_PERSONAL_REPO", filepath.Join(t.TempDir(), "personal"))
+	dir, cacheDir, fixture, env := newPushBucket(t)
+	for _, entry := range env {
+		key, value, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "GITSOCIAL_S3_") || strings.HasPrefix(key, "AWS_") {
+			t.Setenv(key, value)
+		}
+	}
+	forge.Register(f)
+	gitIn(t, dir, env, "remote", "set-url", "origin", "https://"+f.host+"/team/repo.git")
+	mustRunCLI(t, dir, cacheDir, "config", "site", "set", "publish", "true")
+	return dir, cacheDir, fixture, env
+}
+
+// sendRefs pushes the refs of the workspace to the bucket with the helper of the child binary and no site pass.
+func sendRefs(t *testing.T, dir string, env []string) {
+	t.Helper()
+	gitIn(t, dir, env, "-c", "gitsocial.pushSite=false", "push", "-q", "bucket", "main", "refs/gitmsg/core/config")
+}
+
+// TestPush_asksTheSourcesBeforeTheRecords: a push with no binding in the cache asks the forge and writes the record of the attested commit in the same push; in the test process, the push is push --site-only after a git push with no site pass.
+func TestPush_asksTheSourcesBeforeTheRecords(t *testing.T) {
+	f := &checkForge{host: "forge-check.example.test", answer: func() (*forge.CommitVerification, error) {
+		return &forge.CommitVerification{Verified: true, AuthorEmail: "cli-test@test.com", CommitterEmail: "cli-test@test.com", AccountID: "7"}, nil
+	}}
+	dir, cacheDir, fixture, env := inProcessBucket(t, f)
+	hash, _ := signedEmptyCommit(t, dir, env)
+	sendRefs(t, dir, env)
+	mustRunCLI(t, dir, cacheDir, "push", "--site-only", "bucket")
+	if records := bucketRecords(t, fixture); records[hash] != "cli-test@test.com" {
+		t.Errorf("records = %v, want the record of %s after %d requests", records, hash, f.requests.Load())
+	}
+}
+
+// TestPush_noAnswerKeepsThePush: a push whose forge gives no answer succeeds and writes the records of the bindings of the cache.
+func TestPush_noAnswerKeepsThePush(t *testing.T) {
+	f := &checkForge{host: "forge-no-answer.example.test", answer: func() (*forge.CommitVerification, error) {
+		return nil, fmt.Errorf("rate limit: %w", forge.ErrNoAnswer)
+	}}
+	dir, cacheDir, fixture, env := inProcessBucket(t, f)
+	bound, fingerprint := signedEmptyCommit(t, dir, env)
+	bindKey(t, cacheDir, fingerprint, "cli-test@test.com")
+	signedEmptyCommit(t, dir, env)
+	sendRefs(t, dir, env)
+	mustRunCLI(t, dir, cacheDir, "push", "--site-only", "bucket")
+	if f.requests.Load() == 0 {
+		t.Error("the push asked the forge nothing")
+	}
+	if records := bucketRecords(t, fixture); records[bound] != "cli-test@test.com" {
+		t.Errorf("records = %v, want the record of %s from the cache", records, bound)
+	}
+}
+
+// TestPush_noCheckSendsNoRequest: push --no-check, a dry run, --no-site and a plain git push of a workspace with a forge origin send no request, and push --no-check writes the records of the cache; a last push with no flag sends requests, so the full path of the test reaches the check.
+func TestPush_noCheckSendsNoRequest(t *testing.T) {
+	var requests atomic.Int64
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	t.Cleanup(proxy.Close)
+	dir, cacheDir, fixture, env := newPushBucket(t)
+	mustRunCLI(t, dir, cacheDir, "config", "site", "set", "publish", "true")
+	hash, fingerprint := signedEmptyCommit(t, dir, env)
+	bindKey(t, cacheDir, fingerprint, "cli-test@test.com")
+	signedEmptyCommit(t, dir, env)
+	proxied := append(env, "HTTPS_PROXY="+proxy.URL, "HTTP_PROXY="+proxy.URL)
+	for _, args := range [][]string{{"--dry-run", "bucket"}, {"--no-site", "bucket"}, {"--no-check", "bucket"}} {
+		pushWithCache(t, dir, cacheDir, proxied, args...)
+		if n := requests.Load(); n != 0 {
+			t.Errorf("push %v sent %d requests", args, n)
+		}
+	}
+	if records := bucketRecords(t, fixture); records[hash] != "cli-test@test.com" {
+		t.Errorf("records after push --no-check = %v, want the record of %s", records, hash)
+	}
+	signedEmptyCommit(t, dir, env)
+	gitIn(t, dir, append(proxied, "GITSOCIAL_CACHE_DIR="+cacheDir), "push", "-q", "bucket", "main", "refs/gitmsg/core/config")
+	if n := requests.Load(); n != 0 {
+		t.Errorf("a plain git push sent %d requests", n)
+	}
+	pushWithCache(t, dir, cacheDir, proxied, "bucket")
+	if n := requests.Load(); n == 0 {
+		t.Error("a push with no flag sent no request, so the test does not reach the check of the full push")
 	}
 }

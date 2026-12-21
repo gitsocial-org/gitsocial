@@ -9,12 +9,13 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
+	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 )
 
-// markSource returns the facts of the open cache of the command for the site pass of a push; its first call ingests the workspace and reads the signer keys of its new commits, with no request. Nil without a cache directory.
-func markSource(ws gitmsg.Workspace, cacheDir string) site.MarkSource {
+// markSource returns the facts of the open cache of the command for the site pass of a push; its first call ingests the workspace, then runs the identity pass of the workspace with check, else reads the signer keys of its new commits with no request. Nil without a cache directory.
+func markSource(ws gitmsg.Workspace, cacheDir string, check bool, progress objstore.Progress) site.MarkSource {
 	if cacheDir == "" {
 		return nil
 	}
@@ -22,7 +23,11 @@ func markSource(ws gitmsg.Workspace, cacheDir string) site.MarkSource {
 		if _, err := SyncWorkspaceLocal(ws); err != nil {
 			log.Warn("sync the workspace for the signature records", "error", err)
 		}
-		// The backfill sends no request.
+		if check {
+			progress.Call("signature records: asking the sources", 0, 0)
+			BackfillWorkspaceIdentity(ws)
+			return
+		}
 		identity.BackfillSignerKeys(ws.Dir, ws.RepoURL)
 	})
 	return func(repo protocol.RepoID) (map[string]site.Mark, error) {
