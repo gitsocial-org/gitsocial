@@ -34,6 +34,7 @@ const (
 // RawCommit is a commit with the kind of its signature; a GPG or an SSH commit also has the bytes that the signature covers and the signature itself.
 type RawCommit struct {
 	Hash           string // the name as the caller gave it
+	Name           string // the full object name that git gives for it
 	Kind           SignatureKind
 	Payload        []byte // the raw commit with no signature header, only for a GPG or an SSH commit
 	Signature      string // the armored signature, the value of the signature header, only for a GPG or an SSH commit
@@ -41,7 +42,7 @@ type RawCommit struct {
 	CommitterEmail string
 }
 
-// ReadRawCommits reads the hashes with one git cat-file process and returns each commit with its kind, in the order of the hashes; a hash that the directory does not hold and an object that is not a commit are not in the result.
+// ReadRawCommits reads the hashes with one git cat-file process and returns each commit with its kind, in the order of the hashes; a hash that the directory does not hold, an ambiguous name and an object that is not a commit are not in the result, and a partial clone fetches no absent object.
 func ReadRawCommits(dir string, hashes []string) ([]RawCommit, error) {
 	names := make([]string, 0, len(hashes))
 	for _, hash := range hashes {
@@ -57,7 +58,7 @@ func ReadRawCommits(dir string, hashes []string) ([]RawCommit, error) {
 	args := []string{"cat-file", "--batch"}
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	cmd.Env = gitEnv(os.Environ(), testing.Testing())
+	cmd.Env = append(gitEnv(os.Environ(), testing.Testing()), "GIT_NO_LAZY_FETCH=1")
 	cmd.Stdin = strings.NewReader(strings.Join(names, "\n") + "\n")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -92,7 +93,7 @@ func parseBatchCommits(out *bufio.Reader, names []string) ([]RawCommit, error) {
 			continue
 		}
 		commit := splitCommit(content[:size], sshHeaderOf(fields[0]))
-		commit.Hash = name
+		commit.Hash, commit.Name = name, fields[0]
 		commits = append(commits, commit)
 	}
 	return commits, nil

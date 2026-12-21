@@ -26,7 +26,7 @@ func signatureHeader(name, signature string) string {
 
 const rawSSHSignature = "-----BEGIN SSH SIGNATURE-----\nU1NIU0lH\n-----END SSH SIGNATURE-----\n"
 
-// TestReadRawCommits_exactBytes: the reader gives each commit, and the payload and the signature with no trim, the first email of the author and committer lines, and the hash as given of a commit with one gpgsig or gpgsig-sha256 header that holds a GPG signature, and of a commit with one gpgsig header that holds an SSH signature.
+// TestReadRawCommits_exactBytes: the reader gives each commit, and the payload and the signature with no trim, the first email of the author and committer lines, and the hash as given with the full object name of a commit with one gpgsig or gpgsig-sha256 header that holds a GPG signature, and of a commit with one gpgsig header that holds an SSH signature.
 func TestReadRawCommits_exactBytes(t *testing.T) {
 	dir := initTestRepo(t)
 	tree := "tree " + emptyTree + "\n"
@@ -72,8 +72,8 @@ func TestReadRawCommits_exactBytes(t *testing.T) {
 	}
 	for i, w := range want {
 		got := commits[i]
-		if got.Hash != w.hash {
-			t.Errorf("commit %d: hash = %q, want %q as given", i, got.Hash, w.hash)
+		if got.Hash != w.hash || len(got.Name) != 40 || !strings.HasPrefix(got.Name, w.hash) {
+			t.Errorf("commit %d: hash = %q, name %q, want %q as given and its full name", i, got.Hash, got.Name, w.hash)
 		}
 		if !bytes.Equal(got.Payload, []byte(w.payload)) {
 			t.Errorf("commit %d: payload = %q, want %q", i, got.Payload, w.payload)
