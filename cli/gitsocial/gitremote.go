@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -52,7 +53,7 @@ a command to run by hand.`,
 						return nil, fmt.Errorf("open cache: %w", err)
 					}
 					return review.OpenForkPulls(ws, cfg.CacheDir)
-				})
+				}, client.HelperMarkSource(cfg.CacheDir))
 			}
 			return failError(cmd, objstore.RunHelper(name, url, objstore.HelperEnvFromOS(), cmd.InOrStdin(), cmd.OutOrStdout(), hook))
 		},

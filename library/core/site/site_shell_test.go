@@ -73,7 +73,7 @@ func TestSitePageSiteHash_avatarManifest(t *testing.T) {
 	if none == set || set == changed {
 		t.Errorf("site hash ignores the avatar manifest: none %s, set %s, changed %s", none, set, changed)
 	}
-	if foldAvatarManifest("d", "") != "d" || foldAvatarManifest("d", "a") == foldAvatarManifest("d", "b") {
+	if foldArtifactDigest("d", "avatars", "") != "d" || foldArtifactDigest("d", "avatars", "a") == foldArtifactDigest("d", "avatars", "b") {
 		t.Error("the push-state digest does not follow the avatar manifest, or moves with no manifest")
 	}
 	if err := client.Delete(AvatarManifestKey); err != nil {

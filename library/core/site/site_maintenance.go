@@ -25,7 +25,9 @@ type passInputs struct {
 	progress    objstore.Progress
 	note        objstore.Progress // the lines of the pass for the user, in the form of its entry
 	forks       ForkPullSource
-	repairShell bool // push --site-only runs all the steps of the pass and uploads each shell file and sweeps, also at the same shell version
+	marks       MarkSource
+	ws          gitmsg.Workspace // the repository of the facts of the marks step, the email of the pusher and the day of a new record
+	repairShell bool             // push --site-only runs all the steps of the pass and uploads each shell file and sweeps, also at the same shell version
 }
 
 // readPassInputs reads the config of a pass from the config ref of the bucket with the override, the one read of it that each entry makes.
@@ -37,7 +39,7 @@ func readPassInputs(client *objstore.Client, prefix string, refs map[string]stri
 	return passInputs{client: client, prefix: prefix, refs: refs, cfg: cfg, cfgOK: ok, ov: ov, src: src}, nil
 }
 
-// sitePass runs the one sequence of a site pass: guard, HEAD, avatars, marker check, shell, artifacts, items, stats, pages, marker, fork area; complete is false while a bootstrap has work left.
+// sitePass runs the one sequence of a site pass: guard, HEAD, avatars, marks, marker check, shell, artifacts, items, stats, pages, marker, fork area; complete is false while a bootstrap has work left.
 func sitePass(in passInputs) (published, complete bool, area *ForkPullArea, err error) {
 	client, prefix, refs := in.client, in.prefix, in.refs
 	// The publish of the bucket config is the only enabler, so a plain s3:// remote stays clean.
@@ -59,6 +61,8 @@ func sitePass(in passInputs) (published, complete bool, area *ForkPullArea, err 
 	if err := syncAvatarStore(client, prefix, in.avatarStore, in.progress); err != nil {
 		return true, false, nil, fmt.Errorf("avatar store: %w", err)
 	}
+	// A changed file of records moves the skip digest, so the step runs before the marker check.
+	syncSiteMarks(in)
 	shellVersion, err := siteVersion()
 	if err != nil {
 		return true, false, nil, err
@@ -117,7 +121,7 @@ func sitePass(in passInputs) (published, complete bool, area *ForkPullArea, err 
 }
 
 // PostPushMaintenance runs the site pass of a push in the hook of the remote helper, on the refs that the helper reports, and logs its failures, since the refs are sent.
-func PostPushMaintenance(ws gitmsg.Workspace, out objstore.PushOutcome, cacheDir string, forks ForkPullSource) {
+func PostPushMaintenance(ws gitmsg.Workspace, out objstore.PushOutcome, cacheDir string, forks ForkPullSource, marks MarkSource) {
 	client, prefix := out.Client, out.Prefix
 	// A thin bucket publishes no site, since the site reads a history it does not carry.
 	if out.Thin {
@@ -137,6 +141,7 @@ func PostPushMaintenance(ws gitmsg.Workspace, out objstore.PushOutcome, cacheDir
 	}
 	in.avatarStore = workspaceAvatarStore(ws, cacheDir)
 	in.progress, in.forks = out.Progress, forks
+	in.marks, in.ws = marks, ws
 	in.note = func(msg string, _, _ int) { fmt.Fprintf(os.Stderr, "gitsocial s3: %s\n", msg) }
 	if _, _, _, err := sitePass(in); err != nil {
 		fmt.Fprintf(os.Stderr, "gitsocial s3: site: %v\n", err)

@@ -146,13 +146,13 @@ func TestConfigSiteList_warnOverAnUnreadableConfig(t *testing.T) {
 	}
 }
 
-// TestSiteKeys_oneDefinition: the site keys are the fields of SiteCustomization less avatarManifest, and the help text of config site and config site set names each key and no other word as a key.
+// TestSiteKeys_oneDefinition: the site keys are the fields of SiteCustomization less avatarManifest and verified, and the help text of config site and config site set names each key and no other word as a key.
 func TestSiteKeys_oneDefinition(t *testing.T) {
 	keys := site.SiteKeys()
 	var fields []string
 	typ := reflect.TypeOf(site.SiteCustomization{})
 	for i := range typ.NumField() {
-		if tag, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ","); tag != "avatarManifest" {
+		if tag, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ","); tag != "avatarManifest" && tag != "verified" {
 			fields = append(fields, tag)
 		}
 	}

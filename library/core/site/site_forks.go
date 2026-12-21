@@ -294,7 +294,8 @@ func putForkPack(client *objstore.Client, prefix string, src *objstore.LocalComm
 // buildForkPack packs the objects reachable from the head and from no bucket tip, plus the review commits, with offset deltas inside the pack only.
 func buildForkPack(src *objstore.LocalCommitSource, refs map[string]string, pull ForkPull) (name string, pack, idx []byte, err error) {
 	args := []string{"rev-list", "--objects", pull.Head, "--not"}
-	out, err := siteGitCommand(src, append(args, localTips(src, refs)...)...).Output()
+	tips, _ := localTips(src, refs)
+	out, err := siteGitCommand(src, append(args, tips...)...).Output()
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("rev-list %s: %w", pull.Head, gitError(err))
 	}
@@ -323,15 +324,17 @@ func buildForkPack(src *objstore.LocalCommitSource, refs map[string]string, pull
 	return name, pack, idx, nil
 }
 
-// localTips returns the bucket ref tips the fork repository can read, so a tip another clone pushed does not fail the pack.
-func localTips(src *objstore.LocalCommitSource, refs map[string]string) []string {
-	var tips []string
+// localTips returns the bucket ref tips the local repository can read, so a tip another clone pushed does not fail the pack; all is true when it can read each tip.
+func localTips(src *objstore.LocalCommitSource, refs map[string]string) (tips []string, all bool) {
+	all = true
 	for _, sha := range refs {
 		if _, _, ok := src.Resolve(sha); ok && len(sha) == 40 {
 			tips = append(tips, sha)
+		} else {
+			all = false
 		}
 	}
-	return tips
+	return tips, all
 }
 
 // sweepForkPacks deletes every pack under the area that the manifest just written does not name.

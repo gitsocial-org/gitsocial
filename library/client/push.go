@@ -290,7 +290,7 @@ func rebuildSiteOnly(ws gitmsg.Workspace, remote string, opts Options, progress 
 	if !strings.HasPrefix(remoteURL, "s3://") {
 		return nil, fmt.Errorf("remote %q is %s, not an s3 remote", remote, protocol.WithoutUserInformation(remoteURL))
 	}
-	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, objstore.ReadSiteOverride(ws.Dir, remote), progress, forkPullSource(ws, opts.CacheDir), true)
+	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, objstore.ReadSiteOverride(ws.Dir, remote), progress, forkPullSource(ws, opts.CacheDir), markSource(opts.CacheDir), true)
 	if err != nil {
 		return nil, fmt.Errorf("rebuild site at %s: %w", remoteURL, err)
 	}
@@ -319,7 +319,7 @@ func rebuildSite(ws gitmsg.Workspace, remote, remoteURL string, opts Options, pr
 	if opts.DryRun {
 		return SiteOutcome{Skipped: "dry-run"}
 	}
-	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, objstore.ReadSiteOverride(ws.Dir, remote), progress, forkPullSource(ws, opts.CacheDir), false)
+	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, objstore.ReadSiteOverride(ws.Dir, remote), progress, forkPullSource(ws, opts.CacheDir), markSource(opts.CacheDir), false)
 	if errors.Is(err, objstore.ErrThinBucket) {
 		// A thin fork bucket has no site by design; that is a skip, not a failure
 		// (an explicit `--site-only` still errors, see rebuildSiteOnly).
@@ -341,8 +341,8 @@ func rebuildSite(ws gitmsg.Workspace, remote, remoteURL string, opts Options, pr
 // `gitsocial push --site-only` so their site wiring can't drift; repairShell is the shell repair of --site-only.
 // published is false (no error) when the site.publish of the config that the
 // bucket holds is not enabled, the only enabler for the static site.
-func PublishSite(ws gitmsg.Workspace, remoteURL, cacheDir string, override objstore.SiteOverride, progress objstore.Progress, forks site.ForkPullSource, repairShell bool) (published, complete bool, area *site.ForkPullArea, err error) {
-	return site.Rebuild(ws, remoteURL, objstore.HelperEnvFromOS(), cacheDir, override, progress, forks, repairShell)
+func PublishSite(ws gitmsg.Workspace, remoteURL, cacheDir string, override objstore.SiteOverride, progress objstore.Progress, forks site.ForkPullSource, marks site.MarkSource, repairShell bool) (published, complete bool, area *site.ForkPullArea, err error) {
+	return site.Rebuild(ws, remoteURL, objstore.HelperEnvFromOS(), cacheDir, override, progress, forks, marks, repairShell)
 }
 
 // forkPullSource returns the open fork pull requests of the workspace for the site, nil without a cache directory.

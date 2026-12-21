@@ -81,6 +81,8 @@ type SiteCustomization struct {
 	FilesExclude string `json:"filesExclude,omitempty"`
 	// AvatarManifest is the digest of the avatar manifest; the push sets it and the config ref cannot.
 	AvatarManifest string `json:"avatarManifest,omitempty"`
+	// Verified is the digest of the records of the checked signatures; the push sets it and the config ref cannot.
+	Verified string `json:"verified,omitempty"`
 }
 
 // siteBoolString normalizes a raw guard value to "true" or "false"; "" means unset, so the guard is off.
@@ -267,7 +269,7 @@ func readSiteBaseCustomization(client *objstore.Client, prefix string, refs map[
 	return valid, ok, nil
 }
 
-// writeSiteCustomization publishes the validated site customization and the avatar manifest digest after every push; an absent or malformed config deletes the artifact instead.
+// writeSiteCustomization publishes the validated site customization and the digests of the avatar manifest and of the records of the marks after every push; an absent or malformed config deletes the artifact instead.
 func writeSiteCustomization(client *objstore.Client, prefix string, refs map[string]string, ov objstore.SiteOverride, src *objstore.LocalCommitSource) error {
 	cfg, ok, err := readSiteCustomization(client, prefix, refs, ov, src)
 	if err != nil && !errors.Is(err, ErrSiteConfigNotJSON) {
@@ -279,6 +281,7 @@ func writeSiteCustomization(client *objstore.Client, prefix string, refs map[str
 	if _, cfg.AvatarManifest, err = readAvatarManifest(client, prefix); err != nil {
 		return err
 	}
+	cfg.Verified = readSiteMarksDigest(client, prefix)
 	data, err := json.Marshal(cfg)
 	if err != nil {
 		return fmt.Errorf("marshal site customization: %w", err)

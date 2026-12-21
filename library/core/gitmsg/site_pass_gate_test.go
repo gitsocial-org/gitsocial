@@ -8,7 +8,7 @@ import (
 )
 
 // sitePassParts are the steps of a site pass, each called only from the one function of the pass.
-var sitePassParts = []string{"writeSiteHead", "syncAvatarStore", "siteMaintenanceUpToDate", "RebuildRefManifest", "ensureSiteShell", "writeSitePMConfig", "writeSiteCustomization", "writeSiteTags", "updateSiteItems", "writeSiteStats", "siteItemsBootstrapPending", "rebuildSitePages", "maintainSiteForks", "writeSitePushState"}
+var sitePassParts = []string{"writeSiteHead", "syncAvatarStore", "syncSiteMarks", "siteMaintenanceUpToDate", "RebuildRefManifest", "ensureSiteShell", "writeSitePMConfig", "writeSiteCustomization", "writeSiteTags", "updateSiteItems", "writeSiteStats", "siteItemsBootstrapPending", "rebuildSitePages", "maintainSiteForks", "writeSitePushState"}
 
 // sitePassShellUpload is the upload of the shell, which the pass calls for a repair and ensureSiteShell for a new version.
 const sitePassShellUpload = "uploadSiteFiles"

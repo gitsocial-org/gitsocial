@@ -21,12 +21,12 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
-// siteConfigJSONKeys lists the json tag names SiteCustomization declares, less avatarManifest, which only the push sets.
+// siteConfigJSONKeys lists the json tag names SiteCustomization declares, less avatarManifest and verified, which only the push sets.
 func siteConfigJSONKeys() []string {
 	t := reflect.TypeOf(SiteCustomization{})
 	keys := make([]string, 0, t.NumField())
 	for i := range t.NumField() {
-		if tag, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ","); tag != "avatarManifest" {
+		if tag, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ","); tag != "avatarManifest" && tag != "verified" {
 			keys = append(keys, tag)
 		}
 	}
@@ -170,14 +170,14 @@ func TestRebuild_unreadableConfigNamesTheCause(t *testing.T) {
 			gitDir := filepath.Join(workdir, ".git")
 			published := false
 			if path == "rebuild" {
-				published, _, _, err = Rebuild(gitmsg.ReadWorkspace(workdir), "s3://"+strings.TrimPrefix(srv.URL, "http://")+"/b/", objstore.HelperEnv{GitDir: gitDir}, t.TempDir(), objstore.SiteOverride{}, progress, nil, false)
+				published, _, _, err = Rebuild(gitmsg.ReadWorkspace(workdir), "s3://"+strings.TrimPrefix(srv.URL, "http://")+"/b/", objstore.HelperEnv{GitDir: gitDir}, t.TempDir(), objstore.SiteOverride{}, progress, nil, nil, false)
 			} else {
 				client, clientErr := objstore.NewClient(objstore.Config{Endpoint: srv.URL, Bucket: "b", Region: "us-east-1", AccessKey: "k", SecretKey: "s", PathStyle: true})
 				if clientErr != nil {
 					t.Fatal(clientErr)
 				}
 				refs := map[string]string{"refs/gitmsg/core/config": damaged}
-				PostPushMaintenance(gitmsg.Workspace{}, objstore.PushOutcome{Client: client, GitDir: gitDir, Refs: refs, Updates: refs, ManifestOK: true, Progress: progress}, "", nil)
+				PostPushMaintenance(gitmsg.Workspace{}, objstore.PushOutcome{Client: client, GitDir: gitDir, Refs: refs, Updates: refs, ManifestOK: true, Progress: progress}, "", nil, nil)
 			}
 			log.Init(log.Config{Level: log.ParseLevel("info")})
 			slog.SetDefault(previous)
@@ -234,7 +234,7 @@ func TestRebuild_headBeforeThePass(t *testing.T) {
 			t.Cleanup(srv.Close)
 			t.Setenv("GITSOCIAL_S3_ACCESS_KEY", "k")
 			t.Setenv("GITSOCIAL_S3_SECRET_KEY", "s")
-			published, _, _, err := Rebuild(gitmsg.ReadWorkspace(workdir), "s3://"+strings.TrimPrefix(srv.URL, "http://")+"/b/", objstore.HelperEnv{GitDir: filepath.Join(workdir, ".git")}, t.TempDir(), objstore.SiteOverride{}, nil, nil, false)
+			published, _, _, err := Rebuild(gitmsg.ReadWorkspace(workdir), "s3://"+strings.TrimPrefix(srv.URL, "http://")+"/b/", objstore.HelperEnv{GitDir: filepath.Join(workdir, ".git")}, t.TempDir(), objstore.SiteOverride{}, nil, nil, nil, false)
 			if err != nil || published != (publish == "true") {
 				t.Fatalf("Rebuild = %v, %v, want published %s", published, err, publish)
 			}

@@ -369,7 +369,7 @@ func writeSiteStats(client *objstore.Client, prefix string, refs map[string]stri
 }
 
 // Rebuild runs the site pass of the site step of a push, which sends no refs, over the refs of the bucket; the site.publish of the config that the bucket holds, with the override, is the only enabler; repairShell uploads the shell at the same version.
-func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cacheDir string, ov objstore.SiteOverride, progress objstore.Progress, forks ForkPullSource, repairShell bool) (published, complete bool, area *ForkPullArea, err error) {
+func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cacheDir string, ov objstore.SiteOverride, progress objstore.Progress, forks ForkPullSource, marks MarkSource, repairShell bool) (published, complete bool, area *ForkPullArea, err error) {
 	client, prefix, err := objstore.ClientForRemote(remoteURL, env)
 	if err != nil {
 		return false, false, nil, err
@@ -398,5 +398,6 @@ func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cach
 	}
 	in.avatarStore = workspaceAvatarStore(ws, cacheDir)
 	in.progress, in.note, in.forks, in.repairShell = progress, progress, forks, repairShell
+	in.marks, in.ws = marks, ws
 	return sitePass(in)
 }

@@ -40,12 +40,12 @@ func foldSiteOverride(digest string, ov objstore.SiteOverride) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(digest+"\x00"+ov.URL+"\x00"+ov.Publish+"\x00"+ov.Pages)))
 }
 
-// foldAvatarManifest folds the avatar manifest digest into the digest, since a new manifest moves no bucket ref; no manifest leaves the digest unchanged.
-func foldAvatarManifest(digest, avatarDigest string) string {
-	if avatarDigest == "" {
+// foldArtifactDigest folds the digest of a named site artifact into the digest, since a new artifact moves no bucket ref; no artifact leaves the digest unchanged.
+func foldArtifactDigest(digest, name, artifactDigest string) string {
+	if artifactDigest == "" {
 		return digest
 	}
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(digest+"\x00avatars\x00"+avatarDigest)))
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(digest+"\x00"+name+"\x00"+artifactDigest)))
 }
 
 // readSitePushState fetches the push-state marker; ok is false when absent, at another version, or unreadable.
@@ -68,12 +68,12 @@ func siteMaintenanceUpToDate(client *objstore.Client, prefix, shellVersion strin
 	if err != nil {
 		return false, ""
 	}
-	// Fold in the per-remote override and the avatar manifest, which are invisible to the bucket refs.
+	// Fold in the per-remote override, the avatar manifest and the records of the marks, which are invisible to the bucket refs.
 	_, avatarDigest, err := readAvatarManifest(client, prefix)
 	if err != nil {
 		return false, ""
 	}
-	digest = foldAvatarManifest(foldSiteOverride(digest, ov), avatarDigest)
+	digest = foldArtifactDigest(foldArtifactDigest(foldSiteOverride(digest, ov), "avatars", avatarDigest), "verified", readSiteMarksDigest(client, prefix))
 	if !ok || state.ShellVersion != shellVersion {
 		return false, digest
 	}

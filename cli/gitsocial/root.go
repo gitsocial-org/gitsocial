@@ -64,7 +64,7 @@ func newRootCmd() *cobra.Command {
 				ensureWorkspaceS3Alias(cfg.Workspace)
 			}
 
-			// The remote helper opens the cache only for the fork pull request area of a site step.
+			// The remote helper opens the cache only in its site pass: for the fork pull request area, and for the records only at the present version.
 			if cmd.Name() == "__git-remote-s3" {
 				return nil
 			}

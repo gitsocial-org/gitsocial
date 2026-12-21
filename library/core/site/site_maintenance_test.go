@@ -26,7 +26,7 @@ func TestPostPushMaintenance_FailedManifestIsWrittenByThePass(t *testing.T) {
 		Updates:  map[string]string{"refs/heads/gitmsg/social": refs["refs/heads/gitmsg/social"]},
 		Override: objstore.SiteOverride{Publish: "true"},
 	}
-	PostPushMaintenance(gitmsg.Workspace{}, out, "", nil)
+	PostPushMaintenance(gitmsg.Workspace{}, out, "", nil, nil)
 	if bucket.PutCount(bucketRefsKey) == 0 {
 		t.Error("a pass whose manifest write failed did not write the manifest")
 	}

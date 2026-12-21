@@ -44,7 +44,7 @@ func bucketDifferences(a, b *s3Fixture) []string {
 	return keys
 }
 
-// TestSitePass_eachEntryGivesOneBucket: on the same refs, a plain git push, a gitsocial push and a git push with no site hook then push --site-only give the same keys with the same bodies, with the page layer on, also after a deleted data branch and a new shell version.
+// TestSitePass_eachEntryGivesOneBucket: on the same refs and with one cache, a plain git push, a gitsocial push and a git push with no site hook then push --site-only give the same keys with the same bodies, the record of a signed commit with a binding too, with the page layer on, also after a deleted data branch and a new shell version.
 func TestSitePass_eachEntryGivesOneBucket(t *testing.T) {
 	dir, cacheDir := initCLITestRepo(t), t.TempDir()
 	for _, kv := range [][2]string{{"publish", "true"}, {"pages", "true"}, {"url", "https://example.com/"}, {"title", "Entries"}} {
@@ -58,8 +58,10 @@ func TestSitePass_eachEntryGivesOneBucket(t *testing.T) {
 	gitIn(t, dir, nil, "add", "README.md")
 	gitIn(t, dir, nil, "commit", "-q", "-m", "readme")
 	gitIn(t, dir, nil, "tag", "v1")
+	signed, fingerprint := signedEmptyCommit(t, dir, nil)
+	bindCommit(t, dir, cacheDir, signed, fingerprint, "cli-test@test.com")
 	command, env := entryBucket(t, dir, "command")
-	pushToBucket(t, dir, env, "command")
+	pushWithCache(t, dir, cacheDir, env, "command")
 	var refspecs []string
 	for _, line := range strings.Split(strings.TrimSpace(gitIn(t, dir, env, "ls-remote", "command")), "\n") {
 		if _, ref, ok := strings.Cut(line, "\t"); ok && ref != "HEAD" && !strings.HasSuffix(ref, "^{}") {
@@ -67,12 +69,16 @@ func TestSitePass_eachEntryGivesOneBucket(t *testing.T) {
 		}
 	}
 	hook, hookEnv := entryBucket(t, dir, "hook")
+	hookEnv = append(hookEnv, "GITSOCIAL_CACHE_DIR="+cacheDir)
 	gitIn(t, dir, hookEnv, append([]string{"push", "-q", "hook"}, refspecs...)...)
 	step, stepEnv := entryBucket(t, dir, "step")
 	gitIn(t, dir, stepEnv, append([]string{"-c", "gitsocial.pushSite=false", "push", "-q", "step"}, refspecs...)...)
-	pushToBucket(t, dir, stepEnv, "--site-only", "step")
+	pushWithCache(t, dir, cacheDir, stepEnv, "--site-only", "step")
 	if _, ok := hook.object("repo/.gitsocial/site/site-config.json"); !ok {
 		t.Fatal("precondition: the plain git push ran no site pass")
+	}
+	if records := bucketRecords(t, hook); records[signed] != "cli-test@test.com" {
+		t.Fatalf("precondition: the plain git push wrote no record of the signed commit: %v", records)
 	}
 	compare := func(row string) {
 		if diff := bucketDifferences(hook, command); len(diff) != 0 {
@@ -93,9 +99,9 @@ func TestSitePass_eachEntryGivesOneBucket(t *testing.T) {
 	}
 	gitIn(t, dir, hookEnv, "push", "-q", "hook", ":refs/heads/gitmsg/pm")
 	gitIn(t, dir, env, "-c", "gitsocial.pushSite=false", "push", "-q", "command", ":refs/heads/gitmsg/pm")
-	pushToBucket(t, dir, env, "command")
+	pushWithCache(t, dir, cacheDir, env, "command")
 	gitIn(t, dir, stepEnv, "-c", "gitsocial.pushSite=false", "push", "-q", "step", ":refs/heads/gitmsg/pm")
-	pushToBucket(t, dir, stepEnv, "--site-only", "step")
+	pushWithCache(t, dir, cacheDir, stepEnv, "--site-only", "step")
 	if _, ok := hook.object("repo/.gitsocial/site/items/pm/manifest.json"); ok {
 		t.Fatal("precondition: the plain git push kept the items index of the deleted gitmsg/pm")
 	}
