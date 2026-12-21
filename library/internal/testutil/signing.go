@@ -17,6 +17,12 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 )
 
+// SharedPrefixCommitA and SharedPrefixCommitB are the bodies of two commits of the empty tree whose hashes start with the same 12 characters.
+const (
+	SharedPrefixCommitA = "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor A <a@example.test> 1700000000 +0000\ncommitter A <a@example.test> 1700000000 +0000\n\nm 068a81f3ce50\n"
+	SharedPrefixCommitB = "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor A <a@example.test> 1700000000 +0000\ncommitter A <a@example.test> 1700000000 +0000\n\nm 66b77b67eaef\n"
+)
+
 // GPGKeyOptions are the parameters of a fixture key; the zero value is a primary key that signs.
 type GPGKeyOptions struct {
 	Name        string // the name of the user id, with the email <name>@example.com; empty is Signer
@@ -298,18 +304,7 @@ type SSHCommit struct {
 // SSHSignedCommit makes a key of the type with ssh-keygen in a temporary directory of the test, and writes a commit of the empty tree of the object format with the message in the repository at dir, signed by git with the key; it skips with no ssh-keygen.
 func SSHSignedCommit(t *testing.T, dir, keyType, message string) SSHCommit {
 	t.Helper()
-	if _, err := exec.LookPath("ssh-keygen"); err != nil {
-		t.Skip("no ssh-keygen")
-	}
-	key := filepath.Join(t.TempDir(), "key")
-	if out, err := exec.Command("ssh-keygen", "-q", "-t", keyType, "-N", "", "-f", key).CombinedOutput(); err != nil {
-		t.Fatalf("ssh-keygen: %v\n%s", err, out)
-	}
-	out, err := exec.Command("ssh-keygen", "-lf", key+".pub").Output()
-	fields := strings.Fields(string(out))
-	if err != nil || len(fields) < 2 {
-		t.Fatalf("ssh-keygen -lf: %v, %q", err, out)
-	}
+	key, fingerprint := sshKeygen(t, keyType, "")
 	tree, err := git.ExecGit(dir, []string{"mktree"})
 	if err != nil {
 		t.Fatalf("write the empty tree: %v", err)
@@ -318,7 +313,48 @@ func SSHSignedCommit(t *testing.T, dir, keyType, message string) SSHCommit {
 	if err != nil {
 		t.Fatalf("ssh signed commit-tree: %v", err)
 	}
-	return SSHCommit{Hash: strings.TrimSpace(signed.Stdout), Fingerprint: fields[1], KeyFile: key}
+	return SSHCommit{Hash: strings.TrimSpace(signed.Stdout), Fingerprint: fingerprint, KeyFile: key}
+}
+
+// SSHKey makes an ed25519 key with no passphrase with ssh-keygen in a temporary directory of the test, and returns the key file and its SHA256 fingerprint; it skips with no ssh-keygen.
+func SSHKey(t *testing.T) (string, string) {
+	t.Helper()
+	return sshKeygen(t, "ed25519", "")
+}
+
+// SSHSignedCommitAs writes a commit of the empty tree of the object format with the message in the repository at dir, signed with the SSH key file, with the author and committer emails at the time, and returns its full hash.
+func SSHSignedCommitAs(t *testing.T, dir, keyFile, author, committer, message string, at time.Time) string {
+	t.Helper()
+	tree, err := git.ExecGit(dir, []string{"mktree"})
+	if err != nil {
+		t.Fatalf("write the empty tree: %v", err)
+	}
+	cmd := exec.Command("git", "-C", dir, "-c", "gpg.format=ssh", "-c", "user.signingkey="+keyFile, "commit-tree", strings.TrimSpace(tree.Stdout), "-S", "-m", message)
+	date := at.Format(time.RFC3339)
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=Signer", "GIT_AUTHOR_EMAIL="+author, "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_NAME=Signer", "GIT_COMMITTER_EMAIL="+committer, "GIT_COMMITTER_DATE="+date)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("ssh signed commit-tree: %v", err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// sshKeygen makes a key of the type with the passphrase with ssh-keygen in a temporary directory of the test, and returns the key file and its SHA256 fingerprint; it skips with no ssh-keygen.
+func sshKeygen(t *testing.T, keyType, passphrase string) (string, string) {
+	t.Helper()
+	if _, err := exec.LookPath("ssh-keygen"); err != nil {
+		t.Skip("no ssh-keygen")
+	}
+	key := filepath.Join(t.TempDir(), "key")
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", keyType, "-N", passphrase, "-f", key).CombinedOutput(); err != nil {
+		t.Fatalf("ssh-keygen: %v\n%s", err, out)
+	}
+	out, err := exec.Command("ssh-keygen", "-lf", key+".pub").Output()
+	fields := strings.Fields(string(out))
+	if err != nil || len(fields) < 2 {
+		t.Fatalf("ssh-keygen -lf: %v, %q", err, out)
+	}
+	return key, fields[1]
 }
 
 // ChangedSignatureCommit writes a commit with the headers and the message of the commit source and the signature header of the name and the value that change gives for its own, and returns its full hash.
@@ -361,22 +397,11 @@ func ChangedSignatureCommit(t *testing.T, dir, source string, change func(name, 
 // SSHSigner makes a key with ssh-keygen in a temporary directory of the test, with the passphrase when it is not empty, sets the repository at dir to sign each commit with it (commit.gpgsign), and returns the SHA256 fingerprint of the key; it skips with no ssh-keygen.
 func SSHSigner(t *testing.T, dir, passphrase string) string {
 	t.Helper()
-	if _, err := exec.LookPath("ssh-keygen"); err != nil {
-		t.Skip("no ssh-keygen")
-	}
-	key := filepath.Join(t.TempDir(), "key")
-	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", passphrase, "-f", key).CombinedOutput(); err != nil {
-		t.Fatalf("ssh-keygen: %v\n%s", err, out)
-	}
-	out, err := exec.Command("ssh-keygen", "-lf", key+".pub").Output()
-	fields := strings.Fields(string(out))
-	if err != nil || len(fields) < 2 {
-		t.Fatalf("ssh-keygen -lf: %v, %q", err, out)
-	}
+	key, fingerprint := sshKeygen(t, "ed25519", passphrase)
 	for _, pair := range [][2]string{{"gpg.format", "ssh"}, {"user.signingkey", key}, {"commit.gpgsign", "true"}} {
 		if _, err := git.ExecGit(dir, []string{"config", pair[0], pair[1]}); err != nil {
 			t.Fatalf("git config %s: %v", pair[0], err)
 		}
 	}
-	return fields[1]
+	return fingerprint
 }

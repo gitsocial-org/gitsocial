@@ -17,15 +17,13 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore/membucket"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 const (
 	marksToday   = "2026-06-30"
 	marksPusher  = "pusher@example.test"
 	marksRepoURL = protocol.RepoID("https://example.test/team/repo")
-	// sharedPrefixBodyA and sharedPrefixBodyB are two commits of the empty tree whose hashes start with the same 12 characters.
-	sharedPrefixBodyA = "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor A <a@example.test> 1700000000 +0000\ncommitter A <a@example.test> 1700000000 +0000\n\nm 068a81f3ce50\n"
-	sharedPrefixBodyB = "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor A <a@example.test> 1700000000 +0000\ncommitter A <a@example.test> 1700000000 +0000\n\nm 66b77b67eaef\n"
 )
 
 // marksGit runs git in the directory, and not in the GIT_DIR of a fixture, with an identity of the test and returns its trimmed output.
@@ -154,8 +152,8 @@ func TestSyncMarks_sharedPrefixGetsNoRecord(t *testing.T) {
 	client, _ := testClient(t)
 	dir, h := marksRepo(t, "one")
 	marksGit(t, dir, "", "hash-object", "-t", "tree", "-w", "--stdin")
-	a := marksGit(t, dir, sharedPrefixBodyA, "hash-object", "-t", "commit", "-w", "--stdin")
-	b := marksGit(t, dir, sharedPrefixBodyB, "hash-object", "-t", "commit", "-w", "--stdin")
+	a := marksGit(t, dir, testutil.SharedPrefixCommitA, "hash-object", "-t", "commit", "-w", "--stdin")
+	b := marksGit(t, dir, testutil.SharedPrefixCommitB, "hash-object", "-t", "commit", "-w", "--stdin")
 	if a[:12] != b[:12] || a == b {
 		t.Fatalf("precondition: %s and %s share no prefix of 12 characters", a, b)
 	}
@@ -177,8 +175,8 @@ func TestSyncMarks_sharedPrefixWithARefGetsNoRecord(t *testing.T) {
 	client, _ := testClient(t)
 	dir, _ := marksRepo(t)
 	marksGit(t, dir, "", "hash-object", "-t", "tree", "-w", "--stdin")
-	a := marksGit(t, dir, sharedPrefixBodyA, "hash-object", "-t", "commit", "-w", "--stdin")
-	b := marksGit(t, dir, sharedPrefixBodyB, "hash-object", "-t", "commit", "-w", "--stdin")
+	a := marksGit(t, dir, testutil.SharedPrefixCommitA, "hash-object", "-t", "commit", "-w", "--stdin")
+	b := marksGit(t, dir, testutil.SharedPrefixCommitB, "hash-object", "-t", "commit", "-w", "--stdin")
 	marksGit(t, dir, "", "tag", a[:12], a)
 	refs := map[string]string{"refs/heads/a": a, "refs/heads/b": b}
 	var notes []string

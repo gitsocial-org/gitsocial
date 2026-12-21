@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore/membucket"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // forkFixture pushes a three-commit workspace to a bucket and clones it bare as the fork, whose feature branch adds one commit and whose review branch holds a pull request with one edit.
@@ -520,8 +521,8 @@ func TestForkArea_checks(t *testing.T) {
 	}
 
 	gitRun(t, pull.Dir, "hash-object", "-t", "tree", "-w", "--stdin")
-	a := marksGit(t, pull.Dir, sharedPrefixBodyA, "hash-object", "-t", "commit", "-w", "--stdin")
-	marksGit(t, pull.Dir, sharedPrefixBodyB, "hash-object", "-t", "commit", "-w", "--stdin")
+	a := marksGit(t, pull.Dir, testutil.SharedPrefixCommitA, "hash-object", "-t", "commit", "-w", "--stdin")
+	marksGit(t, pull.Dir, testutil.SharedPrefixCommitB, "hash-object", "-t", "commit", "-w", "--stdin")
 	shared := ForkPull{Repo: "https://example.com/carol/repo", Dir: pull.Dir, Commits: []string{a}}
 	ws := gitmsg.Workspace{Email: marksPusher, Today: marksToday}
 	if _, err := writeSiteForks(ws, client, "", refs, sourceOf(pull, shared), forkMarks(shared.Repo, map[string]Mark{a[:12]: ann})); err != nil {
@@ -554,8 +555,8 @@ func TestForkArea_checks(t *testing.T) {
 func TestForkArea_sharedPrefixGetsNoCheck(t *testing.T) {
 	client, _, refs, _, pull := forkFixture(t)
 	gitRun(t, pull.Dir, "hash-object", "-t", "tree", "-w", "--stdin")
-	a := marksGit(t, pull.Dir, sharedPrefixBodyA, "hash-object", "-t", "commit", "-w", "--stdin")
-	b := marksGit(t, pull.Dir, sharedPrefixBodyB, "hash-object", "-t", "commit", "-w", "--stdin")
+	a := marksGit(t, pull.Dir, testutil.SharedPrefixCommitA, "hash-object", "-t", "commit", "-w", "--stdin")
+	b := marksGit(t, pull.Dir, testutil.SharedPrefixCommitB, "hash-object", "-t", "commit", "-w", "--stdin")
 	shared := ForkPull{Repo: "https://example.com/carol/repo", Dir: pull.Dir, Commits: []string{a, b}}
 	ws := gitmsg.Workspace{Email: marksPusher, Today: marksToday}
 	for _, tag := range []bool{false, true} {
