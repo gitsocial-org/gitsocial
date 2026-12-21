@@ -220,9 +220,10 @@ func SyncWorkspaceLocal(ws gitmsg.Workspace, procs []WorkspaceSyncFunc) (bool, e
 	return ran, err
 }
 
-// BackfillWorkspaceIdentity runs the identity pass of the workspace.
+// BackfillWorkspaceIdentity runs the identity pass of the workspace and reads the signer of its merge commits.
 func BackfillWorkspaceIdentity(ws gitmsg.Workspace) {
 	identity.CheckRepository(ws.Dir, ws.RepoURL)
+	identity.ReadMergeSigners(ws.Dir, ws.RepoURL, true)
 }
 
 // SyncWorkspaceQuick processes the most recent firstPageLimit commits of each stable branch, with the originals of their edits, and returns, for callers that need a view to render.

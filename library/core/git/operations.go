@@ -610,6 +610,17 @@ func GetCommitHashes(workdir string, refs, exclude []string, limit int) ([]strin
 	return strings.Fields(result.Stdout), nil
 }
 
+// MergeCommits returns the full hash of each merge commit that refs/heads/ and refs/remotes/origin/ reach.
+func MergeCommits(workdir string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	result, err := ExecGitContext(ctx, workdir, []string{"rev-list", "--merges", "--branches", "--remotes=origin"})
+	if err != nil {
+		return nil, fmt.Errorf("rev-list merges: %w", err)
+	}
+	return strings.Fields(result.Stdout), nil
+}
+
 // BranchCommitHashes returns the 12-character hash of each commit that refs/heads/<branch> or refs/remotes/origin/<branch> reaches, with one git process; a branch that neither ref has gives an empty set.
 func BranchCommitHashes(workdir, branch string) (map[string]bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)

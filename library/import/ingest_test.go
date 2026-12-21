@@ -44,6 +44,7 @@ var tablesWithNoRow = map[string]string{
 	"core_verified_bindings":        "no branch column; an identity cache",
 	"core_forge_keys":               "no branch column; an identity cache",
 	"core_signatures_waiting":       "no branch column; an identity cache",
+	"core_merge_signers":            "no branch column; an identity cache",
 	"core_forge_key_lookups":        "no branch column; an identity cache",
 	"memo_items":                    "the import writes no memo",
 	"release_sbom_cache":            "no branch column; a fetch of an SBOM fills it",

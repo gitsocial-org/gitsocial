@@ -67,7 +67,7 @@ func signerKeys(dir string, repoURL protocol.RepoID, hashes []string, missing ma
 	return keys, nil
 }
 
-// SignerKeyNow returns the signer key of one commit and stores it on the rows of the commit; a GPG commit of its author with no stored key block, or one that the forge signed with no stored block of its signing login, gets the lookup with this commit as the sample, and it returns the key id when the forge gave no block with it. It writes no waiting row.
+// SignerKeyNow returns the signer key of one commit and stores it on the rows of the commit; a GPG commit of its author with no stored key block, or one that the forge signed with no stored block of its signing login, gets the lookup with this commit as the sample, and it returns the key id when the forge gave no block with it. It writes no waiting row, and writes the merge row of a merge commit.
 func SignerKeyNow(dir string, repoURL protocol.RepoID, hash string) (string, string, error) {
 	keys, waiting, err := readSignerKeys(dir, []string{hash}, map[string]bool{})
 	if err != nil {
@@ -75,6 +75,7 @@ func SignerKeyNow(dir string, repoURL protocol.RepoID, hash string) (string, str
 	}
 	if key := keys[hash]; key != "" || len(waiting) == 0 {
 		storeKeyNow(protocol.CommitKey{RepoURL: repoURL, Hash: hash}, key)
+		storeMergeNow(dir, protocol.CommitKey{RepoURL: repoURL, Hash: hash}, key)
 		return key, "", nil
 	}
 	raw := waiting[0]
@@ -91,6 +92,7 @@ func SignerKeyNow(dir string, repoURL protocol.RepoID, hash string) (string, str
 	writeForgeSigned(signed)
 	if err != nil || settled {
 		storeKeyNow(protocol.CommitKey{RepoURL: repoURL, Hash: hash}, fingerprint)
+		storeMergeNow(dir, protocol.CommitKey{RepoURL: repoURL, Hash: hash}, fingerprint)
 		return fingerprint, "", nil
 	}
 	return "", keyID, nil

@@ -41,6 +41,7 @@ type RawCommit struct {
 	AuthorEmail    string
 	CommitterEmail string
 	CommitterTime  int64 // seconds since the epoch, 0 for a time that does not parse
+	Parents        int
 }
 
 // ReadRawCommits reads the hashes with one git cat-file process and returns each commit with its kind, in the order of the hashes; a hash that the directory does not hold, an ambiguous name and an object that is not a commit are not in the result, and a partial clone fetches no absent object.
@@ -164,9 +165,13 @@ func isSignatureHeader(line []byte) bool {
 	return string(name) == "gpgsig" || string(name) == "gpgsig-sha256"
 }
 
-// readHeader sets the author or committer email of the commit from its header line, the text between the first < and the next >, as git reads it, and the committer time after it.
+// readHeader counts a parent line, and sets the author or committer email of the commit from its header line, the text between the first < and the next >, as git reads it, and the committer time after it.
 func readHeader(commit *RawCommit, line string) {
 	name, value, _ := strings.Cut(line, " ")
+	if name == "parent" {
+		commit.Parents++
+		return
+	}
 	target := map[string]*string{"author": &commit.AuthorEmail, "committer": &commit.CommitterEmail}[name]
 	if target == nil || *target != "" {
 		return

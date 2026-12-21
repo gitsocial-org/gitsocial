@@ -32,7 +32,7 @@ func sourceRank(s Source) int {
 	return 0
 }
 
-// Attestations returns the fact of each commit of the repository with a signer key, by its hash of the cache: attested when a positive binding of a key that is no forge key (IsVerifiedCommit) names its git author email, else denied by a negative dns row of the pair with the domain source on, else forge_signed when its key equals the key of a forge_signed row; no entry for each other commit.
+// Attestations returns the fact of each commit of the repository with a signer key, by its hash of the cache: attested when a positive binding of a key that is no forge key (IsVerifiedCommit) names its git author email, else denied by a negative dns row of the pair with the domain source on, else forge_signed when its key, or the key of its merge row, equals the key of a forge_signed row; no entry for each other commit.
 func Attestations(repoURL protocol.RepoID) (map[string]Attestation, error) {
 	dnsFilter, dnsArgs := dnsSourceFilter()
 	dnsFilter = strings.Replace(dnsFilter, " AND source", " AND b.source", 1)
@@ -73,11 +73,13 @@ func Attestations(repoURL protocol.RepoID) (map[string]Attestation, error) {
 	})
 }
 
-// forgeSignedFacts adds the forge_signed fact of the forge host to each commit of the repository with no fact whose signer key equals the key of a forge_signed row.
+// forgeSignedFacts adds the forge_signed fact of the forge host to each commit and merge commit of the repository with no fact whose signer key equals the key of a forge_signed row.
 func forgeSignedFacts(db *sql.DB, repoURL protocol.RepoID, out map[string]Attestation) error {
-	rows, err := db.Query(`SELECT c.hash, MIN(b.forge_host) FROM core_commits c
-		JOIN core_verified_bindings b ON b.source = ? AND b.verified = 1 AND b.key_fingerprint = c.signer_key
-		WHERE c.repo_url = ? GROUP BY c.hash`, string(SourceForgeSigned), repoURL)
+	rows, err := db.Query(`SELECT k.hash, MIN(b.forge_host) FROM (
+			SELECT hash, signer_key FROM core_commits WHERE repo_url = ?1
+			UNION SELECT hash, signer_key FROM core_merge_signers WHERE repo_url = ?1) k
+		JOIN core_verified_bindings b ON b.source = ?2 AND b.verified = 1 AND b.key_fingerprint = k.signer_key
+		GROUP BY k.hash`, repoURL, string(SourceForgeSigned))
 	if err != nil {
 		return fmt.Errorf("query the forge_signed facts: %w", err)
 	}

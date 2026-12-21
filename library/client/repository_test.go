@@ -147,8 +147,14 @@ func TestDeleteRepository_keepsTheLists(t *testing.T) {
 	if err := cache.SetRepositoryMeta(id, "imported", "yes"); err != nil {
 		t.Fatal(err)
 	}
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO core_merge_signers (repo_url, hash, signer_key) VALUES (?, 'abcdef123456', '')`, id)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	before := rowsNaming(t, id)
-	for _, table := range []string{"core_commits.repo_url", "social_items.repo_url", "core_repositories.url", "social_followers.repo_url", "social_repo_lists.repo_url", "core_repository_meta.repo_url", "core_list_repositories.repo_url"} {
+	for _, table := range []string{"core_commits.repo_url", "core_merge_signers.repo_url", "social_items.repo_url", "core_repositories.url", "social_followers.repo_url", "social_repo_lists.repo_url", "core_repository_meta.repo_url", "core_list_repositories.repo_url"} {
 		if before[table] == 0 {
 			t.Fatalf("rows of %s before the delete = %v, want a row in %s", id, before, table)
 		}
