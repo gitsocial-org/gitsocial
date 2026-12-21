@@ -469,7 +469,7 @@ func TestResolveWaiting_writesTheBinding(t *testing.T) {
 			t.Errorf("LookupBinding() = %+v, want the forge_api binding of the fingerprint %s", b, commit.Fingerprint)
 		}
 		logins, shas := f.requests()
-		if b, err := VerifyBinding(commit.Fingerprint, email, repoURL, commit.Hash[:12]); err != nil || !b.Verified {
+		if b, err := VerifyBinding(commit.Fingerprint, email, repoURL, commit.Hash); err != nil || !b.Verified {
 			t.Errorf("VerifyBinding() = %+v, %v, want verified", b, err)
 		}
 		if againLogins, againShas := f.requests(); len(againLogins) != len(logins) || len(againShas) != len(shas) {

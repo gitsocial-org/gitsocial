@@ -195,7 +195,6 @@ func looseHashAllowed() map[string]string {
 		"library/core/identity.SignerKeyNow":                    "a forge call for the verification of a commit",
 		"library/core/identity.itemMarks":                       "the attested email of a version of one item, by the hash of its entry",
 		"library/core/identity.VerifyBinding":                   "a forge call for the verification of a commit",
-		"library/core/identity.tryForgeAPI":                     "a forge call for the verification of a commit",
 		"library/core/notifications.MarkAsRead":                 "the event key of the read state",
 		"library/core/notifications.MarkAsUnread":               "the event key of the read state",
 		"library/core/protocol.CommitURL":                       "a text format: the web link of a commit",

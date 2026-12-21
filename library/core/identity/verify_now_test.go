@@ -19,7 +19,7 @@ func TestVerifyNow_domain(t *testing.T) {
 		server := newHostServer(t)
 		server.set("example.test", documentOf(declared, "alice"))
 		insertTestBinding(t, &Binding{KeyFingerprint: signer, Email: email, Source: SourceForgeAPI, ForgeHost: "github.com", ResolvedAt: time.Now().Add(-48 * time.Hour), Verified: true})
-		b, err := VerifyNow(signer, email, protocol.CommitKey{})
+		b, err := VerifyNow(signer, email, protocol.CommitKey{Hash: testFullHash})
 		if err != nil || b == nil || b.Source != SourceForgeAPI || len(server.requests()) != 0 {
 			t.Errorf("VerifyNow() = %+v, %v with requests %v, want the forge row and no request", b, err, server.requests())
 		}
@@ -30,7 +30,7 @@ func TestVerifyNow_domain(t *testing.T) {
 		server := newHostServer(t)
 		server.set("example.test", documentOf(declared, "alice"))
 		seedDomain(t, "example.test", "", time.Now().Add(-time.Hour), time.Now().Add(-time.Minute))
-		b, err := VerifyNow(signer, email, protocol.CommitKey{})
+		b, err := VerifyNow(signer, email, protocol.CommitKey{Hash: testFullHash})
 		if err != nil || b == nil || !b.Verified || b.Source != SourceDNS || len(server.requests()) != 1 {
 			t.Errorf("VerifyNow() = %+v, %v with requests %v, want a positive dns binding after one request", b, err, server.requests())
 		}
@@ -45,7 +45,7 @@ func TestVerifyNow_domain(t *testing.T) {
 		server.set("example.test", statusOf(500))
 		seedDomain(t, "example.test", fmt.Sprintf(`{"alice":{"key":%q}}`, declared), time.Now().Add(-8*24*time.Hour), time.Time{})
 		positiveDNSRow(t, signer, email)
-		b, err := VerifyNow(signer, email, protocol.CommitKey{})
+		b, err := VerifyNow(signer, email, protocol.CommitKey{Hash: testFullHash})
 		if err != nil || b == nil || !b.Verified || b.Source != SourceDNS {
 			t.Errorf("VerifyNow() = %+v, %v, want the positive dns row", b, err)
 		}
@@ -58,7 +58,7 @@ func TestVerifyNow_domain(t *testing.T) {
 		withDNSEnabled(t)
 		server := newHostServer(t)
 		server.set("example.test", statusOf(500))
-		b, err := VerifyNow(signer, email, protocol.CommitKey{})
+		b, err := VerifyNow(signer, email, protocol.CommitKey{Hash: testFullHash})
 		if b == nil || b.Verified || err == nil || err.Error() != "no answer from example.test" {
 			t.Errorf("VerifyNow() = %+v, %v, want no binding and the error %q", b, err, "no answer from example.test")
 		}
@@ -71,7 +71,7 @@ func TestVerifyNow_domain(t *testing.T) {
 		withDNSEnabled(t)
 		server := newHostServer(t)
 		server.set("example.test", statusOf(404))
-		b, err := VerifyNow(signer, email, protocol.CommitKey{})
+		b, err := VerifyNow(signer, email, protocol.CommitKey{Hash: testFullHash})
 		if err != nil || b == nil || b.Verified {
 			t.Errorf("VerifyNow() = %+v, %v, want not verified with no error", b, err)
 		}
@@ -83,7 +83,7 @@ func TestVerifyNow_domain(t *testing.T) {
 		setupTestCache(t)
 		withDNSEnabled(t)
 		t.Cleanup(SetDomainClient(nil))
-		if b, err := VerifyNow(signer, email, protocol.CommitKey{}); err != nil || b == nil || b.Verified {
+		if b, err := VerifyNow(signer, email, protocol.CommitKey{Hash: testFullHash}); err != nil || b == nil || b.Verified {
 			t.Errorf("VerifyNow() with no client = %+v, %v, want not verified with no error", b, err)
 		}
 		if found, _, _ := dnsRow(t, signer, email); found {
@@ -96,7 +96,7 @@ func TestVerifyNow_domain(t *testing.T) {
 		SetDNSVerificationEnabled(false)
 		server := newHostServer(t)
 		server.set("example.test", documentOf(declared, "alice"))
-		if b, err := VerifyNow(signer, email, protocol.CommitKey{}); err != nil || b == nil || b.Verified || len(server.requests()) != 0 {
+		if b, err := VerifyNow(signer, email, protocol.CommitKey{Hash: testFullHash}); err != nil || b == nil || b.Verified || len(server.requests()) != 0 {
 			t.Errorf("VerifyNow() = %+v, %v with requests %v, want not verified and no request", b, err, server.requests())
 		}
 	})
@@ -105,7 +105,7 @@ func TestVerifyNow_domain(t *testing.T) {
 		withDNSEnabled(t)
 		server := newHostServer(t)
 		for _, noHost := range noHostEmails {
-			if b, err := VerifyNow(signer, noHost, protocol.CommitKey{}); err != nil || b == nil || b.Verified {
+			if b, err := VerifyNow(signer, noHost, protocol.CommitKey{Hash: testFullHash}); err != nil || b == nil || b.Verified {
 				t.Errorf("VerifyNow(%q) = %+v, %v, want not verified with no error", noHost, b, err)
 			}
 		}

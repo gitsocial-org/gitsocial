@@ -333,7 +333,7 @@ func loadBindings(email, signerKey string) []Binding {
 	return rows
 }
 
-// VerifyBinding checks a pair against each forge source of the repository and stores the result of each; a known positive forge row sends no request, and a repository with no forge adapter gets no row.
+// VerifyBinding checks a pair against the forge sources of the repository for id verify: the stored key blocks, then the commits API for the commit, also after a denial and a "no answer" row; a known positive forge row sends no request, and a repository with no forge adapter gets no row.
 func VerifyBinding(signerKey, email string, repoURL protocol.RepoID, sha string) (*Binding, error) {
 	signerKey = strings.TrimSpace(signerKey)
 	email = NormalizeEmail(email)
@@ -345,7 +345,8 @@ func VerifyBinding(signerKey, email string, repoURL protocol.RepoID, sha string)
 		return known, nil
 	}
 	host := hostOf(repoURL)
-	if forge.Lookup(host) == nil {
+	f, owner, repoName, err := forge.LookupForRepo(string(repoURL))
+	if err != nil || f == nil || owner == "" || repoName == "" {
 		return &Binding{KeyFingerprint: NormalizeSignerKey(signerKey), Email: email, ResolvedAt: time.Now().UTC()}, nil
 	}
 
@@ -358,55 +359,25 @@ func VerifyBinding(signerKey, email string, repoURL protocol.RepoID, sha string)
 	}
 	defer inflight.Delete(flightKey)
 
+	var gpg *Binding
+	if cached := lookupPerSource(signerKey, email, SourceForgeGPG, host); cached != nil {
+		gpg = cached
+	} else if gpg = tryForgeGPG(repoURL, signerKey, email); gpg == nil {
+		gpg = &Binding{KeyFingerprint: NormalizeSignerKey(signerKey), Email: email, Source: SourceForgeGPG, ForgeHost: host, ResolvedAt: time.Now().UTC()}
+		storeBinding(gpg)
+	} else {
+		storeBinding(gpg)
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), bindingFetchTime)
 	defer cancel()
-
-	type sourceAttempt struct {
-		src  Source
-		host string
-		fn   func() *Binding
-	}
-	attempts := []sourceAttempt{
-		{SourceForgeGPG, host, func() *Binding { return tryForgeGPG(repoURL, signerKey, email) }},
-		{SourceForgeAPI, host, func() *Binding { return tryForgeAPI(ctx, repoURL, sha, signerKey, email) }},
-	}
-
-	var firstPositive *Binding
-	for _, a := range attempts {
-		if cached := lookupPerSource(signerKey, email, a.src, a.host); cached != nil {
-			if cached.Verified && firstPositive == nil {
-				firstPositive = cached
-			}
-			continue
+	_, api := askForge(ctx, f, protocol.CommitKey{RepoURL: repoURL, Hash: sha}, signerKey, email)
+	for _, b := range []*Binding{gpg, api} {
+		if b != nil && b.Verified {
+			return b, nil
 		}
-		if b := a.fn(); b != nil {
-			storeBinding(b)
-			if b.Verified && firstPositive == nil {
-				firstPositive = b
-			}
-			continue
-		}
-		// Source declined — record per-source negative so we don't re-attempt
-		// every render, but other sources are still tried this call.
-		storeBinding(&Binding{
-			KeyFingerprint: NormalizeSignerKey(signerKey),
-			Email:          email,
-			Source:         a.src,
-			ForgeHost:      a.host,
-			ResolvedAt:     time.Now().UTC(),
-			Verified:       false,
-		})
 	}
-
-	if firstPositive != nil {
-		return firstPositive, nil
-	}
-	return &Binding{
-		KeyFingerprint: NormalizeSignerKey(signerKey),
-		Email:          email,
-		ResolvedAt:     time.Now().UTC(),
-		Verified:       false,
-	}, nil
+	return &Binding{KeyFingerprint: NormalizeSignerKey(signerKey), Email: email, ResolvedAt: time.Now().UTC()}, nil
 }
 
 // hostOf extracts the lowercase host from a repo URL, returning "" on failure.
@@ -462,34 +433,6 @@ func tryForgeGPG(repoURL protocol.RepoID, signerKey, email string) *Binding {
 		}
 	}
 	return nil
-}
-
-// tryForgeAPI attempts the forge commits API — call the per-commit verification endpoint.
-func tryForgeAPI(ctx context.Context, repoURL protocol.RepoID, sha, signerKey, email string) *Binding {
-	if repoURL == "" || sha == "" {
-		return nil
-	}
-	f, owner, repo, err := forge.LookupForRepo(string(repoURL))
-	if err != nil || f == nil || owner == "" || repo == "" {
-		return nil
-	}
-	cv, err := f.FetchCommitVerification(ctx, owner, repo, sha)
-	if err != nil {
-		log.Debug("forge commits API", "host", f.Host(), "owner", owner, "sha", sha, "error", err)
-		return nil
-	}
-	if !answerBinds(cv, email) {
-		return nil
-	}
-	return &Binding{
-		KeyFingerprint: NormalizeSignerKey(signerKey),
-		Email:          email,
-		Source:         SourceForgeAPI,
-		ForgeHost:      f.Host(),
-		ForgeAccount:   cv.AccountID,
-		ResolvedAt:     time.Now().UTC(),
-		Verified:       true,
-	}
 }
 
 // answerBinds reports whether a commits API answer binds the author email of the commit: verified, a committer that is the author, and an author of the answer that is empty or the author.

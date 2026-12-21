@@ -44,7 +44,7 @@ func TestLibrary_personKey(t *testing.T) {
 // personKeyAllowed holds each violation, as rule, package, function and operand, that stays for a reason, with the reason.
 func personKeyAllowed() map[string]string {
 	const keyColumn = "the column is stored in the form of the key by its only writer"
-	const bindingColumn = "the email column of core_verified_bindings is stored in the form of the key by its two writers, storeBinding and writeDomainResult"
+	const bindingColumn = "the email column of core_verified_bindings is stored in the form of the key by its writers, storeBinding, storeDenial and writeDomainResult"
 	const shownColumn = "the stored text of a column: the shown email is stored where its text differs from the actor email"
 	return map[string]string{
 		"1 library/core/cache.displayColumns != actor.Email":                               shownColumn,
@@ -54,6 +54,7 @@ func personKeyAllowed() map[string]string {
 		"3 library/core/identity.IsVerified email =":                                       bindingColumn,
 		"3 library/core/identity.IsVerifiedCommit b.email =":                               bindingColumn,
 		"3 library/core/identity.loadBindings email =":                                     bindingColumn,
+		"3 library/core/identity.storeDenial email =":                                      bindingColumn,
 		"3 library/core/identity.writeDomainResult email =":                                bindingColumn,
 		"3 library/core/notifications.mentionProvider.GetNotifications m.email =":          keyColumn,
 		"1 library/core/site.sitePageAuthorBit != email":                                   "a display: the title shows the email when the label is not that text",

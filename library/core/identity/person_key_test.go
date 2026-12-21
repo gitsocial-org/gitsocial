@@ -64,7 +64,7 @@ func TestBindings_emailCase(t *testing.T) {
 			if err := cache.InsertCommits([]cache.Commit{{Hash: "abc123def456", RepoURL: repoURL, Branch: "main", AuthorName: "Alice", AuthorEmail: tt.writeEmail, Message: "m", Timestamp: time.Now(), SignerKey: ptrString(fp)}}); err != nil {
 				t.Fatalf("InsertCommits: %v", err)
 			}
-			b, err := VerifyBinding(fp, tt.writeEmail, repoURL, "abc123def456")
+			b, err := VerifyBinding(fp, tt.writeEmail, repoURL, testFullHash)
 			if err != nil || !b.Verified {
 				t.Fatalf("VerifyBinding() = %+v, %v, want a verified binding", b, err)
 			}

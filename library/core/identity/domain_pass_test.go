@@ -517,7 +517,7 @@ func TestCheckDomains_off(t *testing.T) {
 // TestVerifyBinding_noAdapterWritesNoForgeRow: a repository on a host with no forge adapter gets no forge row.
 func TestVerifyBinding_noAdapterWritesNoForgeRow(t *testing.T) {
 	setupTestCache(t)
-	b, err := VerifyBinding("ABCDEF1234567890", "alice@example.test", "https://no-adapter.example.test/team/repo", "abc123def456")
+	b, err := VerifyBinding("ABCDEF1234567890", "alice@example.test", "https://no-adapter.example.test/team/repo", testFullHash)
 	if err != nil || b == nil || b.Verified {
 		t.Errorf("VerifyBinding() = %+v, %v, want not verified", b, err)
 	}

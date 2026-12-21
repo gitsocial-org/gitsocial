@@ -480,7 +480,7 @@ func TestVerifyBinding_AnyPositiveSourceWins_FastPath(t *testing.T) {
 		ResolvedAt: time.Now(), Verified: true,
 	})
 
-	b, err := VerifyBinding(fp, email, "https://github.com/alice/foo", "abc123")
+	b, err := VerifyBinding(fp, email, "https://github.com/alice/foo", testFullHash)
 	if err != nil {
 		t.Fatalf("VerifyBinding: %v", err)
 	}
@@ -514,7 +514,7 @@ func TestVerifyBinding_NegativeOnOneSourceDoesNotPoisonOthers(t *testing.T) {
 	}
 	forge.Register(rf)
 
-	b, err := VerifyBinding(fp, email, "https://"+host+"/alice/foo", "abc123def456")
+	b, err := VerifyBinding(fp, email, "https://"+host+"/alice/foo", testFullHash)
 	if err != nil {
 		t.Fatalf("VerifyBinding: %v", err)
 	}
@@ -550,7 +550,7 @@ func TestVerifyBinding_AllSourcesNegative_StoresPerSource(t *testing.T) {
 	}
 	forge.Register(rf)
 
-	b, err := VerifyBinding(fp, email, "https://"+host+"/alice/foo", "abc123def456")
+	b, err := VerifyBinding(fp, email, "https://"+host+"/alice/foo", testFullHash)
 	if err != nil {
 		t.Fatalf("VerifyBinding: %v", err)
 	}
@@ -609,7 +609,7 @@ func TestVerifyBinding_forgeGPGSubkey(t *testing.T) {
 		t.Fatalf("storeForgeBlock: %v", err)
 	}
 	repoURL := protocol.RepoID("https://" + host + "/alice/foo")
-	b, err := VerifyBinding(signer, email, repoURL, "")
+	b, err := VerifyBinding(signer, email, repoURL, testFullHash)
 	if err != nil || b == nil || !b.Verified || b.Source != SourceForgeGPG {
 		t.Fatalf("first check = %+v, %v; want a forge_gpg binding", b, err)
 	}
@@ -619,7 +619,7 @@ func TestVerifyBinding_forgeGPGSubkey(t *testing.T) {
 	if got := LookupBinding(signer, email); got == nil || !got.Verified {
 		t.Errorf("LookupBinding of the subkey = %+v, want the binding", got)
 	}
-	if _, err := VerifyBinding(signer, email, repoURL, ""); err != nil {
+	if _, err := VerifyBinding(signer, email, repoURL, testFullHash); err != nil {
 		t.Fatalf("second check: %v", err)
 	}
 	if rf.gpgCalls != 0 {
@@ -642,7 +642,7 @@ func TestVerifyBinding_committerIsNotTheAuthor(t *testing.T) {
 			setupTestCache(t)
 			host := strings.ReplaceAll(tt.name, " ", "-") + ".committer.example"
 			forge.Register(&recordingForge{host: host, verResult: &forge.CommitVerification{Verified: true, AuthorEmail: email, CommitterEmail: tt.committer, AccountID: "4242"}})
-			b, err := VerifyBinding("ABCDEF1234567890", email, protocol.RepoID("https://"+host+"/alice/foo"), "abc123def456")
+			b, err := VerifyBinding("ABCDEF1234567890", email, protocol.RepoID("https://"+host+"/alice/foo"), testFullHash)
 			if err != nil || b == nil || b.Verified != tt.want {
 				t.Errorf("VerifyBinding() = %+v, %v, want verified %v", b, err, tt.want)
 			}
@@ -669,10 +669,57 @@ func TestVerifyBinding_noreplyOfAnotherLogin(t *testing.T) {
 			if err := storeForgeBlock(host, tt.owner, block); err != nil {
 				t.Fatalf("storeForgeBlock: %v", err)
 			}
-			b, err := VerifyBinding(signer, tt.email, protocol.RepoID("https://"+host+"/"+tt.owner+"/foo"), "")
+			b, err := VerifyBinding(signer, tt.email, protocol.RepoID("https://"+host+"/"+tt.owner+"/foo"), testFullHash)
 			if err != nil || b == nil || b.Verified != tt.want {
 				t.Errorf("VerifyBinding() = %+v, %v, want verified %v", b, err, tt.want)
 			}
 		})
+	}
+}
+
+// testFullHash is a full hash of 40 characters for a request of the commits API.
+const testFullHash = "0123456789abcdef0123456789abcdef01234567"
+
+// forgeAPIRow returns the forge_api row of the pair on the host, nil for none.
+func forgeAPIRow(t *testing.T, signerKey, email, host string) *Binding {
+	t.Helper()
+	for _, b := range loadBindings(NormalizeEmail(email), NormalizeSignerKey(signerKey)) {
+		if b.Source == SourceForgeAPI && b.ForgeHost == host {
+			return &b
+		}
+	}
+	return nil
+}
+
+// TestVerifyBinding_noAnswerStoresNoDenial: a forge that gives no answer writes the "no answer" row of the host and no forge_api row of the pair.
+func TestVerifyBinding_noAnswerStoresNoDenial(t *testing.T) {
+	setupTestCache(t)
+	const host = "no-answer-verify.example.test"
+	rf := &recordingForge{host: host, verErr: forge.ErrNoAnswer}
+	forge.Register(rf)
+	b, err := VerifyBinding("ABCDEF1234567890", "alice@example.com", protocol.RepoID("https://"+host+"/alice/foo"), testFullHash)
+	if err != nil || b == nil || b.Verified || rf.verCalls != 1 {
+		t.Fatalf("VerifyBinding() = %+v, %v with %d requests, want one request and no binding", b, err, rf.verCalls)
+	}
+	if row := forgeAPIRow(t, "ABCDEF1234567890", "alice@example.com", host); row != nil {
+		t.Errorf("forge_api row = %+v, want none after no answer", row)
+	}
+	if !hostGaveNoAnswer(host) {
+		t.Error("no \"no answer\" row of the host")
+	}
+}
+
+// TestVerifyBinding_asksAfterADenialOfThePass: a fresh negative forge_api row and a fresh "no answer" row of the host do not stop the request of id verify, and a verified answer gives the binding.
+func TestVerifyBinding_asksAfterADenialOfThePass(t *testing.T) {
+	setupTestCache(t)
+	const host = "denied-verify.example.test"
+	const key, email = "ABCDEF1234567890", "alice@example.com"
+	insertTestBinding(t, &Binding{KeyFingerprint: key, Email: email, Source: SourceForgeAPI, ForgeHost: host, ResolvedAt: time.Now(), Verified: false})
+	writeNoAnswer(host)
+	rf := &recordingForge{host: host, verResult: &forge.CommitVerification{Verified: true, AuthorEmail: email, CommitterEmail: email, AccountID: "4242"}}
+	forge.Register(rf)
+	b, err := VerifyBinding(key, email, protocol.RepoID("https://"+host+"/alice/foo"), testFullHash)
+	if err != nil || b == nil || !b.Verified || rf.verCalls != 1 {
+		t.Errorf("VerifyBinding() = %+v, %v with %d requests, want one request and the binding", b, err, rf.verCalls)
 	}
 }

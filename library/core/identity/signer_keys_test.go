@@ -223,7 +223,7 @@ func TestVerifyBinding_forgeGPGBindsOnlyTheNoreplyOfTheLogin(t *testing.T) {
 			if err := storeForgeBlock(host, tt.login, block); err != nil {
 				t.Fatalf("storeForgeBlock: %v", err)
 			}
-			b, err := VerifyBinding(tt.signer, tt.email, protocol.RepoID("https://"+host+"/team/repo"), "")
+			b, err := VerifyBinding(tt.signer, tt.email, protocol.RepoID("https://"+host+"/team/repo"), testFullHash)
 			if err != nil || b == nil || b.Verified != tt.want || (tt.want && b.Source != SourceForgeGPG) {
 				t.Errorf("VerifyBinding() = %+v, %v, want verified %v by the GPG source", b, err, tt.want)
 			}

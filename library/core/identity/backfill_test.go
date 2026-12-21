@@ -142,7 +142,7 @@ func TestVerifyBinding_knownForgePairSendsNoRequest(t *testing.T) {
 			if rf.gpgCalls+rf.verCalls != 0 {
 				t.Errorf("forge requests of VerifyCandidates = %d, want none", rf.gpgCalls+rf.verCalls)
 			}
-			if b, err := VerifyBinding(key, email, repoURL, "abcdef654321"); err != nil || b == nil || !b.Verified {
+			if b, err := VerifyBinding(key, email, repoURL, testFullHash); err != nil || b == nil || !b.Verified {
 				t.Errorf("VerifyBinding() = %+v, %v, want the known binding", b, err)
 			}
 			if rf.gpgCalls+rf.verCalls != 0 {
@@ -158,7 +158,7 @@ func TestVerifyBinding_knownForgePairSendsNoRequest(t *testing.T) {
 		rf := &recordingForge{host: "negative.known.example", verResult: &forge.CommitVerification{}}
 		forge.Register(rf)
 		insertTestBinding(t, &Binding{KeyFingerprint: key, Email: email, Source: SourceForgeAPI, ForgeHost: rf.host, ResolvedAt: time.Now().Add(-2 * time.Hour), Verified: false})
-		if _, err := VerifyBinding(key, email, protocol.RepoID("https://"+rf.host+"/team/repo"), "abcdef654321"); err != nil || rf.verCalls != 1 {
+		if _, err := VerifyBinding(key, email, protocol.RepoID("https://"+rf.host+"/team/repo"), testFullHash); err != nil || rf.verCalls != 1 {
 			t.Errorf("VerifyBinding() = %v with %d commits API requests, want 1", err, rf.verCalls)
 		}
 	})
