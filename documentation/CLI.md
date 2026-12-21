@@ -92,7 +92,7 @@ With `--json`, a push to one remote prints its result as an object, and a push t
 
 ### gitsocial serve
 
-Shows the site of the workspace in a browser. It starts a loopback bucket in the process, pushes the workspace to it and serves the site app from the bucket. A change to a branch, a tag or a state ref pushes again, and a failed push keeps the last build served. Each push asks the forge and the domain sources for the signature records of the site. It fetches on start and then on the `fetch.auto.interval`, the same sequence as `gitsocial fetch`, so a new item from `origin` or a followed repository reaches the site while it runs; a code branch of `origin` shows after you pull it. The site has no HTML pages. Ctrl-C stops it.
+Shows the site of the workspace in a browser. It starts a loopback bucket in the process, pushes the workspace to it and serves the site app from the bucket. A change to a branch, a tag or a state ref pushes again, and so does each fetch, also with no ref change, so the records of a fetch reach the site; a failed push keeps the last build served. Each push asks the forge and the domain sources for the signature records of the site. It fetches on start and then on the `fetch.auto.interval`, the same sequence as `gitsocial fetch`, so a new item from `origin` or a followed repository reaches the site while it runs; a code branch of `origin` shows after you pull it. The site has no HTML pages. Ctrl-C stops it.
 
 ```
 gitsocial serve                      # serving http://127.0.0.1:4747/gitsocial/<repo>/
@@ -106,7 +106,7 @@ gitsocial serve --fetch=false        # push on ref changes only, no fetch
 | remote | `gitsocial-serve`, in the environment of the serve process; no git config is written |
 | push | forced: a rewritten branch, tag or state ref replaces that of the bucket, and no merge is written to the workspace |
 | git hooks | not run: `core.hooksPath` is the null device in the environment of the serve process |
-| poll | `git for-each-ref refs/heads refs/tags refs/gitmsg` every 2 s; one push at a time |
+| poll | `git for-each-ref refs/heads refs/tags refs/gitmsg` and the count of the fetches every 2 s; one push at a time, and a fetch that moves a ref can give two pushes (`TestServe_fetchMovesTheSnapshot`) |
 | fetch | on start and every `fetch.auto.interval` seconds (default 300, at least 60); a failed fetch prints one line, `gitsocial: fetch: <message>: <cause>`, with no user information of a URL (`TestServeFetchLine_withoutUserInformation`), and the loop goes on; no desktop message, the open tab notifies; `--fetch=false` turns it off |
 | tracking refs | `refs/remotes/gitsocial-serve/*` and `refs/gitsocial/tracking/gitsocial-serve/*`, deleted on exit and written again from the bucket at the next start |
 | pictures | the avatar store of the `origin` URL, which `gitsocial import avatars` fills ([import](#import)) |

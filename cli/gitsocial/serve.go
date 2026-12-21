@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -44,12 +45,12 @@ func newServeCmd() *cobra.Command {
 		Short:       "Serve the site of the workspace on loopback",
 		Long: `Show the site of the workspace in a browser. serve starts a loopback
 bucket in the process, pushes the workspace to it and serves the site
-app from the bucket. A change to a branch, a tag or a state ref pushes
-again, and each push asks the forge and the domain sources for the
-signature records. It fetches on start and then every fetch.auto.interval seconds,
-so a new item from origin or a followed repository reaches the site;
---fetch=false turns the fetch off. The site has no HTML pages. Ctrl-C
-stops it.
+app from the bucket. A change to a branch, a tag or a state ref, and
+each fetch, push again, and each push asks the forge and the domain
+sources for the signature records. It fetches on start and then every
+fetch.auto.interval seconds, so a new item from origin or a followed
+repository reaches the site; --fetch=false turns the fetch off. The
+site has no HTML pages. Ctrl-C stops it.
 
 The bucket is at <cache-dir>/serve/<hash>/ and stays between runs, so
 the next start pushes the difference. The remote gitsocial-serve is in
@@ -120,13 +121,14 @@ func runServe(ctx context.Context, cfg *Config, addr string, fetchEvery time.Dur
 	}
 	defer removeURL()
 	push := func() { servePush(ctx, root, cfg.CacheDir, errOut) }
-	last := refsSnapshot(root)
+	var fetches atomic.Int64
+	last := serveSnapshot(root, &fetches)
 	push()
 	fmt.Fprint(out, serveBanner(siteURL, out == io.Writer(os.Stdout) && isatty.IsTerminal(os.Stdout.Fd()), os.Getenv("NO_COLOR") == ""))
 	if fetchEvery > 0 {
-		go fetchLoop(ctx, fetchEvery, func() { serveFetch(root, cfg.CacheDir, errOut) })
+		go fetchLoop(ctx, fetchEvery, &fetches, func() { serveFetch(root, cfg.CacheDir, errOut) })
 	}
-	watchRefs(ctx, serveInterval, last, func() string { return refsSnapshot(root) }, push)
+	watchRefs(ctx, serveInterval, last, func() string { return serveSnapshot(root, &fetches) }, push)
 	client.DeleteTrackingRefs(gitmsg.ReadWorkspace(root), serveRemote)
 	return nil
 }
@@ -167,6 +169,11 @@ func refsSnapshot(root string) string {
 	return out
 }
 
+// serveSnapshot returns the refs snapshot of the root with the count of the fetches, so a fetch with no ref change also moves it.
+func serveSnapshot(root string, fetches *atomic.Int64) string {
+	return refsSnapshot(root) + "\nfetches " + strconv.FormatInt(fetches.Load(), 10)
+}
+
 // watchRefs polls the snapshot every interval and runs push on each change until ctx ends; one push runs at a time, and a change during a push gives one more push after it.
 func watchRefs(ctx context.Context, interval time.Duration, last string, snapshot func() string, push func()) {
 	ticker := time.NewTicker(interval)
@@ -186,12 +193,13 @@ func watchRefs(ctx context.Context, interval time.Duration, last string, snapsho
 	}
 }
 
-// fetchLoop runs fetch at once and then every interval until ctx ends.
-func fetchLoop(ctx context.Context, interval time.Duration, fetch func()) {
+// fetchLoop runs fetch at once and then every interval until ctx ends, and adds one to the count of the fetches after each.
+func fetchLoop(ctx context.Context, interval time.Duration, fetches *atomic.Int64, fetch func()) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		fetch()
+		fetches.Add(1)
 		select {
 		case <-ctx.Done():
 			return

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -380,7 +381,7 @@ func TestServeFetch_loop(t *testing.T) {
 			cancel()
 		}
 	}
-	fetchLoop(ctx, 5*time.Millisecond, fetch)
+	fetchLoop(ctx, 5*time.Millisecond, &atomic.Int64{}, fetch)
 	mu.Lock()
 	defer mu.Unlock()
 	if runs != 3 {
@@ -510,5 +511,21 @@ func TestRefsSnapshot_branchesTagsAndStateRefs(t *testing.T) {
 	}
 	if got := refsSnapshot(t.TempDir()); got != "" {
 		t.Errorf("refsSnapshot() outside a repository = %q, want empty", got)
+	}
+}
+
+// TestServe_fetchMovesTheSnapshot: a fetch that changes no ref moves the snapshot of serve, so the watch loop pushes one time after it.
+func TestServe_fetchMovesTheSnapshot(t *testing.T) {
+	dir := initCLITestRepo(t)
+	var fetches atomic.Int64
+	last := serveSnapshot(dir, &fetches)
+	ctx, cancel := context.WithCancel(context.Background())
+	fetchLoop(ctx, time.Hour, &fetches, cancel)
+	pushes := 0
+	watch, stop := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer stop()
+	watchRefs(watch, 5*time.Millisecond, last, func() string { return serveSnapshot(dir, &fetches) }, func() { pushes++ })
+	if pushes != 1 {
+		t.Errorf("pushes after a fetch with no ref change = %d, want 1", pushes)
 	}
 }
