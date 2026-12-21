@@ -363,7 +363,7 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 	if fetchErr == nil {
 		runHooks(ws, hooks, storageDir, repoURL, branch)
 	}
-	identity.CheckDomains(repoURL)
+	identity.CheckRepository(storageDir, repoURL)
 	return count, "", fetchErr
 }
 

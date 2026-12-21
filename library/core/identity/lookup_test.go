@@ -122,16 +122,20 @@ func ingest(t *testing.T, dir string, repoURL protocol.RepoID, email string, has
 		insertTestCommit(t, repoURL, h, email, start.Add(time.Duration(i)*time.Minute), branches...)
 	}
 	withNoGPG(t, dir)
-	if _, candidates := BackfillSignerKeys(dir, repoURL); len(candidates) != 0 {
-		t.Fatalf("BackfillSignerKeys() candidates = %v, want none before the lookup", candidates)
+	BackfillSignerKeys(dir, repoURL)
+	for _, h := range hashes {
+		for _, key := range storedSignerKeys(t, repoURL, h) {
+			if key != "" {
+				t.Fatalf("signer key of %s = %q, want none before the lookup", h, key)
+			}
+		}
 	}
 }
 
-// resolveAndVerify runs ResolveWaiting and the verification of its candidates, as the fetch does.
-func resolveAndVerify(dir string, repoURL protocol.RepoID) []VerifyCandidate {
-	candidates := ResolveWaiting(dir, repoURL)
-	VerifyCandidates(candidates, 1)
-	return candidates
+// resolveAndVerify runs ResolveWaiting and the forge pass, as the identity pass of a fetch does.
+func resolveAndVerify(dir string, repoURL protocol.RepoID) {
+	ResolveWaiting(dir, repoURL)
+	CheckForges(dir, repoURL)
 }
 
 // lookupAnswer returns the answer of the lookup row of the key id on the host, or "".
@@ -184,9 +188,7 @@ func TestResolveWaiting_eachPathEndsWithABadge(t *testing.T) {
 			if got := storedSignerKeys(t, repoURL, commit.Hash); !slices.Equal(got, []string{"", ""}) {
 				t.Fatalf("signer keys before the lookup = %v, want no key on each branch", got)
 			}
-			if got := resolveAndVerify(dir, repoURL); len(got) != 1 {
-				t.Errorf("ResolveWaiting() = %v, want one candidate", got)
-			}
+			resolveAndVerify(dir, repoURL)
 			if got := storedSignerKeys(t, repoURL, commit.Hash); !slices.Equal(got, []string{commit.Fingerprint, commit.Fingerprint}) {
 				t.Errorf("signer keys = %v, want %s on each branch", got, commit.Fingerprint)
 			}
@@ -214,12 +216,16 @@ func TestResolveWaiting_oneLookupForEachKeyId(t *testing.T) {
 	if got := waitingHashes(t, repoURL); len(got) != 100 {
 		t.Fatalf("waiting rows = %d, want 100", len(got))
 	}
-	if got := ResolveWaiting(dir, repoURL); len(got) != 100 {
-		t.Errorf("ResolveWaiting() = %d candidates, want 100", len(got))
+	ResolveWaiting(dir, repoURL)
+	if got := waitingHashes(t, repoURL); len(got) != 0 {
+		t.Errorf("waiting rows = %d, want none", len(got))
 	}
-	if got := ResolveWaiting(dir, repoURL); len(got) != 0 {
-		t.Errorf("second ResolveWaiting() = %d candidates, want none", len(got))
+	for _, h := range hashes {
+		if got := storedSignerKeys(t, repoURL, h); !slices.Equal(got, []string{first.Fingerprint}) {
+			t.Errorf("signer key of %s = %v, want %s", h, got, first.Fingerprint)
+		}
 	}
+	ResolveWaiting(dir, repoURL)
 	if logins, shas := f.requests(); len(logins) != 1 || len(shas) != 0 {
 		t.Errorf("requests = %v, %v, want one block request", logins, shas)
 	}
@@ -435,9 +441,7 @@ func TestResolveWaiting_copiedBlockRemovesNoBadge(t *testing.T) {
 		t.Errorf("commits API requests = %v, want the copy, then the genuine commit", shas)
 	}
 	insertTestCommit(t, repoURL, copied, email, time.Now(), "copy")
-	if _, candidates := BackfillSignerKeys(dir, repoURL); len(candidates) != 0 {
-		t.Errorf("BackfillSignerKeys() of the copy = %v, want no candidate", candidates)
-	}
+	BackfillSignerKeys(dir, repoURL)
 	if got := storedSignerKeys(t, repoURL, copied); !slices.Equal(got, []string{"", ""}) {
 		t.Errorf("signer keys of the copy = %v, want no key", got)
 	}
@@ -462,8 +466,9 @@ func TestResolveWaiting_writesTheBinding(t *testing.T) {
 		f.blocks["ada"] = commit.Block
 		f.answers[commit.Hash[:12]] = &forge.CommitVerification{Verified: true, AuthorEmail: email, CommitterEmail: email, AccountLogin: "ada", AccountID: "42"}
 		ingest(t, dir, repoURL, email, []string{commit.Hash[:12]})
-		if got := ResolveWaiting(dir, repoURL); len(got) != 1 {
-			t.Fatalf("ResolveWaiting() = %v, want one candidate", got)
+		ResolveWaiting(dir, repoURL)
+		if got := storedSignerKeys(t, repoURL, commit.Hash); !slices.Equal(got, []string{commit.Fingerprint}) {
+			t.Fatalf("signer key = %v, want %s", got, commit.Fingerprint)
 		}
 		if b := LookupBinding(commit.Fingerprint, email); b == nil || !b.Verified || b.Source != SourceForgeAPI || b.ForgeAccount != "42" || b.KeyFingerprint != commit.Fingerprint {
 			t.Errorf("LookupBinding() = %+v, want the forge_api binding of the fingerprint %s", b, commit.Fingerprint)
@@ -484,8 +489,9 @@ func TestResolveWaiting_writesTheBinding(t *testing.T) {
 		f.blocks["ada"] = genuine.Block
 		f.answers[copied] = &forge.CommitVerification{Verified: true, AuthorEmail: email, CommitterEmail: email, AccountLogin: "ada", AccountID: "42"}
 		ingest(t, dir, repoURL, email, []string{copied})
-		if got := ResolveWaiting(dir, repoURL); len(got) != 0 {
-			t.Errorf("ResolveWaiting() = %v, want no candidate", got)
+		ResolveWaiting(dir, repoURL)
+		if got := storedSignerKeys(t, repoURL, copied); !slices.Equal(got, []string{""}) {
+			t.Errorf("signer key of the copy = %v, want no key", got)
 		}
 		if b := LookupBinding(genuine.Fingerprint, email); b != nil {
 			t.Errorf("LookupBinding() = %+v, want no binding", b)

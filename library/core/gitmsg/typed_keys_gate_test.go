@@ -238,7 +238,6 @@ func keyStructsFrozen() []string {
 		"library/core/cache.VirtualCommit",
 		"library/core/cache.editVersion",
 		"library/core/gitmsg.MessageVersion",
-		"library/core/identity.VerifyCandidate",
 		"library/core/notifications.DesktopMessage",
 		"library/core/notifications.EditNotification",
 		"library/core/notifications.Notification",

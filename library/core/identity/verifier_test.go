@@ -723,3 +723,19 @@ func TestVerifyBinding_asksAfterADenialOfThePass(t *testing.T) {
 		t.Errorf("VerifyBinding() = %+v, %v with %d requests, want one request and the binding", b, err, rf.verCalls)
 	}
 }
+
+// TestVerifyBinding_shortHashSendsNoRequest: a hash that is not a full hash of 40 hex characters sends no forge request and gives the unverified binding with no error.
+func TestVerifyBinding_shortHashSendsNoRequest(t *testing.T) {
+	setupTestCache(t)
+	const host = "short-verify.example.test"
+	rf := &recordingForge{host: host, verResult: &forge.CommitVerification{Verified: true, AuthorEmail: "alice@example.com", CommitterEmail: "alice@example.com"}}
+	forge.Register(rf)
+	for _, hash := range []string{"", testFullHash[:12], testFullHash + "0", strings.ToUpper(testFullHash[:39]) + "x", testFullHash + testFullHash[:24]} {
+		if b, err := VerifyBinding("ABCDEF1234567890", "alice@example.com", protocol.RepoID("https://"+host+"/alice/foo"), hash); err != nil || b == nil || b.Verified {
+			t.Errorf("VerifyBinding(%q) = %+v, %v, want the unverified binding and no error", hash, b, err)
+		}
+	}
+	if rf.verCalls != 0 {
+		t.Errorf("requests = %d, want none", rf.verCalls)
+	}
+}

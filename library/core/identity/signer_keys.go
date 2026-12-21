@@ -327,10 +327,10 @@ func writeWaiting(commit protocol.CommitKey, keyID string) error {
 	})
 }
 
-// ResolveWaiting runs the lookups of the waiting commits of the repository, then checks each one whose key id now has a stored key block: a good check sets its signer key on each branch, and each checked row is deleted. It returns a candidate for each commit that got a key.
-func ResolveWaiting(dir string, repoURL protocol.RepoID) []VerifyCandidate {
+// ResolveWaiting runs the lookups of the waiting commits of the repository, then checks each one whose key id now has a stored key block: a good check sets its signer key on each branch, and each checked row is deleted.
+func ResolveWaiting(dir string, repoURL protocol.RepoID) {
 	if dir == "" || repoURL == "" {
-		return nil
+		return
 	}
 	lookupWaiting(dir, repoURL)
 	hashes, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
@@ -354,14 +354,13 @@ func ResolveWaiting(dir string, repoURL protocol.RepoID) []VerifyCandidate {
 		if err != nil {
 			log.Debug("resolve the waiting signatures", "repo", repoURL, "error", err)
 		}
-		return nil
+		return
 	}
 	raws, err := git.ReadRawCommits(dir, hashes)
 	if err != nil {
 		log.Debug("read the waiting commits", "repo", repoURL, "error", err)
-		return nil
+		return
 	}
-	var candidates []VerifyCandidate
 	for _, raw := range gpgCommits(raws) {
 		fingerprint, _, err := checkWithStoredBlocks(raw)
 		if err != nil || fingerprint == "" {
@@ -369,16 +368,11 @@ func ResolveWaiting(dir string, repoURL protocol.RepoID) []VerifyCandidate {
 		}
 		if err := setSignerKey(protocol.CommitKey{RepoURL: repoURL, Hash: raw.Hash}, fingerprint); err != nil {
 			log.Debug("set the signer key of a waiting commit", "repo", repoURL, "hash", raw.Hash, "error", err)
-			continue
-		}
-		if raw.AuthorEmail != "" {
-			candidates = append(candidates, VerifyCandidate{RepoURL: repoURL, Hash: raw.Hash, SignerKey: fingerprint, Email: raw.AuthorEmail})
 		}
 	}
 	if err := deleteWaiting(repoURL, hashes); err != nil {
 		log.Debug("delete the checked waiting signatures", "repo", repoURL, "error", err)
 	}
-	return candidates
 }
 
 // setSignerKey sets the signer key of the commit on each branch of the repository.

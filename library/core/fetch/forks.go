@@ -175,7 +175,7 @@ func fetchFork(ws gitmsg.Workspace, forkDir string, forkURL protocol.RepoID, pro
 			log.Debug("marked stale fork commits", "fork", forkURL, "branch", branch, "count", staled)
 		}
 	}
-	identity.CheckDomains(forkURL)
+	identity.CheckRepository(forkDir, forkURL)
 	if err := cache.UpdateRepositoryLastFetch(forkURL); err != nil {
 		log.Debug("update last fetch failed", "url", forkURL, "error", err)
 	}

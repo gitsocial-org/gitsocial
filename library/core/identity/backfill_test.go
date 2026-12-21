@@ -43,19 +43,19 @@ func TestBackfillSignerKeys_readsAllRows(t *testing.T) {
 			insertTestCommit(t, repoURL, strings.TrimSpace(out.Stdout), "signer@example.com", start.Add(time.Duration(i)*time.Minute))
 		}
 	}
-	if updated, _ := backfillSignerKeys(dir, all, 2, time.Minute); updated != 5 || notReadRows(t, all) != 0 {
+	if updated := backfillSignerKeys(dir, all, 2, time.Minute); updated != 5 || notReadRows(t, all) != 0 {
 		t.Errorf("backfill with a batch of 2 = %d rows, %d not read, want 5 and none", updated, notReadRows(t, all))
 	}
-	if updated, _ := backfillSignerKeys(dir, once, 2, 0); updated != 2 || notReadRows(t, once) != 3 {
+	if updated := backfillSignerKeys(dir, once, 2, 0); updated != 2 || notReadRows(t, once) != 3 {
 		t.Errorf("backfill with a time limit of zero = %d rows, %d not read, want 2 and 3", updated, notReadRows(t, once))
 	}
 	began := time.Now()
-	if updated, _ := backfillSignerKeys(t.TempDir(), broken, 2, 20*time.Second); updated != 0 || notReadRows(t, broken) != 5 || time.Since(began) > 10*time.Second {
+	if updated := backfillSignerKeys(t.TempDir(), broken, 2, 20*time.Second); updated != 0 || notReadRows(t, broken) != 5 || time.Since(began) > 10*time.Second {
 		t.Errorf("backfill of a directory that is no repository = %d rows, %d not read in %v, want none, 5 and an end at the first batch", updated, notReadRows(t, broken), time.Since(began))
 	}
 }
 
-// TestBackfillSignerKeys_sshCommit: the backfill stores the key of an SSH commit with no allowed signers file and gives its candidate.
+// TestBackfillSignerKeys_sshCommit: the backfill stores the key of an SSH commit with no allowed signers file.
 func TestBackfillSignerKeys_sshCommit(t *testing.T) {
 	setupTestCache(t)
 	const email = "signer@example.com"
@@ -63,10 +63,8 @@ func TestBackfillSignerKeys_sshCommit(t *testing.T) {
 	dir := signingTestRepo(t, email)
 	commit := testutil.SSHSignedCommit(t, dir, "ed25519", "ssh")
 	insertTestCommit(t, repoURL, commit.Hash, email, time.Now())
-	updated, candidates := BackfillSignerKeys(dir, repoURL)
-	want := VerifyCandidate{RepoURL: repoURL, Hash: commit.Hash[:12], SignerKey: commit.Fingerprint, Email: email}
-	if updated != 1 || len(candidates) != 1 || candidates[0] != want {
-		t.Errorf("BackfillSignerKeys() = %d, %+v, want 1 and %+v", updated, candidates, want)
+	if updated := BackfillSignerKeys(dir, repoURL); updated != 1 {
+		t.Errorf("BackfillSignerKeys() = %d, want 1", updated)
 	}
 	if got := storedSignerKeys(t, repoURL, commit.Hash); len(got) != 1 || got[0] != commit.Fingerprint {
 		t.Errorf("signer key = %v, want %s", got, commit.Fingerprint)
@@ -85,7 +83,7 @@ func TestBackfillSignerKeys_signatureGitCannotRead(t *testing.T) {
 	insertTestCommit(t, repoURL, good.Hash, email, start)
 	insertTestCommit(t, repoURL, unreadable, email, start.Add(time.Minute))
 	for i := 0; i < 2; i++ {
-		updated, _ := backfillSignerKeys(dir, repoURL, 1, time.Minute)
+		updated := backfillSignerKeys(dir, repoURL, 1, time.Minute)
 		if want := 2 - 2*i; updated != want || notReadRows(t, repoURL) != 0 {
 			t.Errorf("backfill %d = %d rows, %d not read, want %d and none", i+1, updated, notReadRows(t, repoURL), want)
 		}
@@ -126,7 +124,7 @@ func TestBackfillSignerKeys_keepsAKeyThatWasSet(t *testing.T) {
 	}
 }
 
-// TestVerifyBinding_knownForgePairSendsNoRequest: a positive forge binding older than 24 hours sends no request from VerifyCandidates and VerifyBinding, and a source with no answer leaves it; a negative binding older than 1 hour sends a request.
+// TestVerifyBinding_knownForgePairSendsNoRequest: a positive forge binding older than 24 hours sends no request from the forge pass and VerifyBinding, and a source with no answer leaves it; a negative binding older than 1 hour sends a request.
 func TestVerifyBinding_knownForgePairSendsNoRequest(t *testing.T) {
 	const email = "signer@example.com"
 	const key = "0123456789ABCDEF0123456789ABCDEF01234567"
@@ -137,10 +135,14 @@ func TestVerifyBinding_knownForgePairSendsNoRequest(t *testing.T) {
 			rf := &recordingForge{host: host, gpgErr: forge.ErrNoAnswer, verErr: forge.ErrNoAnswer}
 			forge.Register(rf)
 			repoURL := protocol.RepoID("https://" + host + "/team/repo")
+			dir := signingTestRepo(t, email)
+			keyFile, sshKey := testutil.SSHKey(t)
+			signedRow(t, dir, repoURL, keyFile, sshKey, email, email, time.Now().Add(-time.Hour))
+			insertTestBinding(t, &Binding{KeyFingerprint: sshKey[len(sshKey)-16:], Email: email, Source: source, ForgeHost: host, ResolvedAt: time.Now().Add(-48 * time.Hour), Verified: true})
 			insertTestBinding(t, &Binding{KeyFingerprint: key[24:], Email: email, Source: source, ForgeHost: host, ResolvedAt: time.Now().Add(-48 * time.Hour), Verified: true})
-			VerifyCandidates([]VerifyCandidate{{RepoURL: repoURL, Hash: "abcdef123456", SignerKey: key, Email: email}}, 1)
+			CheckForges(dir, repoURL)
 			if rf.gpgCalls+rf.verCalls != 0 {
-				t.Errorf("forge requests of VerifyCandidates = %d, want none", rf.gpgCalls+rf.verCalls)
+				t.Errorf("forge requests of the forge pass = %d, want none", rf.gpgCalls+rf.verCalls)
 			}
 			if b, err := VerifyBinding(key, email, repoURL, testFullHash); err != nil || b == nil || !b.Verified {
 				t.Errorf("VerifyBinding() = %+v, %v, want the known binding", b, err)

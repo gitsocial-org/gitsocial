@@ -154,9 +154,7 @@ func TestSignerKeys_committerIsNotTheAuthor(t *testing.T) {
 	if got := waitingHashes(t, repoURL); len(got) != 0 {
 		t.Errorf("waiting rows = %v, want none", got)
 	}
-	if got := ResolveWaiting(dir, repoURL); len(got) != 0 {
-		t.Errorf("ResolveWaiting() = %v, want nothing", got)
-	}
+	ResolveWaiting(dir, repoURL)
 	if rf.gpgCalls+rf.verCalls != 0 {
 		t.Errorf("forge requests = %d, want none", rf.gpgCalls+rf.verCalls)
 	}
@@ -174,9 +172,7 @@ func TestResolveWaiting_missingCommit(t *testing.T) {
 	if err := writeWaiting(protocol.CommitKey{RepoURL: repoURL, Hash: "abcdef123456"}, fingerprint[len(fingerprint)-16:]); err != nil {
 		t.Fatalf("writeWaiting: %v", err)
 	}
-	if got := ResolveWaiting(signingTestRepo(t, "signer@example.com"), repoURL); len(got) != 0 {
-		t.Errorf("ResolveWaiting() = %v, want nothing", got)
-	}
+	ResolveWaiting(signingTestRepo(t, "signer@example.com"), repoURL)
 	if got := waitingHashes(t, repoURL); len(got) != 0 {
 		t.Errorf("waiting rows = %v, want none", got)
 	}
@@ -194,9 +190,7 @@ func TestResolveWaiting_noAdapter(t *testing.T) {
 	if err != nil || len(keys) != 0 {
 		t.Errorf("SignerKeys() = %v, %v, want no key", keys, err)
 	}
-	if got := ResolveWaiting(dir, repoURL); len(got) != 0 {
-		t.Errorf("ResolveWaiting() = %v, want nothing", got)
-	}
+	ResolveWaiting(dir, repoURL)
 	if got := waitingHashes(t, repoURL); !slices.Equal(got, []string{commit.Hash[:12]}) {
 		t.Errorf("waiting rows = %v, want the commit", got)
 	}
@@ -295,7 +289,7 @@ func TestBackfillSignerKeys_newestFirst(t *testing.T) {
 	}
 	want := make([]string, 0, 4)
 	for _, minute := range []int{3, 2, 1, 0} {
-		if updated, _ := backfillSignerKeys(dir, repoURL, 1, 0); updated != 1 {
+		if updated := backfillSignerKeys(dir, repoURL, 1, 0); updated != 1 {
 			t.Fatalf("backfillSignerKeys() updated = %d, want 1", updated)
 		}
 		want = append(want, byMinute[minute])

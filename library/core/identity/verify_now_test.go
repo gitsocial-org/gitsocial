@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/identity/forge"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -113,4 +114,23 @@ func TestVerifyNow_domain(t *testing.T) {
 			t.Errorf("requests = %v, want none", got)
 		}
 	})
+}
+
+// TestVerifyNow_longHashAsksTheDomain: the hash of 64 characters of a SHA-256 repository sends no forge request, and the domain document that attests the pair gives the dns binding.
+func TestVerifyNow_longHashAsksTheDomain(t *testing.T) {
+	const email = "alice@example.test"
+	declared, signer := testSSHKey("long")
+	setupTestCache(t)
+	withDNSEnabled(t)
+	rf := &recordingForge{host: "long-hash.example.test", verResult: &forge.CommitVerification{Verified: true, AuthorEmail: email, CommitterEmail: email}}
+	forge.Register(rf)
+	server := newHostServer(t)
+	server.set("example.test", documentOf(declared, "alice"))
+	b, err := VerifyNow(signer, email, protocol.CommitKey{RepoURL: protocol.RepoID("https://" + rf.host + "/team/repo"), Hash: testFullHash + testFullHash[:24]})
+	if err != nil || b == nil || !b.Verified || b.Source != SourceDNS {
+		t.Errorf("VerifyNow() = %+v, %v, want the positive dns binding", b, err)
+	}
+	if rf.verCalls != 0 {
+		t.Errorf("forge requests = %d, want none", rf.verCalls)
+	}
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/identity/forge"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
@@ -46,7 +47,7 @@ func (f orderForge) FetchCommitVerification(context.Context, string, string, str
 	return nil, forge.ErrNotFound
 }
 
-// TestInsertAndDispatch_lookupAfterTheProcessors: the processors of an ingest run before the first forge request of the lookup of a waiting signature.
+// TestInsertAndDispatch_lookupAfterTheProcessors: an ingest runs its processors and sends no forge request; the lookup of a waiting signature is in the identity pass after it.
 func TestInsertAndDispatch_lookupAfterTheProcessors(t *testing.T) {
 	testutil.OpenTempCache(t, sharedCacheDir)
 	steps := &orderLog{}
@@ -66,10 +67,15 @@ func TestInsertAndDispatch_lookupAfterTheProcessors(t *testing.T) {
 	}
 	proc := func(git.Commit, *protocol.Message, protocol.RepoID, string) { steps.add("processor") }
 	gc := git.Commit{Hash: commit.Hash[:12], Author: "Signer", Email: "signer@example.com", Message: "signed", Timestamp: time.Now()}
-	if _, err := insertAndDispatch(dir, "https://order.lookup.example/team/repo", []git.Commit{gc}, func(git.Commit) string { return "main" }, []CommitProcessor{proc}); err != nil {
+	const repoURL = protocol.RepoID("https://order.lookup.example/team/repo")
+	if _, err := insertAndDispatch(dir, repoURL, []git.Commit{gc}, func(git.Commit) string { return "main" }, []CommitProcessor{proc}); err != nil {
 		t.Fatalf("insertAndDispatch() error = %v", err)
 	}
-	if !slices.Contains(steps.steps, "forge") || steps.steps[0] != "processor" {
-		t.Errorf("steps = %v, want the processor before the first forge request", steps.steps)
+	if !slices.Equal(steps.steps, []string{"processor"}) {
+		t.Errorf("steps of the ingest = %v, want the processor and no forge request", steps.steps)
+	}
+	identity.CheckRepository(dir, repoURL)
+	if !slices.Contains(steps.steps, "forge") {
+		t.Errorf("steps = %v, want the forge request of the identity pass", steps.steps)
 	}
 }

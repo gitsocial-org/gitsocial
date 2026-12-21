@@ -22,8 +22,8 @@ func markSource(ws gitmsg.Workspace, cacheDir string) site.MarkSource {
 		if _, err := SyncWorkspaceLocal(ws); err != nil {
 			log.Warn("sync the workspace for the signature records", "error", err)
 		}
-		// The candidates are dropped, so the push sends no request.
-		_, _ = identity.BackfillSignerKeys(ws.Dir, ws.RepoURL)
+		// The backfill sends no request.
+		identity.BackfillSignerKeys(ws.Dir, ws.RepoURL)
 	})
 	return func(repo protocol.RepoID) (map[string]site.Mark, error) {
 		readKeys()

@@ -47,8 +47,7 @@ func keepUnfetched(gitCommits []git.Commit, unfetchedHashes []string) []git.Comm
 	return kept
 }
 
-// insertAndDispatch inserts new commits under the branch branchOf gives each
-// one, verifies their signers, runs the processors over them, then checks the waiting signatures.
+// insertAndDispatch inserts new commits under the branch branchOf gives each one, with their signer keys, and runs the processors over them.
 func insertAndDispatch(storageDir string, repoURL protocol.RepoID, newGitCommits []git.Commit, branchOf func(git.Commit) string, processors []CommitProcessor) (int, error) {
 	newHashes := make([]string, len(newGitCommits))
 	for i, gc := range newGitCommits {
@@ -56,7 +55,6 @@ func insertAndDispatch(storageDir string, repoURL protocol.RepoID, newGitCommits
 	}
 	signerKeys, lookedUp := lookupSignerKeys(storageDir, repoURL, newHashes)
 	newCommits := make([]cache.Commit, 0, len(newGitCommits))
-	candidates := make([]identity.VerifyCandidate, 0, len(newGitCommits))
 	for _, gc := range newGitCommits {
 		var signerPtr *string
 		var signer string
@@ -74,22 +72,11 @@ func insertAndDispatch(storageDir string, repoURL protocol.RepoID, newGitCommits
 			Timestamp:   gc.Timestamp,
 			SignerKey:   signerPtr,
 		})
-		if signer != "" && gc.Email != "" {
-			candidates = append(candidates, identity.VerifyCandidate{
-				RepoURL:   repoURL,
-				Hash:      gc.Hash,
-				SignerKey: signer,
-				Email:     gc.Email,
-			})
-		}
 	}
 
 	if err := cache.InsertCommits(newCommits); err != nil {
 		return 0, err
 	}
-
-	identity.VerifyCandidates(candidates, 4)
-	backfillRepoSignerKeys(storageDir, repoURL)
 
 	for _, gc := range newGitCommits {
 		msg := protocol.ParseMessage(gc.Message)
@@ -97,8 +84,6 @@ func insertAndDispatch(storageDir string, repoURL protocol.RepoID, newGitCommits
 			proc(gc, msg, repoURL, branchOf(gc))
 		}
 	}
-	resolveRepoWaiting(storageDir, repoURL)
-
 	return len(newCommits), nil
 }
 
@@ -187,23 +172,6 @@ func preferContentBranches(storageDir string, commits []git.Commit) []git.Commit
 		out[i] = gc
 	}
 	return out
-}
-
-// backfillRepoSignerKeys retries the rows a failed signer lookup left NULL, in batches until none is left or the time limit is over, and feeds each key it finds to the verifier.
-func backfillRepoSignerKeys(storageDir string, repoURL protocol.RepoID) {
-	if storageDir == "" || repoURL == "" {
-		return
-	}
-	updated, candidates := identity.BackfillSignerKeys(storageDir, repoURL)
-	if updated > 0 {
-		log.Debug("backfilled signer keys", "repo", repoURL, "count", updated, "candidates", len(candidates))
-	}
-	identity.VerifyCandidates(candidates, 4)
-}
-
-// resolveRepoWaiting checks the waiting signatures of the repository and feeds each key it finds to the verifier.
-func resolveRepoWaiting(storageDir string, repoURL protocol.RepoID) {
-	identity.VerifyCandidates(identity.ResolveWaiting(storageDir, repoURL), 4)
 }
 
 // lookupSignerKeys returns the signer key of each commit that has one, and false when the read fails, so the rows stay NULL and the backfill retries them.

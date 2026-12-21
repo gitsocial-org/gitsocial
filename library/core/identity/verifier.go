@@ -333,7 +333,7 @@ func loadBindings(email, signerKey string) []Binding {
 	return rows
 }
 
-// VerifyBinding checks a pair against the forge sources of the repository for id verify: the stored key blocks, then the commits API for the commit, also after a denial and a "no answer" row; a known positive forge row sends no request, and a repository with no forge adapter gets no row.
+// VerifyBinding checks a pair against the forge sources of the repository for id verify, by the full hash of its commit, and gives the unverified binding with no request for another hash: the stored key blocks, then the commits API for the commit, also after a denial and a "no answer" row; a known positive forge row sends no request, and a repository with no forge adapter gets no row.
 func VerifyBinding(signerKey, email string, repoURL protocol.RepoID, sha string) (*Binding, error) {
 	signerKey = strings.TrimSpace(signerKey)
 	email = NormalizeEmail(email)
@@ -346,7 +346,9 @@ func VerifyBinding(signerKey, email string, repoURL protocol.RepoID, sha string)
 	}
 	host := hostOf(repoURL)
 	f, owner, repoName, err := forge.LookupForRepo(string(repoURL))
-	if err != nil || f == nil || owner == "" || repoName == "" {
+	// A hash that is not 40 hex characters, such as one of a SHA-256 repository, gets no forge request.
+	fullHash := len(sha) == 40 && strings.Trim(strings.ToLower(sha), "0123456789abcdef") == ""
+	if err != nil || f == nil || owner == "" || repoName == "" || !fullHash {
 		return &Binding{KeyFingerprint: NormalizeSignerKey(signerKey), Email: email, ResolvedAt: time.Now().UTC()}, nil
 	}
 
