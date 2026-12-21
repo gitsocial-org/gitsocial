@@ -32,12 +32,12 @@ func sourceRank(s Source) int {
 	return 0
 }
 
-// Attestations returns the fact of each commit of the repository with a signer key, by its hash of the cache: attested when a positive binding of the key (IsVerifiedCommit) names its git author email, else denied by a negative dns row of the pair with the domain source on, else forge_signed when its key equals the key of a forge_signed row; no entry for each other commit.
+// Attestations returns the fact of each commit of the repository with a signer key, by its hash of the cache: attested when a positive binding of a key that is no forge key (IsVerifiedCommit) names its git author email, else denied by a negative dns row of the pair with the domain source on, else forge_signed when its key equals the key of a forge_signed row; no entry for each other commit.
 func Attestations(repoURL protocol.RepoID) (map[string]Attestation, error) {
 	dnsFilter, dnsArgs := dnsSourceFilter()
 	dnsFilter = strings.Replace(dnsFilter, " AND source", " AND b.source", 1)
 	query := `WITH pairs AS MATERIALIZED (SELECT k.signer_key AS signer_key, b.email, b.source, b.forge_host, b.verified
-		  FROM (SELECT DISTINCT signer_key FROM core_commits WHERE repo_url = ?1 AND signer_key IS NOT NULL AND signer_key != '') k
+		  FROM (SELECT DISTINCT cc.signer_key FROM core_commits cc WHERE cc.repo_url = ?1 AND cc.signer_key IS NOT NULL AND cc.signer_key != '' AND NOT ` + forgeKeyMatch("cc.signer_key") + `) k
 		  JOIN core_verified_bindings b
 		    ON k.signer_key = b.key_fingerprint
 		    OR (length(b.key_fingerprint) >= 16 AND k.signer_key LIKE '%' || b.key_fingerprint)

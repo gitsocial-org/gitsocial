@@ -10,10 +10,10 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
-// VerifyNow checks the pair of a commit against the forge sources and, when no forge attests it and the domain source is on, asks the host of the email and the parent of a mail subdomain with no document, then writes the dns row of a changed result; with no answer it keeps a positive row, and with none it returns the error "no answer from <host>".
+// VerifyNow checks the pair of a commit against the forge sources and, when no forge attests it, the key is no forge key and the domain source is on, asks the host of the email and the parent of a mail subdomain with no document, then writes the dns row of a changed result; with no answer it keeps a positive row, and with none it returns the error "no answer from <host>".
 func VerifyNow(signerKey, email string, commit protocol.CommitKey) (*Binding, error) {
 	b, err := VerifyBinding(signerKey, email, commit.RepoURL, commit.Hash)
-	if err != nil || b.Verified || !dnsEnabled.Load() {
+	if err != nil || b.Verified || !dnsEnabled.Load() || isForgeKey(signerKey) {
 		return b, err
 	}
 	signerKey, email = NormalizeSignerKey(signerKey), NormalizeEmail(email)

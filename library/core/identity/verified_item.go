@@ -54,12 +54,12 @@ func VerifiedItemBatch(items []protocol.CommitKey) map[protocol.CommitKey]ItemMa
 	return out
 }
 
-// boundEmails returns the SQL expression of the emails, one on each line, of the positive bindings of the signer key column, and its arguments.
+// boundEmails returns the SQL expression of the emails, one on each line, of the positive bindings of the signer key column, none for a forge key, and its arguments.
 func boundEmails(column string) (string, []any) {
 	dnsFilter, dnsArgs := dnsSourceFilter()
 	dnsFilter = strings.Replace(dnsFilter, " AND source", " AND b.source", 1)
 	return `COALESCE((SELECT group_concat(b.email, char(10)) FROM core_verified_bindings b
-		WHERE b.verified = 1 AND ` + column + ` != ''
+		WHERE b.verified = 1 AND ` + column + ` != '' AND NOT ` + forgeKeyMatch(column) + `
 		  AND (` + column + ` = b.key_fingerprint
 		       OR (length(b.key_fingerprint) >= 16 AND ` + column + ` LIKE '%' || b.key_fingerprint)
 		       OR (length(` + column + `) >= 16 AND b.key_fingerprint LIKE '%' || ` + column + `))` + dnsFilter + `), '')`, dnsArgs

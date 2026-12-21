@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -47,7 +48,7 @@ func CheckForges(dir string, repoURL protocol.RepoID) {
 	checkForges(ctx, dir, repoURL)
 }
 
-// checkForges is CheckForges in the context; it does nothing for a host with no forge adapter or with a "no answer" row younger than 1 hour, and it ends at no answer and after 5 pairs with no found commit.
+// checkForges is CheckForges in the context; it does nothing for a host with no forge adapter or with a "no answer" row younger than 1 hour, it first gets the block of the signing login so that no pair of a forge key is asked, and it ends at no answer and after 5 pairs with no found commit.
 func checkForges(ctx context.Context, dir string, repoURL protocol.RepoID) {
 	f, owner, repoName, err := forge.LookupForRepo(string(repoURL))
 	if err != nil || f == nil || owner == "" || repoName == "" {
@@ -55,6 +56,9 @@ func checkForges(ctx context.Context, dir string, repoURL protocol.RepoID) {
 	}
 	host := hostOf(repoURL)
 	if hostGaveNoAnswer(host) {
+		return
+	}
+	if login := strings.ToLower(f.SigningLogin()); login != "" && loginBlock(ctx, f, strings.ToLower(f.Host()), login, "") == loginStop {
 		return
 	}
 	due, err := forgeDuePairs(dir, repoURL, host, time.Now())

@@ -105,12 +105,36 @@ func NormalizeSignerKey(s string) string {
 	return strings.ToUpper(s)
 }
 
+// forgeKeyMatch returns the SQL condition that the key expression names the key of a forge_signed row, the same key or an end of 16 characters or more of it, as matchesFingerprint compares two keys; the empty email reads the rows by the email index.
+func forgeKeyMatch(key string) string {
+	return `EXISTS (SELECT 1 FROM core_verified_bindings f WHERE f.email = '' AND f.source = '` + string(SourceForgeSigned) + `' AND f.verified = 1
+		AND (` + key + ` = f.key_fingerprint
+		     OR (length(f.key_fingerprint) >= 16 AND ` + key + ` LIKE '%' || f.key_fingerprint)
+		     OR (length(` + key + `) >= 16 AND f.key_fingerprint LIKE '%' || ` + key + `)))`
+}
+
+// isForgeKey reports whether the signer key is a key that a forge signs commits with, by forgeKeyMatch; such a key makes no pair with an email.
+func isForgeKey(signerKey string) bool {
+	signerKey = NormalizeSignerKey(signerKey)
+	if signerKey == "" {
+		return false
+	}
+	found, err := cache.QueryLocked(func(db *sql.DB) (bool, error) {
+		var found bool
+		return found, db.QueryRow(`SELECT `+forgeKeyMatch("?1"), signerKey).Scan(&found)
+	})
+	if err != nil {
+		log.Debug("read the forge_signed rows", "error", err)
+	}
+	return found
+}
+
 // IsVerified returns true when a positive verified binding exists in the cache
-// for the given (signer key, email) pair. Empty inputs return false.
+// for the given (signer key, email) pair. Empty inputs and a forge key return false.
 func IsVerified(signerKey, email string) bool {
 	signerKey = NormalizeSignerKey(signerKey)
 	email = NormalizeEmail(email)
-	if signerKey == "" || email == "" {
+	if signerKey == "" || email == "" || isForgeKey(signerKey) {
 		return false
 	}
 	dnsFilter, dnsArgs := dnsSourceFilter()
@@ -134,7 +158,7 @@ func IsVerified(signerKey, email string) bool {
 }
 
 // FindUserSignerKey returns the signer_key of the most recent signed commit
-// authored by the given email in the given repo, or "" if none. Used by the
+// authored by the given email in the given repo whose key is no forge key, or "" if none. Used by the
 // TUI Identity view to look up the user's own binding without guessing the
 // fingerprint format from raw git config.
 func FindUserSignerKey(repoURL protocol.RepoID, email string) string {
@@ -145,10 +169,10 @@ func FindUserSignerKey(repoURL protocol.RepoID, email string) string {
 	key, err := cache.QueryLocked(func(db *sql.DB) (string, error) {
 		var sk sql.NullString
 		err := db.QueryRow(`
-			SELECT signer_key FROM core_commits
-			WHERE repo_url = ? AND LOWER(author_email) = ?
-			  AND signer_key IS NOT NULL AND signer_key != ''
-			ORDER BY timestamp DESC LIMIT 1`, repoURL, email).Scan(&sk)
+			SELECT c.signer_key FROM core_commits c
+			WHERE c.repo_url = ? AND LOWER(c.author_email) = ?
+			  AND c.signer_key IS NOT NULL AND c.signer_key != '' AND NOT `+forgeKeyMatch("c.signer_key")+`
+			ORDER BY c.timestamp DESC LIMIT 1`, repoURL, email).Scan(&sk)
 		if err != nil {
 			return "", err
 		}
@@ -164,7 +188,7 @@ func FindUserSignerKey(repoURL protocol.RepoID, email string) string {
 }
 
 // IsVerifiedCommit returns true when the commit's stored signer key is bound
-// to the author email via a positive verified record. The single SQL roundtrip
+// to the author email via a positive verified record, and is no forge key. The single SQL roundtrip
 // is suitable for per-card render lookups.
 func IsVerifiedCommit(commit protocol.CommitKey, email string) bool {
 	if commit.RepoURL == "" || commit.Hash == "" || email == "" {
@@ -188,7 +212,7 @@ func IsVerifiedCommit(commit protocol.CommitKey, email string) bool {
 			 AND (c.signer_key = b.key_fingerprint
 			      OR (length(b.key_fingerprint) >= 16 AND c.signer_key LIKE '%' || b.key_fingerprint)
 			      OR (length(c.signer_key) >= 16 AND b.key_fingerprint LIKE '%' || c.signer_key))` + dnsFilter + `
-			WHERE c.repo_url = ? AND c.hash = ? AND c.signer_key IS NOT NULL
+			WHERE c.repo_url = ? AND c.hash = ? AND c.signer_key IS NOT NULL AND NOT ` + forgeKeyMatch("c.signer_key") + `
 			LIMIT 1`
 		// dnsArgs slot in between b.email and c.repo_url
 		if len(dnsArgs) > 0 {
@@ -204,11 +228,11 @@ func IsVerifiedCommit(commit protocol.CommitKey, email string) bool {
 	return err == nil && found
 }
 
-// LookupBinding returns the best stored binding for display: a positive row of each age, forge_api before forge_gpg before dns, else the latest negative row younger than 1 hour, else nil.
+// LookupBinding returns the best stored binding for display: a positive row of each age, forge_api before forge_gpg before dns, else the latest negative row younger than 1 hour, else nil; a forge key has none.
 func LookupBinding(signerKey, email string) *Binding {
 	signerKey = NormalizeSignerKey(signerKey)
 	email = NormalizeEmail(email)
-	if signerKey == "" || email == "" {
+	if signerKey == "" || email == "" || isForgeKey(signerKey) {
 		return nil
 	}
 	var rows []Binding
@@ -335,7 +359,7 @@ func loadBindings(email, signerKey string) []Binding {
 	return rows
 }
 
-// VerifyBinding checks a pair against the forge sources of the repository for id verify, by the full hash of its commit, and gives the unverified binding with no request for another hash: the stored key blocks, then the commits API for the commit, also after a denial and a "no answer" row; a known positive forge row sends no request, and a repository with no forge adapter gets no row.
+// VerifyBinding checks a pair against the forge sources of the repository for id verify, by the full hash of its commit, and gives the unverified binding with no request for another hash and for a forge key: the stored key blocks, then the commits API for the commit, also after a denial and a "no answer" row; a known positive forge row sends no request, and a repository with no forge adapter gets no row.
 func VerifyBinding(signerKey, email string, repoURL protocol.RepoID, sha string) (*Binding, error) {
 	signerKey = strings.TrimSpace(signerKey)
 	email = NormalizeEmail(email)
@@ -343,6 +367,9 @@ func VerifyBinding(signerKey, email string, repoURL protocol.RepoID, sha string)
 		return nil, fmt.Errorf("signer key and email are required")
 	}
 
+	if isForgeKey(signerKey) {
+		return &Binding{KeyFingerprint: NormalizeSignerKey(signerKey), Email: email, ResolvedAt: time.Now().UTC()}, nil
+	}
 	if known := knownForgeBinding(signerKey, email); known != nil {
 		return known, nil
 	}

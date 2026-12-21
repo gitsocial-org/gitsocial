@@ -185,7 +185,7 @@ func lookupKeyID(ctx context.Context, dir string, repoURL protocol.RepoID, signe
 	return true
 }
 
-// lookupSample asks the commits API for the sample commit and the block of the login that it names; next is true when the answer deletes the waiting row of the commit, and stop when the lookups of the call end.
+// lookupSample asks the commits API for the sample commit and the block of the login that it names, and writes no forge_api row of a forge key; next is true when the answer deletes the waiting row of the commit, and stop when the lookups of the call end.
 func lookupSample(ctx context.Context, f forge.Forge, dir string, repoURL protocol.RepoID, owner, repoName string, sample waitingCommit) (next, stop bool) {
 	host, commit := hostOf(repoURL), protocol.CommitKey{RepoURL: repoURL, Hash: sample.hash}
 	cv, err := f.FetchCommitVerification(ctx, owner, repoName, sample.hash)
@@ -216,7 +216,7 @@ func lookupSample(ctx context.Context, f forge.Forge, dir string, repoURL protoc
 	}
 	signed := map[string]string{}
 	defer writeForgeSigned(signed)
-	if fingerprint, _, err := checkStored(raws[0], signed); err == nil && fingerprint != "" {
+	if fingerprint, _, err := checkStored(raws[0], signed); err == nil && fingerprint != "" && signed[fingerprint] == "" && !isForgeKey(fingerprint) {
 		storeBinding(&Binding{KeyFingerprint: fingerprint, Email: NormalizeEmail(sample.email), Source: SourceForgeAPI, ForgeHost: host, ForgeAccount: cv.AccountID, ResolvedAt: time.Now().UTC(), Verified: true})
 	}
 	return false, false

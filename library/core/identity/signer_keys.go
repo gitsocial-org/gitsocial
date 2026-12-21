@@ -264,6 +264,12 @@ func checkStored(raw git.RawCommit, signed map[string]string) (string, bool, err
 	return checkWithStoredBlocks(raw, signed)
 }
 
+// isSigningLogin reports whether the login is the signing login of the forge of the host.
+func isSigningLogin(host, login string) bool {
+	f := forge.Lookup(host)
+	return f != nil && f.SigningLogin() != "" && strings.EqualFold(f.SigningLogin(), login)
+}
+
 // checkWithStoredBlocks checks the signature of the commit with each stored key block that has its key id, and returns the fingerprint of the first good check and whether a block was stored; a good check with the block of a signing login adds its key and forge host to signed.
 func checkWithStoredBlocks(raw git.RawCommit, signed map[string]string) (string, bool, error) {
 	keyID, err := forge.SignatureKeyID(raw.Signature)
@@ -276,7 +282,7 @@ func checkWithStoredBlocks(raw git.RawCommit, signed map[string]string) (string,
 	}
 	for _, b := range blocks {
 		if fingerprint, err := forge.VerifySignature(b[2], raw.Payload, raw.Signature); err == nil {
-			if f := forge.Lookup(b[0]); f != nil && f.SigningLogin() != "" && strings.EqualFold(f.SigningLogin(), b[1]) {
+			if isSigningLogin(b[0], b[1]) {
 				signed[fingerprint] = b[0]
 			}
 			return fingerprint, true, nil
@@ -378,7 +384,7 @@ func storedBlocks(keyID string) ([][3]string, error) {
 	})
 }
 
-// storeForgeBlock replaces the stored key block of the login on the host: one row for each key and subkey, or one row with no fingerprint for a block with no key or that does not parse.
+// storeForgeBlock replaces the stored key block of the login on the host: one row for each key and subkey, or one row with no fingerprint for a block with no key or that does not parse; each key of the block of a signing login gets its forge_signed row.
 func storeForgeBlock(host, login, block string) error {
 	var fingerprints []string
 	if strings.TrimSpace(block) != "" {
@@ -405,9 +411,16 @@ func storeForgeBlock(host, login, block string) error {
 		if _, err := tx.Exec(`DELETE FROM core_forge_keys WHERE forge_host = ? AND login = ?`, host, login); err != nil {
 			return fmt.Errorf("delete the key block of %s: %w", login, err)
 		}
+		signing := isSigningLogin(host, login)
 		for _, fingerprint := range fingerprints {
 			if _, err := tx.Exec(`INSERT OR REPLACE INTO core_forge_keys (forge_host, login, fingerprint, key_block, fetched_at) VALUES (?, ?, ?, ?, ?)`, host, login, fingerprint, block, now); err != nil {
 				return fmt.Errorf("store the key block of %s: %w", login, err)
+			}
+			if !signing || fingerprint == "" {
+				continue
+			}
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO core_verified_bindings (key_fingerprint, email, source, forge_host, verified, resolved_at) VALUES (?, '', ?, ?, 1, ?)`, fingerprint, string(SourceForgeSigned), host, now); err != nil {
+				return fmt.Errorf("write the forge_signed row of %s: %w", fingerprint, err)
 			}
 		}
 		return tx.Commit()

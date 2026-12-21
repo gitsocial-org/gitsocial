@@ -60,10 +60,11 @@ func CheckDomains(repoURL protocol.RepoID) {
 	}
 }
 
-// repositoryPairs returns each distinct pair of signer key and normalized author email of the commits of a repository, stale rows also.
+// repositoryPairs returns each distinct pair of signer key and normalized author email of the commits of a repository, stale rows also; a forge key makes no pair.
 func repositoryPairs(repoURL protocol.RepoID) ([][2]string, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([][2]string, error) {
-		rows, err := db.Query(`SELECT DISTINCT signer_key, LOWER(author_email) FROM core_commits WHERE repo_url = ? AND signer_key IS NOT NULL AND signer_key != ''`, repoURL)
+		rows, err := db.Query(`SELECT DISTINCT c.signer_key, LOWER(c.author_email) FROM core_commits c
+			WHERE c.repo_url = ? AND c.signer_key IS NOT NULL AND c.signer_key != '' AND NOT `+forgeKeyMatch("c.signer_key"), repoURL)
 		if err != nil {
 			return nil, fmt.Errorf("query the pairs: %w", err)
 		}
