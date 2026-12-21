@@ -295,7 +295,9 @@ async function main() {
   GS.setSiteChecks(new Map([[sha("c0"), adaCheck], [sha("c1"), adaCheck]]));
   const glyphs = (node) => textOf(node).split("⚿").length - 1;
   eq([glyphs((await GS.tagDetail(ctx, "v0.1"))[0]), glyphs((await GS.tagDetail(ctx, "v0.2"))[0])], [0, 0], "the page of a lightweight tag and of an annotated tag shows no signature mark");
-  eq(findClass((await GS.graphView(ctx))[0], "mark").length, 2, "a row of the graph shows the signature mark of its commit");
+  const signedGraph = (await GS.graphView(ctx))[0];
+  eq(findClass(signedGraph, "mark").map((m) => [m.tagName, m.getAttribute("href")]), [["A", "#commit:" + sha("c1") + "@"], ["A", "#commit:" + sha("c0") + "@"]], "a row of the graph shows the signature mark of its commit, a link to the commit page");
+  eq(findClass(signedGraph, "graph-row-text").map(textOf).filter((t) => t.includes("ada@example.com")), [], "a row of the graph holds no email of the mark");
   GS.setSiteChecks(new Map());
 
   const log = (await GS.branchLogView(ctx, "trunk"))[0];

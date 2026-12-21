@@ -119,7 +119,7 @@ func TestSiteAssets_oneQuoteBox(t *testing.T) {
 	}
 }
 
-// TestSiteAssets_oneMark: only markEl writes the glyph of a mark and the class mark, withoutBadge alone matches the glyph to remove it, and only the author line, the edited bit, the adopter bit and the rows of the marks call markEl, so each mark of the app has one builder and one rule of who it names.
+// TestSiteAssets_oneMark: only markEl writes the glyph of a mark and the class mark, withoutBadge alone matches the glyph to remove it, only the author line, the edited bit, the adopter bit and the rows of the marks call markEl, and only markStatement writes the statement of a record, which only markEl and markRows call, so the title of each mark is the text of its row.
 func TestSiteAssets_oneMark(t *testing.T) {
 	names, err := filepath.Glob(filepath.Join("assets", "*.*"))
 	if err != nil {
@@ -128,9 +128,13 @@ func TestSiteAssets_oneMark(t *testing.T) {
 	glyph := regexp.MustCompile(`(?i)⚿|\\u26bf|\\u\{26bf\}|&#x26bf;|&#9919;|\\26bf`)
 	writes := regexp.MustCompile("class: [\"'`](?:[^\"'`\n]*\\s)?mark[\\s\"'`]")
 	call := regexp.MustCompile(`\bmarkEl\(`)
+	statement := regexp.MustCompile(`checked the signature`)
+	statementCall := regexp.MustCompile(`\bmarkStatement\(`)
 	render, _ := os.ReadFile(filepath.Join("assets", "gs-render.js"))
-	if s, _ := siteAssetFuncSpan(string(render), "markEl"); s < 0 {
-		t.Fatal("gs-render.js has no function markEl")
+	for _, f := range []string{"markEl", "markStatement"} {
+		if s, _ := siteAssetFuncSpan(string(render), f); s < 0 {
+			t.Fatalf("gs-render.js has no function %s", f)
+		}
 	}
 	inFunc := func(src, name string, at int) bool {
 		start, end := siteAssetFuncSpan(src, name)
@@ -169,6 +173,19 @@ func TestSiteAssets_oneMark(t *testing.T) {
 			}
 			if !in("gs-render.js", m[0], "authorLine", "editedBit", "adopterBit", "markRows") {
 				t.Errorf("%s:%d calls markEl outside the author line, the edited bit, the adopter bit and the rows of the marks", base, siteAssetLine(src, m[0]))
+			}
+		}
+		for _, m := range statement.FindAllStringIndex(src, -1) {
+			if !in("gs-render.js", m[0], "markStatement") {
+				t.Errorf("%s:%d writes the statement of a record outside markStatement; give the text with markStatement", base, siteAssetLine(src, m[0]))
+			}
+		}
+		for _, m := range statementCall.FindAllStringIndex(src, -1) {
+			if strings.HasSuffix(src[:m[0]], "function ") {
+				continue
+			}
+			if !in("gs-render.js", m[0], "markEl", "markRows") {
+				t.Errorf("%s:%d calls markStatement outside markEl and markRows", base, siteAssetLine(src, m[0]))
 			}
 		}
 	}

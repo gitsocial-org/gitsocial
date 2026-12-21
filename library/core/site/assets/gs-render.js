@@ -108,12 +108,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return el("a", Object.assign(authorAttrs(label, email), { href: searchHref("author", email) }), [label]);
   }
 
-  // authorLine builds the one author line: the author ({name, email, plain, check}) with the mark of its check, or none, then each bit after " · " or after its own sep, as the bits of site_pages_html.go; box is the container, a span.meta by default.
-  function authorLine(author, bits, box) {
+  // authorLine builds the one author line: the author ({name, email, plain, check}) with the mark of its check, or none, then each bit after " · " or after its own sep, as the bits of site_pages_html.go; box is the container, a span.meta by default, and page the route the mark links, none for a plain mark.
+  function authorLine(author, bits, box, page) {
     const line = box || el("span", { class: "meta" }, []);
     let first = !author;
     if (author) line.append(author.plain ? authorSpan(author.name, author.email) : authorEl(author.name, author.email));
-    const mark = author ? markEl(author.check, author.email, authorLabel(author.name, author.email)) : null;
+    const mark = author ? markEl(author.check, author.email, page) : null;
     if (mark) line.append(" ", mark);
     for (const b of bits) {
       if (!b) continue;
@@ -125,25 +125,27 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return line;
   }
 
-  // MARK_TITLE is the title and the label of the mark of a signature that the push checked.
-  const MARK_TITLE = "signature checked at the push";
+  // markStatement gives the statement of a check with no glyph, the title and the label of its mark and the text of its row.
+  function markStatement(check) {
+    const address = check.email.trim();
+    const host = check.source === "dns" ? address.slice(address.lastIndexOf("@") + 1) : check.host;
+    return "<" + address + ">: " + (check.by || "the pusher") + " checked the signature on " + check.on + ", with the key that " + host + " gave for this address.";
+  }
 
-  // markEl gives the mark of a check after the name of the person with the email: the glyph, then the email of the record unless label shows it; null when the email is not the person of the record.
-  function markEl(check, email, label) {
+  // markEl gives the mark of a check after the name of the person with the email: the glyph with its statement as the title and the label, a link to page, or a plain glyph with no page; null when the email is not the person of the record.
+  function markEl(check, email, page) {
     if (!check || !GSR.samePerson(email, check.email)) return null;
-    const glyph = el("span", { role: "img", title: MARK_TITLE, "aria-label": MARK_TITLE }, ["\u26bf"]);
-    return el("span", { class: "mark" }, GSR.samePerson(label, check.email) ? [glyph] : [glyph, " <" + check.email.trim() + ">"]);
+    const statement = markStatement(check);
+    const attrs = page ? { class: "mark", href: page } : { class: "mark", role: "img" };
+    return el(page ? "a" : "span", Object.assign(attrs, { title: statement, "aria-label": statement }), ["\u26bf"]);
   }
 
   // markRows gives the row of each mark that shows, {check, email} each, as the item page and the commit page show them after their definition rows.
   function markRows(shown) {
     const rows = [];
     for (const m of shown) {
-      const mark = markEl(m.check, m.email, "");
-      if (!mark) continue;
-      const address = m.check.email.trim();
-      const host = m.check.source === "dns" ? address.slice(address.lastIndexOf("@") + 1) : m.check.host;
-      rows.push(el("div", { class: "meta" }, [mark, ": " + (m.check.by || "the pusher") + " checked the signature on " + m.check.on + ", with the key that " + host + " gave for this address."]));
+      const mark = markEl(m.check, m.email);
+      if (mark) rows.push(el("div", { class: "meta" }, [mark, " " + markStatement(m.check)]));
     }
     return rows;
   }
@@ -192,16 +194,16 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return authorAvatar(name === "unknown" ? "" : name, effectiveAuthorEmail(item.commit, item.header));
   }
 
-  // editedBit returns the meta row's edited marker, the edit's precise time in its title, with the mark of the check of the editor.
-  function editedBit(editorName, when, editorEmail, check) {
-    const mark = editorName ? markEl(check, editorEmail, editorName) : null;
+  // editedBit returns the meta row's edited marker, the edit's precise time in its title, with the mark of the check of the editor, a link to page when it is given.
+  function editedBit(editorName, when, editorEmail, check, page) {
+    const mark = editorName ? markEl(check, editorEmail, page) : null;
     return el("span", { class: "edited", title: preciseTime(when) }, [editorName ? "edited by " + editorName : "edited"].concat(mark ? [" ", mark] : []));
   }
 
-  // adopterBit gives the bit of the person who adopted a copy, the git author of its first commit, with the mark of its check; null with no mark.
-  function adopterBit(check, first) {
+  // adopterBit gives the bit of the person who adopted a copy, the git author of its first commit, with the mark of its check, a link to page when it is given; null with no mark.
+  function adopterBit(check, first, page) {
     const name = authorLabel(first && first.authorName, first && first.authorEmail);
-    const mark = markEl(check, first && first.authorEmail, name);
+    const mark = markEl(check, first && first.authorEmail, page);
     return mark ? { sep: " ", node: el("span", { class: "adopted" }, ["by " + name, " ", mark]) } : null;
   }
 
@@ -575,21 +577,23 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return container;
   }
 
-  // metaRow renders an item's author line: the author with its mark and an optional verb, the time and hash link, then its edited marker and the bits of a copy.
-  function metaRow(item, branch, verb) {
+  // metaRow renders an item's author line: the author with its mark and an optional verb, the time and hash link, then its edited marker and the bits of a copy; plain gives each mark with no link.
+  function metaRow(item, branch, verb, plain) {
     const c = item.commit;
     const h = item.header || {};
     const when = item.effectiveTime || c.authorTime;
     const author = authorLabel(item.author, c.authorName || c.authorEmail);
     const marks = item.marks || {};
     const adopted = adoptedBit(h.adopts);
+    const page = commitRef(c.hash, branch);
+    const markPage = plain ? null : page;
     return authorLine({ name: author, email: effectiveAuthorEmail(c, h), check: marks.author }, [
       verb ? { sep: " " + verb + " · ", node: timeEl(when) } : timeEl(when),
-      el("a", { class: "hash", href: commitRef(c.hash, branch) }, [c.short]),
-      item.edited ? editedBit(item.editorName, item.editedTime || when, item.editorEmail, marks.editor) : null,
+      el("a", { class: "hash", href: page }, [c.short]),
+      item.edited ? editedBit(item.editorName, item.editedTime || when, item.editorEmail, marks.editor, markPage) : null,
       adopted,
-      adopted ? adopterBit(marks.adopter, c) : null,
-    ]);
+      adopted ? adopterBit(marks.adopter, c, markPage) : null,
+    ], null, markPage);
   }
 
   // markerBit words a lead chip, a state other than open or a marker, as a plain bit of the author line, like the edited marker.
@@ -1136,7 +1140,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const target = item._target;
     const ref = commitRef(target.commit.hash, item._branch);
     const head = cardHead(ref, item._subject || "(untitled)");
-    const row = metaRow(item, item._branch, ACTION_VERBS[item._action] || item._action);
+    // The mark is plain: the page of the edit commit shows no row of the mark.
+    const row = metaRow(item, item._branch, ACTION_VERBS[item._action] || item._action, true);
     const review = isBodyOnly(item, item._ext);
     const chips = chipRow(cardChips(review ? target.header : item.header, item._ext, ref), counts);
     const text = review ? item.content : subjectBody(item.content)[1];
@@ -1197,7 +1202,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return btn;
   }
 
-  // versionMetaRow renders a version's meta row with its marks, first the commit of the first version; the state pill rides the detail head, not this row.
+  // versionMetaRow renders a version's meta row with its plain marks, first the commit of the first version, at the top of the page that a mark would link; the state pill rides the detail head, not this row.
   function versionMetaRow(v, branch, glyph, first) {
     const when = v.effectiveTime || (v.commit && v.commit.authorTime);
     const email = v.authorEmail != null ? v.authorEmail : effectiveAuthorEmail(v.commit, v.header);
@@ -1515,6 +1520,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     wrap.append(el("h1", { class: "subject subject-commit" }, [subjectBody(c.content)[0]]));
     const header = c.gitmsg || null;
     const who = commitAuthor(c);
+    // The mark is plain: its link would open this page.
     const meta = authorLine(who, [
       timeEl(c.authorTime), el("a", { class: "hash", href: commitRef(c.hash, branch), title: c.hash }, [c.short]),
       ...c.parents.map((p) => ({ sep: " · parent ", node: el("a", { class: "hash", href: commitRef(p, branch) }, [p.slice(0, 12)]) })),
@@ -2664,7 +2670,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   function feedbackCard(fb, atLine, pr, fork) {
     const h = fb.header || {};
     const verdict = feedbackVerdict(h);
-    // A feedback card shows no editor, so an edit of another person removes its author mark.
+    // A feedback card shows no editor, so an edit of another person removes its author mark; the card is on the page of its pull request, so the mark is plain.
     const check = fb.marks && !fb.editorEmail ? fb.marks.author : null;
     const meta = authorLine({ name: fb.author || "unknown", email: effectiveAuthorEmail(fb.commit, fb.header), check }, [timeEl(fb.effectiveTime || (fb.commit && fb.commit.authorTime))]);
     const chips = feedbackChips(h, atLine, pr, fork);
@@ -4412,7 +4418,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const o = opts || {};
     const ref = commitRef(o.refSha || c.hash, name);
     const head = cardHead(ref, subjectBody(c.content)[0] || "(no message)");
-    const meta = authorLine(commitAuthor(c), [o.time || timeEl(c.authorTime), el("a", { class: "hash", href: ref }, [c.short])]);
+    const meta = authorLine(commitAuthor(c), [o.time || timeEl(c.authorTime), el("a", { class: "hash", href: ref }, [c.short])], null, ref);
     const chips = (o.chip && name ? [{ kind: "reference", icon: "⎇", label: name, href: "#branch:" + name }] : []).concat(tagChips(o.tags));
     const header = c.gitmsg || null;
     // A commit is the default thing of a repository, so its card carries no type glyph under the face.
@@ -4655,9 +4661,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const c = r.commit;
     const row = el("div", { class: "graph-row-text" }, []);
     for (const chip of graphRefChips(c.hash, decor)) row.append(chip);
-    row.append(el("a", { class: "hash mono", href: commitRef(c.hash, "") }, [c.short]));
-    row.append(el("a", { class: "graph-subject", href: commitRef(c.hash, "") }, [subjectBody(c.content)[0] || "(no message)"]));
-    row.append(authorLine(commitAuthor(c), [timeEl(c.authorTime)], el("span", { class: "meta graph-meta" }, [])));
+    const page = commitRef(c.hash, "");
+    row.append(el("a", { class: "hash mono", href: page }, [c.short]));
+    row.append(el("a", { class: "graph-subject", href: page }, [subjectBody(c.content)[0] || "(no message)"]));
+    row.append(authorLine(commitAuthor(c), [timeEl(c.authorTime)], el("span", { class: "meta graph-meta" }, []), page));
     return row;
   }
 

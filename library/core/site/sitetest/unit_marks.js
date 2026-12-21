@@ -35,6 +35,8 @@ const ok = (n, c, e) => { (c ? pass++ : fail++); console.log((c ? "PASS " : "FAI
 const tick = (ms) => new Promise((r) => setTimeout(r, ms || 20));
 const findClass = (node, cls, out = []) => { for (const c of (node && node._children) || []) { if (c && c.nodeType === 1) { if (c._cls.has(cls)) out.push(c); findClass(c, cls, out); } } return out; };
 const marks = () => findClass(viewNode, "mark").map(textOf);
+const markLinks = () => findClass(viewNode, "mark").map((m) => [m.tagName, textOf(m), m.getAttribute("href"), m.getAttribute("title"), m.getAttribute("aria-label")]);
+const statement = "<" + ANN + ">: pusher@example.test checked the signature on " + TODAY + ", with the key that github.com gave for this address.";
 const shown = () => findClass(viewNode, "card").length;
 // until waits for a condition of the view, at most two seconds.
 const until = async (cond) => { for (let i = 0; i < 100 && !cond(); i++) await tick(20); return cond(); };
@@ -59,7 +61,8 @@ async function main() {
   ok("the first route shows no mark before the file arrives", firstMarks === 0 && asked.includes(".gitsocial/site/verified.json"), String(firstMarks));
   late = {};
   ok("a file that arrives after the route started renders that route one more time with the marks", await until(() => marks().length === 1), marks().join(","));
-  ok("the second render uses the hash of the route and not the address", shown() === 2 && marks()[0] === "⚿ <ann@example.test>", shown() + " " + marks().join(","));
+  ok("the second render uses the hash of the route and not the address", shown() === 2 && marks().length === 1, shown() + " " + marks().join(","));
+  ok("the mark of a list is the glyph alone, a link to the item page with the statement of its record as the title and the label", JSON.stringify(markLinks()) === JSON.stringify([["A", "⚿", "#commit:" + hex("a1") + "@gitmsg/pm", statement, statement]]), JSON.stringify(markLinks()));
   ok("the second render keeps the entry of the page, which keeps its served title", global.document.title === "The served page", global.document.title);
   ok("the route shows no notice for the marks", findClass(viewNode, "notice").length === 0 && findClass(viewNode, "err").length === 0);
 
