@@ -323,19 +323,35 @@ func TestPush_newSignedCommitGetsItsRecord(t *testing.T) {
 	}
 }
 
-// checkForge is a forge of the test process that answers the commits API with its answer and counts its requests.
+// checkForge is a forge of the test process that answers the commits API with its answer and counts its requests; with a block, it signs as web-flow with the address noreply@<host> and gives the block of web-flow.
 type checkForge struct {
 	host     string
 	answer   func() (*forge.CommitVerification, error)
+	block    string
 	requests atomic.Int64
 }
 
-func (f *checkForge) Host() string         { return f.host }
-func (f *checkForge) SigningLogin() string { return "" }
-func (f *checkForge) SigningEmail() string { return "" }
+func (f *checkForge) Host() string { return f.host }
 
-func (f *checkForge) FetchGPGKeys(context.Context, string) (string, error) {
-	return "", forge.ErrNotFound
+func (f *checkForge) SigningLogin() string {
+	if f.block == "" {
+		return ""
+	}
+	return "web-flow"
+}
+
+func (f *checkForge) SigningEmail() string {
+	if f.block == "" {
+		return ""
+	}
+	return "noreply@" + f.host
+}
+
+func (f *checkForge) FetchGPGKeys(_ context.Context, user string) (string, error) {
+	if f.block == "" || user != f.SigningLogin() {
+		return "", forge.ErrNotFound
+	}
+	return f.block, nil
 }
 
 func (f *checkForge) FetchCommitVerification(context.Context, string, string, string) (*forge.CommitVerification, error) {
@@ -430,5 +446,58 @@ func TestPush_noCheckSendsNoRequest(t *testing.T) {
 	pushWithCache(t, dir, cacheDir, proxied, "bucket")
 	if n := requests.Load(); n == 0 {
 		t.Error("a push with no flag sent no request, so the test does not reach the check of the full push")
+	}
+}
+
+// bucketChecks returns the source, the host and the email of each record of the file of the bucket by full hash.
+func bucketChecks(t *testing.T, fixture *s3Fixture) map[string]string {
+	t.Helper()
+	body, ok := fixture.object(marksKey)
+	if !ok {
+		return nil
+	}
+	raw, err := objstore.BrotliDecompress(body)
+	if err != nil {
+		t.Fatalf("decompress %s: %v", marksKey, err)
+	}
+	var doc struct {
+		Checks []struct {
+			Source string `json:"source"`
+			Host   string `json:"host"`
+			Email  string `json:"email"`
+		} `json:"checks"`
+		Commits map[string]int `json:"commits"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("parse %s: %v: %s", marksKey, err, raw)
+	}
+	out := map[string]string{}
+	for hash, i := range doc.Commits {
+		c := doc.Checks[i]
+		out[hash] = c.Source + " " + c.Host + " <" + c.Email + ">"
+	}
+	return out
+}
+
+// TestPush_forgeSignedRecord: a push asks the block of the signing login for a merge commit that the forge signed and writes its record with the source forge_signed, the forge host and no email.
+func TestPush_forgeSignedRecord(t *testing.T) {
+	f := &checkForge{host: "forge-signed.example.test", answer: func() (*forge.CommitVerification, error) {
+		return nil, forge.ErrNotFound
+	}}
+	keyID := gpgTestKey(t)
+	out, err := exec.Command("gpg", "--armor", "--export", keyID).Output()
+	if err != nil {
+		t.Fatalf("gpg --export: %v", err)
+	}
+	f.block = string(out)
+	dir, cacheDir, fixture, env := inProcessBucket(t, f)
+	base := strings.TrimSpace(gitIn(t, dir, env, "rev-parse", "HEAD"))
+	side := strings.TrimSpace(gitIn(t, dir, env, "commit-tree", base+"^{tree}", "-p", base, "-m", "side"))
+	merged := strings.TrimSpace(gitIn(t, dir, append(env, "GNUPGHOME="+os.Getenv("GNUPGHOME"), "GIT_COMMITTER_EMAIL="+f.SigningEmail()), "-c", "gpg.format=openpgp", "-c", "user.signingkey="+keyID, "-c", "gpg.program=gpg", "commit-tree", base+"^{tree}", "-p", base, "-p", side, "-S", "-m", "merged on the forge"))
+	gitIn(t, dir, env, "update-ref", "refs/heads/main", merged)
+	sendRefs(t, dir, env)
+	mustRunCLI(t, dir, cacheDir, "push", "--site-only", "bucket")
+	if got, want := bucketChecks(t, fixture), "forge_signed "+f.host+" <>"; got[merged] != want || len(got) != 1 {
+		t.Errorf("records = %v, want %q of %s", got, want, merged)
 	}
 }

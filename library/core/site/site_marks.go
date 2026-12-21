@@ -87,7 +87,7 @@ func mergeSiteMarks(in passInputs) error {
 	return writeSiteMarks(in.client, in.prefix, mergeMarkRecords(records, facts, pushed, shared, complete, in.ws.Email, in.ws.Today), raw)
 }
 
-// mergeMarkRecords applies the record rule: an attested pushed commit gets the check of the pusher when its record is absent, older than 30 days, after today or of another email; a denial deletes a dns record; a record older than 90 days or more than one day after today ends; a record of a commit that no ref reaches ends only with a complete set.
+// mergeMarkRecords applies the record rule: an attested pushed commit gets the check of the pusher when its record is absent, older than 30 days, after today or of another email, a record of no email of another source; a denial deletes a dns record; a record older than 90 days or more than one day after today ends; a record of a commit that no ref reaches ends only with a complete set.
 func mergeMarkRecords(records map[string]siteMarkCheck, facts map[string]Mark, pushed []string, shared map[string]bool, complete bool, by, on string) map[string]siteMarkCheck {
 	next := make(map[string]siteMarkCheck, len(records))
 	for hash, check := range records {
@@ -109,7 +109,8 @@ func mergeMarkRecords(records map[string]siteMarkCheck, facts map[string]Mark, p
 			}
 			continue
 		}
-		if age, ok := markAgeDays(current.On, on); !has || !ok || age > siteMarkRenewDays || age < 0 || !resolve.SamePerson(current.Email, fact.Email) {
+		samePerson := resolve.SamePerson(current.Email, fact.Email) || (current.Email == "" && fact.Email == "" && current.Source == fact.Source)
+		if age, ok := markAgeDays(current.On, on); !has || !ok || age > siteMarkRenewDays || age < 0 || !samePerson {
 			next[hash] = siteMarkCheck{By: by, On: on, Source: fact.Source, Host: fact.Host, Email: fact.Email}
 		}
 	}

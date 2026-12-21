@@ -112,8 +112,18 @@ func TestIDVerify_sshWithNoSetup(t *testing.T) {
 	}
 }
 
-// gpgSignedRepo returns a test repository with no origin, so no forge is asked, whose HEAD is signed with a new GPG key, and the long id of the key; the CLI cannot import library/internal, so this is a copy of testutil.GPGSigner.
+// gpgSignedRepo returns a test repository with no origin, so no forge is asked, whose HEAD is signed with a new GPG key, and the long id of the key.
 func gpgSignedRepo(t *testing.T) (string, string) {
+	keyID := gpgTestKey(t)
+	dir := initCLITestRepo(t)
+	runGit(t, dir, "remote", "remove", "origin")
+	runGit(t, dir, "config", "user.signingkey", keyID)
+	runGit(t, dir, "commit", "-q", "--allow-empty", "-S", "-m", "signed")
+	return dir, keyID
+}
+
+// gpgTestKey makes a new GPG key in a GPG home of the test, sets GNUPGHOME to it and returns the long id of the key; the CLI cannot import library/internal, so this is a copy of testutil.GPGSigner.
+func gpgTestKey(t *testing.T) string {
 	if _, err := exec.LookPath("gpg"); err != nil {
 		t.Skip("no gpg")
 	}
@@ -139,11 +149,7 @@ func gpgSignedRepo(t *testing.T) (string, string) {
 	if len(fields) < 4 {
 		t.Fatalf("no key in the GPG home:\n%s", out)
 	}
-	dir := initCLITestRepo(t)
-	runGit(t, dir, "remote", "remove", "origin")
-	runGit(t, dir, "config", "user.signingkey", fields[3])
-	runGit(t, dir, "commit", "-q", "--allow-empty", "-S", "-m", "signed")
-	return dir, fields[3]
+	return fields[3]
 }
 
 // copiedSignatureCommit writes a commit with the headers and the signature of HEAD and another message, and returns its full hash.

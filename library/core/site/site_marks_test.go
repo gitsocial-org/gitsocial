@@ -583,3 +583,18 @@ func TestSyncMarks_laterDayIsDeleted(t *testing.T) {
 		t.Errorf("records = %v, want %v", got, want)
 	}
 }
+
+// TestMergeMarkRecords_emptyEmailStays: a forge_signed record of no email stays for the same fact until it is 30 days old, and the record of another source or of an email gets the check of the pusher.
+func TestMergeMarkRecords_emptyEmailStays(t *testing.T) {
+	const a, b, c, d = "a000000000000000000000000000000000000001", "b000000000000000000000000000000000000002", "c000000000000000000000000000000000000003", "d000000000000000000000000000000000000004"
+	signed := Mark{Source: "forge_signed", Host: "github.com"}
+	young := siteMarkCheck{By: "other@example.test", On: "2026-06-20", Source: "forge_signed", Host: "github.com"}
+	old := siteMarkCheck{By: "other@example.test", On: "2026-05-30", Source: "forge_signed", Host: "github.com"}
+	records := map[string]siteMarkCheck{a: young, b: old, c: young, d: {By: "other@example.test", On: "2026-06-20", Source: "forge_gpg", Host: "github.com", Email: "ann@example.test"}}
+	facts := map[string]Mark{a[:12]: signed, b[:12]: signed, c[:12]: attested("ann@example.test"), d[:12]: signed}
+	got := mergeMarkRecords(records, facts, []string{a, b, c, d}, nil, true, marksPusher, marksToday)
+	want := map[string]siteMarkCheck{a: young, b: pusherCheck(signed), c: pusherCheck(facts[c[:12]]), d: pusherCheck(signed)}
+	if !mapsEqual(got, want) {
+		t.Errorf("records = %v, want %v", got, want)
+	}
+}

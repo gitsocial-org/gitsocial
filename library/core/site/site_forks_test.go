@@ -551,6 +551,21 @@ func TestForkArea_checks(t *testing.T) {
 	}
 }
 
+// TestForkArea_noEmailGetsNoCheck: a fact with no email, such as forge_signed, gives an entry of the fork no check, and deletes the green check of an earlier push.
+func TestForkArea_noEmailGetsNoCheck(t *testing.T) {
+	client, _, refs, _, pull := forkFixture(t)
+	canonical := gitRun(t, pull.Dir, "rev-parse", pull.Commits[0])
+	ws := gitmsg.Workspace{Email: marksPusher, Today: marksToday}
+	for i, fact := range []Mark{attested("ann@example.test"), {Source: "forge_signed", Host: "github.com"}} {
+		if _, err := writeSiteForks(ws, client, "", refs, sourceOf(pull), forkMarks(pull.Repo, map[string]Mark{canonical[:12]: fact})); err != nil {
+			t.Fatal(err)
+		}
+		if got := forkChecks(t, client)[canonical]; (i == 0) != (got != nil) {
+			t.Errorf("push %d with the fact %+v: check %+v", i+1, fact, got)
+		}
+	}
+}
+
 // TestForkArea_sharedPrefixGetsNoCheck: two entries of the fork whose hashes share 12 characters get no check from the fact of the prefix, also with a ref of the fork named as the prefix.
 func TestForkArea_sharedPrefixGetsNoCheck(t *testing.T) {
 	client, _, refs, _, pull := forkFixture(t)
