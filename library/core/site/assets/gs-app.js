@@ -6,7 +6,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
 (function () {
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
-  const { COMMIT_VIEW, LIST_EMPTY, deriveBase, findForkPull, findRefItem, repoTitle, loadExtItemsAll, loadExtItemsWindow, laneType, newestFirst, hydrateItems, loadForkPulls, loadInteractionCounts, loadFilePages, countsFor, manifestFor, loadSiteCustomization, siteFaviconHref, loadTimelineWindow, completeTimeline, mdSlug, newContext, objectStore, parseRoute, readRefMode, routeTitle, PR_STATES, analyticsView, autoScrollListView, boardView, branchLogView, branchesView, commitsView, compareView, highlightsSettled, loadAvatarManifest, setAvatarKeys, setGrammarBase, setRefContext, graphView, codeView, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, issuesBody, milestonesBody, sprintsBody, itemDetail, listDetailView, listsView, memoCard, pagedListView, prCard, releaseCard, renderList, revokeObjectUrls, searchIconEl, searchView, spinner, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, applyIssuesView, beginPlace, placeRows, showPlace, keepPlace, wirePlace, notifyPanel, notifyState, notifyStorage, readNotifyEmail, loadNotifyItems, notifyRun, pickNotifyItems, notifyMessages, showNotifications } = NS;
+  const { COMMIT_VIEW, LIST_EMPTY, deriveBase, findForkPull, findRefItem, repoTitle, loadExtItemsAll, loadExtItemsWindow, laneType, newestFirst, hydrateItems, loadForkPulls, loadInteractionCounts, loadFilePages, countsFor, manifestFor, loadSiteCustomization, siteFaviconHref, loadTimelineWindow, completeTimeline, mdSlug, newContext, objectStore, parseRoute, readRefMode, routeTitle, PR_STATES, analyticsView, autoScrollListView, boardView, branchLogView, branchesView, commitsView, compareView, highlightsSettled, loadAvatarManifest, setAvatarKeys, loadMarkChecks, setSiteChecks, setGrammarBase, setRefContext, graphView, codeView, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, issuesBody, milestonesBody, sprintsBody, itemDetail, listDetailView, listsView, memoCard, pagedListView, prCard, releaseCard, renderList, revokeObjectUrls, searchIconEl, searchView, spinner, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, applyIssuesView, beginPlace, placeRows, showPlace, keepPlace, wirePlace, notifyPanel, notifyState, notifyStorage, readNotifyEmail, loadNotifyItems, notifyRun, pickNotifyItems, notifyMessages, showNotifications } = NS;
 
   // pendingTreeFocus defers focusing the file-tree search until after a Code
   // route renders (when the magnifier is clicked from a non-code view).
@@ -17,6 +17,9 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
   // one, so a slower earlier navigation can never clobber a newer view that has
   // already painted (rapid nav timeline→detail, or two overlapping route drivers).
   let routeGen = 0;
+
+  // lastRoute is the hash and the page entry of the route that started last, which a late verified.json renders one more time.
+  let lastRoute = null;
 
   // WATCHDOG_MS bounds how long a route may sit on the loading placeholder
   // before the boot watchdog surfaces a visible error (a large real repo can
@@ -109,8 +112,8 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
     return kind === "";
   }
 
-  // route renders the hash route into #view; entry is the page entry gs-upgrade.js describes, given only to the first route.
-  async function route(ctx, entryHash, entry) {
+  // route renders the hash route into #view; entry is the page entry gs-upgrade.js describes, given only to the first route; again renders the last route one more time at its place.
+  async function route(ctx, entryHash, entry, again) {
     // Claim the current route generation. Every paint below goes through the
     // guarded `setView`, which drops writes once a newer route() has started —
     // so a slow earlier route (its async view resolving late) cannot overwrite a
@@ -131,6 +134,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
     // synchronous prefix, so location.hash is unreliable after the first await.
     const hashAtEntry = entryHash === undefined ? location.hash : entryHash;
     const r = parseRoute(hashAtEntry);
+    lastRoute = { hash: hashAtEntry, entry };
     // Remember the last in-app hash so a detail page's "back" returns to where the
     // user came from (a board/milestone/sprint/search list), not a fixed default.
     // Updated AFTER a detail render reads it (see recordRoute at the end).
@@ -155,12 +159,12 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
     navClick = null;
     if (traversed) traversed = false;
     // The place of the list before stops before the spinner moves the page.
-    beginPlace(ctx.base, r.type === "index" ? r.tab : "", restoresPlace(click, myGen === 1, kind), myGen === 1);
+    beginPlace(ctx.base, r.type === "index" ? r.tab : "", again || restoresPlace(click, myGen === 1, kind), myGen === 1);
     const placeShown = () => { if (myGen === routeGen) showPlace(); };
     let subject = "";
     // An adopted served page stays as the view until the route's data replaces it.
     const adopted = !!(entry && entry.adopted);
-    if (!adopted) setView([el("div", { class: "loading" }, [spinner()])]);
+    if (!adopted && !again) setView([el("div", { class: "loading" }, [spinner()])]);
     // Boot watchdog: a route whose async work never settles would otherwise sit on
     // the spinner with no console error. If the view is still the loading placeholder
     // after WATCHDOG_MS, surface a visible error and log it. `settled` is flipped by
@@ -489,9 +493,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
     }
   }
 
-  // applySiteCustomization fetches the push-published site-config.json and applies
-  // its title/accent/accentDark/favicon overrides with strict validation, and the avatar
-  // manifest when the config names one; any absence/error leaves the default.
+  // applySiteCustomization applies the validated overrides of site-config.json and loads the files that it names; a failure leaves the default.
   async function applySiteCustomization(ctx, fallbackName) {
     let cfg = null;
     try { cfg = await loadSiteCustomization(ctx); } catch { cfg = null; }
@@ -499,6 +501,10 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
     if (customTitle) setDocTitle(customTitle);
     else setDocTitle(fallbackName);
     if (cfg) { applyAccent(cfg.accent, cfg.accentDark); applyFavicon(ctx.base, cfg.favicon); }
+    if (cfg && typeof cfg.verified === "string" && cfg.verified) {
+      // The routes do not wait for the marks: a file that arrives after a route started renders the last route one more time.
+      loadMarkChecks(ctx).then((checks) => { setSiteChecks(checks); if (checks.size && lastRoute) route(ctx, lastRoute.hash, lastRoute.entry, true); }).catch(() => {});
+    }
     if (cfg && typeof cfg.avatarManifest === "string" && cfg.avatarManifest) {
       try { setAvatarKeys(await loadAvatarManifest(ctx), ctx.base); } catch { /* the initials stay */ }
     }

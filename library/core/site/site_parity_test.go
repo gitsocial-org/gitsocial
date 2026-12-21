@@ -427,6 +427,7 @@ type parityFixtures struct {
 	ItemPages     []parityItemPageCase                           `json:"itemPages"`
 	AuthorLabels  parityAuthorLabels                             `json:"authorLabels"`
 	AuthorIdents  []parityAuthorIdentCase                        `json:"authorIdents"`
+	Marks         parityMarks                                    `json:"marks"`
 }
 
 // parityAuthorIdentCase is the author lines of one commit and the name, email and time that git log gives for them.

@@ -509,5 +509,19 @@ for (const c of (FIX.authorLabels && FIX.authorLabels.adopted) || []) {
   eq((row._children || []).filter((n) => n && n.nodeType === 1 && /adopted/.test(n.className)).map((n) => n.textContent).join("|"), c.expectText, c.name);
 }
 
+// The marks: the app gives the pinned marks of each item from the pinned artifact on the pinned day (TestParityMarks).
+const MARKS = FIX.marks || { commits: [], items: [] };
+if (!MARKS.commits.length || !MARKS.items.length) { fail++; console.log("FAIL no marks in parity fixtures"); }
+try {
+  const markedCommits = MARKS.commits.map((c) => GS.indexCommit({ sha: c.sha, author: c.author, email: c.email, ts: c.time, message: c.message })).reverse();
+  const checks = GS.markChecks(MARKS.artifact, MARKS.today);
+  const markedItems = GS.resolveItems(markedCommits, false, (hash) => checks.get(hash) || null);
+  const emailOf = (check) => (check ? check.email : "");
+  for (const c of MARKS.items) {
+    const it = markedItems.find((i) => i.commit.hash === c.first);
+    eq(it ? [emailOf(it.marks.author), emailOf(it.marks.editor), emailOf(it.marks.adopter)].join("|") : "no item", [c.author, c.editor, c.adopter].join("|"), "marks: " + c.name);
+  }
+} catch (e) { fail++; console.log("FAIL marks:", e.message); }
+
 console.log("\n" + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

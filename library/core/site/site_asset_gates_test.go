@@ -118,3 +118,58 @@ func TestSiteAssets_oneQuoteBox(t *testing.T) {
 		}
 	}
 }
+
+// TestSiteAssets_oneMark: only markEl writes the glyph of a mark and the class mark, withoutBadge alone matches the glyph to remove it, and only the author line, the edited bit, the adopter bit and the rows of the marks call markEl, so each mark of the app has one builder and one rule of who it names.
+func TestSiteAssets_oneMark(t *testing.T) {
+	names, err := filepath.Glob(filepath.Join("assets", "*.*"))
+	if err != nil {
+		t.Fatalf("list the assets: %v", err)
+	}
+	glyph := regexp.MustCompile(`(?i)⚿|\\u26bf|\\u\{26bf\}|&#x26bf;|&#9919;|\\26bf`)
+	writes := regexp.MustCompile("class: [\"'`](?:[^\"'`\n]*\\s)?mark[\\s\"'`]")
+	call := regexp.MustCompile(`\bmarkEl\(`)
+	render, _ := os.ReadFile(filepath.Join("assets", "gs-render.js"))
+	if s, _ := siteAssetFuncSpan(string(render), "markEl"); s < 0 {
+		t.Fatal("gs-render.js has no function markEl")
+	}
+	inFunc := func(src, name string, at int) bool {
+		start, end := siteAssetFuncSpan(src, name)
+		return start >= 0 && at >= start && at < end
+	}
+	for _, name := range names {
+		if ext := filepath.Ext(name); ext != ".js" && ext != ".css" && ext != ".html" {
+			continue
+		}
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		src, base := string(data), filepath.Base(name)
+		in := func(file string, at int, funcs ...string) bool {
+			for _, f := range funcs {
+				if base == file && inFunc(src, f, at) {
+					return true
+				}
+			}
+			return false
+		}
+		for _, m := range glyph.FindAllStringIndex(src, -1) {
+			if !in("gs-render.js", m[0], "markEl") && !in("gs-core.js", m[0], "withoutBadge") {
+				t.Errorf("%s:%d writes the glyph of a mark outside markEl; build the mark with markEl", base, siteAssetLine(src, m[0]))
+			}
+		}
+		for _, m := range writes.FindAllStringIndex(src, -1) {
+			if !in("gs-render.js", m[0], "markEl") {
+				t.Errorf("%s:%d writes the class mark outside markEl; build the mark with markEl", base, siteAssetLine(src, m[0]))
+			}
+		}
+		for _, m := range call.FindAllStringIndex(src, -1) {
+			if strings.HasSuffix(src[:m[0]], "function ") {
+				continue
+			}
+			if !in("gs-render.js", m[0], "authorLine", "editedBit", "adopterBit", "markRows") {
+				t.Errorf("%s:%d calls markEl outside the author line, the edited bit, the adopter bit and the rows of the marks", base, siteAssetLine(src, m[0]))
+			}
+		}
+	}
+}

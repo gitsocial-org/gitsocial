@@ -155,6 +155,9 @@ async function main() {
   await GS.applySiteCustomization(cfgCtx, "fallback");
   ok("applying the customization asks for no avatar manifest, nor did the boot",
     hits(log, /avatars\.json$/).length === 0, hits(log, /avatars\.json$/).map((r) => r.url).join(" | "));
+  ok("the fixture's site config names no verified.json", !!cfg && cfg.verified === undefined, JSON.stringify(cfg));
+  ok("applying the customization asks for no verified.json, nor did the boot",
+    hits(log, /verified\.json$/).length === 0, hits(log, /verified\.json$/).map((r) => r.url).join(" | "));
 
   console.log("\n" + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);

@@ -5,7 +5,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
   const GSR = root.GSR;
-  const { COMMIT_VIEW, CONCURRENCY, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, fileRef, decodePart, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, resolveEntry, withoutBadge, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hasItemPage, isComment, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadForks, loadForkPulls, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, prSide, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, reviewTrusted, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
+  const { COMMIT_VIEW, CONCURRENCY, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, fileRef, decodePart, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, commitCheck, resolveEntry, withoutBadge, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hasItemPage, isComment, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadForks, loadForkPulls, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, prSide, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, reviewTrusted, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
 
   // listLink links a detail page to the list its item lives in, named, as the pre-rendered pages do in their footer; the browser's own Back is the return trip.
   function listLink(tab) {
@@ -108,11 +108,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return el("a", Object.assign(authorAttrs(label, email), { href: searchHref("author", email) }), [label]);
   }
 
-  // authorLine builds the one author line: the author ({name, email, plain}) or none, then each bit after " · " or after its own sep, as the bits of site_pages_html.go; box is the container, a span.meta by default.
+  // authorLine builds the one author line: the author ({name, email, plain, check}) with the mark of its check, or none, then each bit after " · " or after its own sep, as the bits of site_pages_html.go; box is the container, a span.meta by default.
   function authorLine(author, bits, box) {
     const line = box || el("span", { class: "meta" }, []);
     let first = !author;
     if (author) line.append(author.plain ? authorSpan(author.name, author.email) : authorEl(author.name, author.email));
+    const mark = author ? markEl(author.check, author.email, authorLabel(author.name, author.email)) : null;
+    if (mark) line.append(" ", mark);
     for (const b of bits) {
       if (!b) continue;
       const sep = b.sep === undefined ? " · " : b.sep;
@@ -121,6 +123,29 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       first = false;
     }
     return line;
+  }
+
+  // MARK_TITLE is the title and the label of the mark of a signature that the push checked.
+  const MARK_TITLE = "signature checked at the push";
+
+  // markEl gives the mark of a check after the name of the person with the email: the glyph, then the email of the record unless label shows it; null when the email is not the person of the record.
+  function markEl(check, email, label) {
+    if (!check || !GSR.samePerson(email, check.email)) return null;
+    const glyph = el("span", { role: "img", title: MARK_TITLE, "aria-label": MARK_TITLE }, ["\u26bf"]);
+    return el("span", { class: "mark" }, GSR.samePerson(label, check.email) ? [glyph] : [glyph, " <" + check.email.trim() + ">"]);
+  }
+
+  // markRows gives the row of each mark that shows, {check, email} each, as the item page and the commit page show them after their definition rows.
+  function markRows(shown) {
+    const rows = [];
+    for (const m of shown) {
+      const mark = markEl(m.check, m.email, "");
+      if (!mark) continue;
+      const address = m.check.email.trim();
+      const host = m.check.source === "dns" ? address.slice(address.lastIndexOf("@") + 1) : m.check.host;
+      rows.push(el("div", { class: "meta" }, [mark, ": " + (m.check.by || "the pusher") + " checked the signature on " + m.check.on + ", with the key that " + host + " gave for this address."]));
+    }
+    return rows;
   }
 
   // AVATAR_HUES is the count of avatar hue classes, av-0 to av-11 (siteAvatarHues).
@@ -167,15 +192,23 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return authorAvatar(name === "unknown" ? "" : name, effectiveAuthorEmail(item.commit, item.header));
   }
 
-  // editedBit returns the meta row's edited marker, the edit's precise time in its title.
-  function editedBit(editorName, when) {
-    return el("span", { class: "edited", title: preciseTime(when) }, [editorName ? "edited by " + editorName : "edited"]);
+  // editedBit returns the meta row's edited marker, the edit's precise time in its title, with the mark of the check of the editor.
+  function editedBit(editorName, when, editorEmail, check) {
+    const mark = editorName ? markEl(check, editorEmail, editorName) : null;
+    return el("span", { class: "edited", title: preciseTime(when) }, [editorName ? "edited by " + editorName : "edited"].concat(mark ? [" ", mark] : []));
   }
 
-  // commitAuthor gives a commit's author for its author line: origin provenance first, then the git author, never the committer.
+  // adopterBit gives the bit of the person who adopted a copy, the git author of its first commit, with the mark of its check; null with no mark.
+  function adopterBit(check, first) {
+    const name = authorLabel(first && first.authorName, first && first.authorEmail);
+    const mark = markEl(check, first && first.authorEmail, name);
+    return mark ? { sep: " ", node: el("span", { class: "adopted" }, ["by " + name, " ", mark]) } : null;
+  }
+
+  // commitAuthor gives a commit's author for its author line: origin provenance first, then the git author, never the committer, with the check of its commit.
   function commitAuthor(c) {
     const header = (c && c.gitmsg) || null;
-    return { name: effectiveAuthor(c, header), email: effectiveAuthorEmail(c, header) };
+    return { name: effectiveAuthor(c, header), email: effectiveAuthorEmail(c, header), check: commitCheck(c) };
   }
 
   // el creates an element with attributes and appended children.
@@ -542,17 +575,20 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return container;
   }
 
-  // metaRow renders an item's author line: the author and an optional verb, the time and hash link, then its edited marker.
+  // metaRow renders an item's author line: the author with its mark and an optional verb, the time and hash link, then its edited marker and the bits of a copy.
   function metaRow(item, branch, verb) {
     const c = item.commit;
     const h = item.header || {};
     const when = item.effectiveTime || c.authorTime;
     const author = authorLabel(item.author, c.authorName || c.authorEmail);
-    return authorLine({ name: author, email: effectiveAuthorEmail(c, h) }, [
+    const marks = item.marks || {};
+    const adopted = adoptedBit(h.adopts);
+    return authorLine({ name: author, email: effectiveAuthorEmail(c, h), check: marks.author }, [
       verb ? { sep: " " + verb + " · ", node: timeEl(when) } : timeEl(when),
       el("a", { class: "hash", href: commitRef(c.hash, branch) }, [c.short]),
-      item.edited ? editedBit(item.editorName, item.editedTime || when) : null,
-      adoptedBit(h.adopts),
+      item.edited ? editedBit(item.editorName, item.editedTime || when, item.editorEmail, marks.editor) : null,
+      adopted,
+      adopted ? adopterBit(marks.adopter, c) : null,
     ]);
   }
 
@@ -563,7 +599,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
 
   // leadMeta renders an item's author line with its lead chip worded at the end; a state word stands in for the edited marker, since a state change is an edit.
   function leadMeta(item, branch, lead, verb) {
-    const row = metaRow(lead ? Object.assign({}, item, { edited: false }) : item, branch, verb);
+    // With no editor on the line, an edit of another person shows no author mark and no adopter bit.
+    const marks = lead && item.editorEmail ? {} : item.marks;
+    const row = metaRow(lead ? Object.assign({}, item, { edited: false, marks }) : item, branch, verb);
     if (lead) row.append(" · ", markerBit(lead));
     return row;
   }
@@ -1159,16 +1197,19 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return btn;
   }
 
-  // versionMetaRow renders a version's meta row; the state pill rides the detail head, not this row.
-  function versionMetaRow(v, branch, glyph) {
+  // versionMetaRow renders a version's meta row with its marks, first the commit of the first version; the state pill rides the detail head, not this row.
+  function versionMetaRow(v, branch, glyph, first) {
     const when = v.effectiveTime || (v.commit && v.commit.authorTime);
     const email = v.authorEmail != null ? v.authorEmail : effectiveAuthorEmail(v.commit, v.header);
+    const marks = v.marks || {};
+    const adopted = adoptedBit(v.header && v.header.adopts);
     // The glyph follows the name after a space, as on the static page; the face is the column of the detailMeta block around the line.
-    return authorLine({ name: v.author || "unknown", email }, [
+    return authorLine({ name: v.author || "unknown", email, check: marks.author }, [
       glyph ? { sep: " ", node: glyph } : null, timeEl(when),
       el("a", { class: "hash", href: commitRef(v.commit.hash, branch) }, [v.commit.short]),
-      v.edited ? editedBit(v.editorName, when) : null,
-      adoptedBit(v.header && v.header.adopts),
+      v.edited ? editedBit(v.editorName, when, v.editorEmail, marks.editor) : null,
+      adopted,
+      adopted ? adopterBit(marks.adopter, first) : null,
     ]);
   }
 
@@ -1247,10 +1288,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       const v = versions[i];
       const when = v.effectiveTime || (v.commit && v.commit.authorTime);
       const sc = versionRowStateChip(versions, i);
-      const meta = authorLine({ name: v.author || "unknown", email: effectiveAuthorEmail(v.commit, v.header) }, [
+      // The mark of the commit of the row follows the name of the person who made it: the editor when the row names one, else the author.
+      const own = (v.marks && v.marks.own) || null;
+      const meta = authorLine({ name: v.author || "unknown", email: effectiveAuthorEmail(v.commit, v.header), check: v.editorName ? null : own }, [
         timeEl(when), el("span", { class: "hash mono" }, [v.commit.short]),
         sc ? { sep: "", node: sc } : null,
-        v.editorName ? editedBit(v.editorName, when) : null,
+        v.editorName ? editedBit(v.editorName, when, v.editorEmail, own) : null,
       ], el("span", { class: "version-row-meta" }, [el("span", { class: "chip version-label" }, [labels[total - 1 - i].label]), " "]));
       const diffPane = el("div", { class: "version-diff-pane" }, []);
       if (i > 0) {
@@ -1409,6 +1452,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     // The field rows come before the body, so the reader has every fact of the item before its first paragraph.
     const dl = el("dl", {}, []);
     own.append(dl);
+    const marksPane = el("div", {}, []);
+    own.append(marksPane);
     const bodyPane = el("div", {}, []);
     own.append(bodyPane);
     // paint repaints the subject, meta, header fields and body for the selected version.
@@ -1421,7 +1466,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       }
       const cb = commitBody(bodyOnly ? v.content : body, v.rawMessage, ext === "release");
       actions.replaceChildren(cb.modes, share);
-      const meta = versionMetaRow(v, kind.branch, typeGlyphEl({ header: v.header }, ext));
+      const meta = versionMetaRow(v, kind.branch, typeGlyphEl({ header: v.header }, ext), versions[0].commit);
       // The state pill, open included, and a draft, prerelease or retracted mark end the meta line; the version of a release leads the chip row, as on a card.
       const slots = pageHeadChips(v.header, ext, headEl ? subjectEl.textContent : "");
       meta.append(...slots.pills.map(chipEl));
@@ -1433,6 +1478,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       metaSlot = next;
       bodyPane.replaceChildren(cb.pane);
       trailerList(dl, v.header, skip, kind.pr, item.fork && item.fork.repo);
+      // The rows of the marks follow the definition rows; a version with no mark has none.
+      const marks = v.marks || {};
+      const rows = markRows([{ check: marks.author, email }, { check: v.edited ? marks.editor : null, email: v.editorEmail }, { check: marks.adopter, email: versions[0].commit.authorEmail }]);
+      marksPane.replaceChildren(...rows);
     }
     // A section that follows the selected version hooks wrap.__onVersion.
     if (versions.length > 1) wrap.append(versionHistorySection(versions, (i) => { sel.idx = i; paint(); if (wrap.__onVersion) wrap.__onVersion(i); }));
@@ -1465,7 +1514,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     ]));
     wrap.append(el("h1", { class: "subject subject-commit" }, [subjectBody(c.content)[0]]));
     const header = c.gitmsg || null;
-    const meta = authorLine(commitAuthor(c), [
+    const who = commitAuthor(c);
+    const meta = authorLine(who, [
       timeEl(c.authorTime), el("a", { class: "hash", href: commitRef(c.hash, branch), title: c.hash }, [c.short]),
       ...c.parents.map((p) => ({ sep: " · parent ", node: el("a", { class: "hash", href: commitRef(p, branch) }, [p.slice(0, 12)]) })),
     ]);
@@ -1476,6 +1526,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       trailerList(dl, c.gitmsg, []);
       wrap.append(dl);
     }
+    const rows = markRows([who]);
+    if (rows.length) wrap.append(el("div", {}, rows));
     // A spinner holds the changes section's place; its place swaps it for the section and drops it on null or failure.
     const pending = el("div", { class: "changes-pending" }, [spinner()]);
     wrap.append(pending);
@@ -2612,7 +2664,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   function feedbackCard(fb, atLine, pr, fork) {
     const h = fb.header || {};
     const verdict = feedbackVerdict(h);
-    const meta = authorLine({ name: fb.author || "unknown", email: effectiveAuthorEmail(fb.commit, fb.header) }, [timeEl(fb.effectiveTime || (fb.commit && fb.commit.authorTime))]);
+    // A feedback card shows no editor, so an edit of another person removes its author mark.
+    const check = fb.marks && !fb.editorEmail ? fb.marks.author : null;
+    const meta = authorLine({ name: fb.author || "unknown", email: effectiveAuthorEmail(fb.commit, fb.header), check }, [timeEl(fb.effectiveTime || (fb.commit && fb.commit.authorTime))]);
     const chips = feedbackChips(h, atLine, pr, fork);
     let body;
     const code = h.suggestion === "true" ? GSR.suggestion(fb.content) : null;
@@ -4284,7 +4338,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     wrap.append(el("div", { class: "detail-topbar" }, [listLink("tags")]));
     wrap.append(el("h1", { class: "subject mono" }, [name]));
     const tagger = parseTagger(peeled.tagger);
-    const who = tagger ? { name: tagger.name, email: tagger.email } : c ? commitAuthor(c) : null;
+    // The tag page shows no signature mark, so the author of a lightweight tag has no check.
+    const author = c ? commitAuthor(c) : null;
+    const who = tagger ? { name: tagger.name, email: tagger.email } : author ? { name: author.name, email: author.email } : null;
     const avatar = who ? authorAvatar(who.name, who.email) : null;
     const meta = authorLine(who, [{ sep: " ", node: tagGlyphEl() }, who ? timeEl(tagger ? tagger.time : c.authorTime) : null]);
     const signed = peeled.signed ? [{ kind: "provenance", class: "chip-signed", icon: "✓", label: "signed" }] : [];

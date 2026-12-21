@@ -331,6 +331,48 @@ eq([sf.terms, sf.typed.state, sf.typed.author, sf.hashes, sf.dateFrom, sf.dateTo
 eq([GS.searchFilters("abc1234 abc").hashes, GS.searchFilters("abc1234 abc").terms, GS.searchFilters("after:2026-01-02").dateFrom], [["abc1234"], "abc", Date.UTC(2026, 0, 2) / 1000],
   "searchFilters reads a bare token of 7 to 40 hex characters as a hash prefix and a shorter one as text, and after: is the start of its day");
 
+const ANN = "ann@example.test", BOB = "bob@example.test", MAINT = "maint@example.test";
+const check = (email, on, extra) => Object.assign({ by: "pusher@example.test", on: on || "2026-06-30", source: "forge_gpg", host: "forge.example", email }, extra || {});
+const withChecks = (commits, checks) => GS.resolveItems(commits.slice().reverse(), false, (hash) => checks[hash] || null);
+const full = (short) => (short + "0".repeat(40)).slice(0, 40);
+const MI = "d10000000001", ME = "d20000000001", MEDITS = "#commit:" + MI + "@gitmsg/pm";
+const markedIssue = [
+  commit(MI, 100, pm({ type: "issue", state: "open" }), "Crash", "Ann", ANN),
+  commit(ME, 110, pm({ edits: MEDITS, state: "closed" }), "Crash, closed", "Bob", BOB),
+];
+const [marked] = withChecks(markedIssue, { [full(MI)]: check(ANN), [full(ME)]: check(BOB) });
+eq([marked.editorEmail, marked.marks.author && marked.marks.author.email, marked.marks.editor && marked.marks.editor.email, marked.marks.adopter],
+  [BOB, ANN, BOB, null], "resolveItems gives an item the email of its editor and the checks of the author and the editor of the version that shows");
+eq(marked.versions.map((v) => [v.editorEmail, v.marks.author && v.marks.author.email, v.marks.editor && v.marks.editor.email, v.marks.own && v.marks.own.email]),
+  [["", ANN, null, ANN], [BOB, ANN, BOB, BOB]], "resolveItems gives each version its editor email, its marks by GSR.marks and the check of its own commit");
+const [unsignedEdit] = withChecks(markedIssue, { [full(MI)]: check(ANN) });
+eq([unsignedEdit.marks.author, unsignedEdit.marks.editor, unsignedEdit.versions[0].marks.author.email], [null, null, ANN], "an edit of another person with no record gives no mark to the author and the editor of the version that shows");
+const [prefixOnly] = withChecks(markedIssue, { [(MI + "1".repeat(40)).slice(0, 40)]: check(ANN), [(ME + "1".repeat(40)).slice(0, 40)]: check(BOB) });
+eq([prefixOnly.marks.author, prefixOnly.marks.editor, prefixOnly.versions[0].marks.own], [null, null, null], "a record of another hash with the same 12 characters gives no mark");
+const [otherPerson] = withChecks(markedIssue.slice(0, 1), { [full(MI)]: check(BOB) });
+eq(otherPerson.marks.author, null, "a record of another person than the git author gives no mark");
+const copyHeader = pm({ type: "issue", adopts: "https://example.com/fork#commit:0a0000000001@gitmsg/pm" });
+const [copy] = withChecks([commit("c10000000001", 100, copyHeader, "Copy", "Maint", MAINT)], { [full("c10000000001")]: check(MAINT) });
+eq([copy.marks.author, copy.marks.adopter && copy.marks.adopter.email], [null, MAINT], "a copy gives no author mark and the adopter mark of its git author");
+
+const DOC = { v: 1, checks: [check(ANN, "2026-06-30"), check(BOB, "2026-04-01"), check(ANN, "2026-03-31"), check(ANN, "2026-07-01"), check(ANN, "2026-07-02")],
+  commits: { [full("a1")]: 0, [full("a2")]: 1, [full("a3")]: 2, [full("a4")]: 3, [full("a5")]: 4, [full("a6").toUpperCase()]: 0, ["a7".repeat(6)]: 0, [full("a8")]: 9 } };
+const read = GS.markChecks(DOC, "2026-06-30");
+eq([...read.keys()].sort(), [full("a1"), full("a2"), full("a4")], "markChecks keeps a record of up to 90 days before and one day after the day, and drops an older one, a later one, a key that is no full lower case hash and an index with no check");
+eq(read.get(full("a2")), check(BOB, "2026-04-01"), "markChecks gives the check of the record");
+eq([GS.markChecks(Object.assign({}, DOC, { v: 2 }), "2026-06-30").size, GS.markChecks(null, "2026-06-30").size, GS.markChecks({ v: 1 }, "2026-06-30").size], [0, 0, 0], "markChecks reads another version, no document and a document with no records as none");
+
+GS.setSiteChecks(GS.markChecks({ v: 1, checks: [check(ANN)], commits: { [full(MI)]: 0 } }, "2026-06-30"));
+const [fromModule] = GS.resolveItems(markedIssue.slice(0, 1).reverse());
+eq(fromModule.marks.author && fromModule.marks.author.email, ANN, "a caller with no checks gets the checks of the artifact of the module");
+eq([GS.commitCheck(commit(MI, 100, null, "Crash", "Ann", ANN)) && GS.commitCheck(commit(MI, 100, null, "Crash", "Ann", ANN)).email, GS.commitCheck(commit(MI, 100, null, "Crash", "Mallory", "mallory@example.test"))],
+  [ANN, null], "commitCheck gives the check of a commit whose git author is the person of its record, and none for another author");
+const forkEntry = (sha, extra) => Object.assign({ sha, author: "Ann", email: ANN, ts: 100, subject: "From the fork", repo: "https://example.com/fork", head: "c", header: 'GitMsg: ext="review" v="0.1.0" type="pull-request" state="open"' }, extra || {});
+const forkItems = GS.forkPullItems({ version: 1, items: [forkEntry(full("f1"), { check: check(ANN) }), forkEntry(full(MI)), forkEntry(full("f3"), { check: check(ANN, "2026-01-01") })] }, "2026-06-30");
+const forkMark = (sha) => { const it = forkItems.find((i) => i.commit.hash === sha); return it.marks.author && it.marks.author.email; };
+eq([forkMark(full("f1")), forkMark(full(MI)), forkMark(full("f3"))], [ANN, null, null], "a fork entry gives its check to its own entry only, not the artifact of the module, and an old check gives none");
+GS.setSiteChecks(new Map());
+
 Promise.all([lanesDone, tagsDone]).then(() => {
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

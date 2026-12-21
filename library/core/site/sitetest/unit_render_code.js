@@ -291,6 +291,12 @@ async function main() {
   eq(annotation ? findTag(annotation, "br").length : null, 1, "the annotation keeps its line breaks");
   eq(findClass(findClass(tagPage, "detail-meta")[0], "chip").map((c) => c.className + "|" + textOf(c)), ["chip chip-ref|• " + sha("c1").slice(0, 12)], "the tagged commit is a reference chip with the commit glyph");
   eq(annotation ? findTag(annotation, "p").length : null, 0, "and renders no markdown block");
+  const adaCheck = { by: "pusher@example.test", on: new Date().toISOString().slice(0, 10), source: "forge_gpg", host: "forge.example", email: "ada@example.com" };
+  GS.setSiteChecks(new Map([[sha("c0"), adaCheck], [sha("c1"), adaCheck]]));
+  const glyphs = (node) => textOf(node).split("⚿").length - 1;
+  eq([glyphs((await GS.tagDetail(ctx, "v0.1"))[0]), glyphs((await GS.tagDetail(ctx, "v0.2"))[0])], [0, 0], "the page of a lightweight tag and of an annotated tag shows no signature mark");
+  eq(findClass((await GS.graphView(ctx))[0], "mark").length, 2, "a row of the graph shows the signature mark of its commit");
+  GS.setSiteChecks(new Map());
 
   const log = (await GS.branchLogView(ctx, "trunk"))[0];
   const logCards = findClass(log, "card");

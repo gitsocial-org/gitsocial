@@ -1043,8 +1043,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return Object.assign(h, fields);
   }
 
-  // resolveItems adapts GSR.items to the item shape of the views, newest first by display time, then by hash; the app drops a retracted item unless withRetracted keeps it with its flag.
-  function resolveItems(commits, withRetracted) {
+  // resolveItems adapts GSR.items to the item shape of the views, newest first by display time, then by hash; the app drops a retracted item unless withRetracted keeps it with its flag. checks gives the check of a full hash, the records of verified.json when it is absent.
+  function resolveItems(commits, withRetracted, checks) {
+    const checkOf = checks || siteCheck;
     const ordered = commits.slice().reverse();
     const entries = ordered.map((c) => resolveEntry(c, c.gitmsg));
     const items = [];
@@ -1058,15 +1059,79 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
         const shown = i > 0 && GSR.editor(entries[first], entries[v]);
         const own = ordered[v];
         return { commit: own, header: withExtV(GSR.fields(entries[first].fields, entries[v].fields), own.gitmsg), content: own.content, rawMessage: own.rawMessage,
-          author, authorEmail: canonEmail, editorName: shown ? authorLabel(shown.name, shown.email) : "", edited: i > 0, effectiveTime: GSR.displayTime(entries[v]), action: r.actions[i] };
+          author, authorEmail: canonEmail, editorName: shown ? authorLabel(shown.name, shown.email) : "", editorEmail: shown ? shown.email : "", edited: i > 0, effectiveTime: GSR.displayTime(entries[v]), action: r.actions[i],
+          marks: versionMarks(entries[first], entries[v], checkOf) };
       });
       const shown = r.edited && GSR.editor(entries[first], entries[last]);
       // The raw view shows the commit whose content is displayed, the edit when one overrides the canonical.
       items.push({ commit: c, header: withExtV(r.fields, latest.gitmsg), content: latest.content, rawMessage: latest.rawMessage, edited: r.edited,
-        editorName: shown ? authorLabel(shown.name, shown.email) : "", editedTime: r.edited ? GSR.displayTime(entries[last]) : 0, author, effectiveTime: GSR.displayTime(entries[first]), versions, retracted: r.retracted });
+        editorName: shown ? authorLabel(shown.name, shown.email) : "", editorEmail: shown ? shown.email : "", editedTime: r.edited ? GSR.displayTime(entries[last]) : 0, author, effectiveTime: GSR.displayTime(entries[first]), versions, retracted: r.retracted,
+        marks: versions[versions.length - 1].marks });
     }
     items.sort(newestFirst);
     return items;
+  }
+
+  // versionMarks gives the checks of the marks of a version by GSR.marks: the author and the adopter take the check of the first version, the editor and own, the mark of the version alone (rule 5), the check of the version; null for no mark.
+  function versionMarks(first, shown, checkOf) {
+    const attested = (hash) => { const check = checkOf(hash); return check ? check.email : ""; };
+    const m = GSR.marks(first, shown, attested);
+    const own = GSR.marks(shown, shown, attested).author;
+    return { author: m.author ? checkOf(first.hash) : null, editor: m.editor ? checkOf(shown.hash) : null, adopter: m.adopter ? checkOf(first.hash) : null, own: own ? checkOf(shown.hash) : null };
+  }
+
+  // commitCheck gives the check of a commit that shows its git author and whose record names that person, the mark of rule 5; null for none.
+  function commitCheck(commit) {
+    const e = resolveEntry(commit, commit && commit.gitmsg);
+    return versionMarks(e, e, siteCheck).own;
+  }
+
+  // MARK_END_DAYS and MARK_AHEAD_DAYS bound the days of a record that gives a mark: at most this many days before and after the UTC day of the browser.
+  const MARK_END_DAYS = 90, MARK_AHEAD_DAYS = 1;
+
+  // siteChecks maps the full hash of a commit to the check of its record in verified.json; setSiteChecks sets it after the load.
+  let siteChecks = new Map();
+
+  // setSiteChecks sets the checks of verified.json.
+  function setSiteChecks(checks) { siteChecks = checks instanceof Map ? checks : new Map(); }
+
+  // siteCheck gives the check of verified.json for a full hash, null for none.
+  function siteCheck(hash) { return siteChecks.get(hash) || null; }
+
+  // utcDay gives the UTC day YYYY-MM-DD of a time in milliseconds.
+  function utcDay(ms) { return new Date(ms).toISOString().slice(0, 10); }
+
+  // dayNumber gives the days from 1970-01-01 of a UTC day YYYY-MM-DD, null when it does not parse.
+  function dayNumber(day) {
+    const unix = GSR.parseTime(String(day) + "T00:00:00Z");
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(day)) && unix !== null ? unix / 86400 : null;
+  }
+
+  // validCheck gives a check of the strings of a record when its day is in the bounds of today, else null.
+  function validCheck(check, today) {
+    if (!check || typeof check !== "object" || ["by", "on", "source", "host", "email"].some((k) => typeof check[k] !== "string")) return null;
+    const on = dayNumber(check.on), now = dayNumber(today);
+    if (on === null || now === null || now - on > MARK_END_DAYS || on - now > MARK_AHEAD_DAYS) return null;
+    return { by: check.by, on: check.on, source: check.source, host: check.host, email: check.email };
+  }
+
+  // markChecks reads a verified.json document into a map of full hash to check, with the records in the bounds of today; another version or a document that does not parse gives none.
+  function markChecks(doc, today) {
+    const out = new Map();
+    if (!doc || doc.v !== 1 || !Array.isArray(doc.checks) || !doc.commits || typeof doc.commits !== "object") return out;
+    for (const [hash, index] of Object.entries(doc.commits)) {
+      const check = /^[0-9a-f]{40}$/.test(hash) && Number.isInteger(index) ? validCheck(doc.checks[index], today) : null;
+      if (check) out.set(hash, check);
+    }
+    return out;
+  }
+
+  // loadMarkChecks fetches verified.json and gives its checks for the UTC day of the browser; an absent, forbidden or unreadable file gives none.
+  async function loadMarkChecks(ctx, today) {
+    try {
+      const text = await fetchText(ctx.base, ".gitsocial/site/verified.json");
+      return markChecks(text ? JSON.parse(text) : null, today || utcDay(Date.now()));
+    } catch { return new Map(); }
   }
 
   // newestFirst orders two list rows as the cache does: the display time descending, then the 12-character hash of the commit of the row descending.
@@ -3260,7 +3325,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return {
       commit: v.commit, header: own, content: v.content, rawMessage: v.commit.rawMessage, edited: false, editorName: "",
       author: effectiveAuthor(v.commit, v.commit.gitmsg), effectiveTime: v.effectiveTime, versions: [],
-      _ext: ext, _branch: branch, _action: v.action, _target: target,
+      _ext: ext, _branch: branch, _action: v.action, _target: target, marks: { author: v.marks ? v.marks.own : null },
       _subject: review ? itemSubject(target) : (v.commit.subject || itemSubject(it)),
     };
   }
@@ -4622,11 +4687,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // FORK_MANIFEST_KEY is the fork area's manifest: one entry per commit of each listed pull request.
   const FORK_MANIFEST_KEY = ".gitsocial/forks/manifest.json";
 
-  // forkPullItems turns a version 1 fork manifest into resolved items, the fork fields of the canonical entry under fork; another version gives none.
-  function forkPullItems(doc) {
+  // forkPullItems turns a version 1 fork manifest into resolved items, the fork fields of the canonical entry under fork, each entry with the check that it carries for its own commit on the UTC day today; another version gives none.
+  function forkPullItems(doc, today) {
     if (!doc || doc.version !== 1 || !Array.isArray(doc.items)) return [];
     const entries = new Map(doc.items.filter((e) => e && /^[0-9a-f]{40}$/.test(e.sha || "")).map((e) => [e.sha, e]));
-    const items = resolveItems(Array.from(entries.values(), metaCommit).sort((a, b) => b.authorTime - a.authorTime));
+    const day = today || utcDay(Date.now());
+    const checkOf = (hash) => (entries.has(hash) ? validCheck(entries.get(hash).check, day) : null);
+    const items = resolveItems(Array.from(entries.values(), metaCommit).sort((a, b) => b.authorTime - a.authorTime), false, checkOf);
     for (const it of items) {
       const e = entries.get(it.commit.hash);
       it.fork = { repo: String(e.repo || ""), head: String(e.head || ""), pack: String(e.pack || ""), packBytes: e.packBytes || 0, pending: !!e.pending, tooLarge: !!e.tooLarge };
@@ -4928,6 +4995,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     deriveBase, repoTitle, fetchBytes, fetchText, fetchRange, inflate, parseLooseObject, objectKey,
     getObject, getContentObject, getStateObject, getPackedObject, objectStore, STORE_BYTE_BUDGET, STORE_COUNT_BUDGET, STORE_OBJECT_MAX, packNames, bucketIsPacked, packMapShard, packKey, registerForkPack, packIdxOpen, packIdxLookup, packIdxFind, applyDelta, parseCommit, cleanContent, parseGitmsg, resolveRef, resolveHead,
     walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, findRefItem, prSide, mergedHeads, resolveItems, newestFirst, resolveEntry, adoptedOf,
+    commitCheck, setSiteChecks, siteCheck, markChecks, loadMarkChecks, utcDay,
     effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel, withoutBadge,
     feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback, feedbackPullRequest,
     reviewSummary, reviewTrusted,
