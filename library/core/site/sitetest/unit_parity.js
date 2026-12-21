@@ -521,6 +521,13 @@ try {
     const it = markedItems.find((i) => i.commit.hash === c.first);
     eq(it ? [emailOf(it.marks.author), emailOf(it.marks.editor), emailOf(it.marks.adopter)].join("|") : "no item", [c.author, c.editor, c.adopter].join("|"), "marks: " + c.name);
   }
+  GS.setSiteChecks(checks);
+  for (const c of MARKS.commits) {
+    const commit = markedCommits.find((m) => m.hash === c.sha);
+    const gray = GS.forgeCheck(commit);
+    eq((gray ? gray.host : "") + "|" + (!!GS.commitCheck(commit) && !!gray), (c.forgeSigned || "") + "|false", "the gray check of the commit: " + c.name);
+  }
+  GS.setSiteChecks(new Map());
 } catch (e) { fail++; console.log("FAIL marks:", e.message); }
 
 console.log("\n" + pass + " passed, " + fail + " failed");

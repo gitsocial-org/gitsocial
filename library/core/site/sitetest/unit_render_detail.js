@@ -737,6 +737,20 @@ async function main() {
   eq(markTexts(findClass(domainPage, "detail-meta")[0]), [plain("carol@example.test", "the pusher", "example.test")], "the statement of a mark of the domain source is the text of its row");
   const words = [signedPage, domainPage, commitPage].map((page) => findClass(page, "mark").map((m) => text(m) + " " + m.getAttribute("title") + " " + m.getAttribute("aria-label")).concat(markRows(page)).join(" ")).join(" ");
   ok(words.length > 0 && !/verified/i.test(words), "no text, title or label of a mark or of a row has the word verified", words);
+  markCtx.objects.set(sha("b4"), { type: "commit", body: enc.encode("tree " + sha("a1") + "\nparent " + sha("b3") + "\nauthor Ann <ann@example.test> 1750001300 +0000\ncommitter GitHub <noreply@github.com> 1750001300 +0000\n\nMerge the branch\n") });
+  const forgeStatement = "Signed by github.com with its own key, not by a key of the author. pusher@example.test checked the signature on 2026-06-30.";
+  GS.setSiteChecks(new Map([[sha("b4"), markCheck("", { source: "forge_signed", host: "github.com" })]]));
+  const forgePage = (await GS.commitDetail(markCtx, sha("b4"), "gitmsg/pm"))[0];
+  const forgeMeta = findClass(findClass(forgePage, "detail-meta")[0], "meta")[0];
+  eq([elems(forgeMeta).map((n) => String(n.className)), markTexts(forgeMeta), findClass(forgeMeta, "mark").map((m) => m.getAttribute("role"))], [["author", "reltime", "hash", "mark mark-forge", "hash"], [["SPAN", "⚿", null, forgeStatement]], ["img"]],
+    "the commit page of a commit that a forge signed shows the plain gray mark after its hash and before its parent, with the statement of the forge as the title and the label");
+  eq([markRows(forgePage), text(forgeMeta).indexOf("ann@example.test")], [["⚿ " + forgeStatement], -1], "the commit page has the row of the gray mark, the text of its title, and its author line holds no email");
+  signedCommit("b5", "b3", 1750001400, "Ann <ann@example.test>", "Issue edited on the forge", { ext: "pm", type: "issue", state: "open" });
+  GS.setSiteChecks(new Map([[sha("b5"), markCheck("", { source: "forge_signed", host: "github.com" })]]));
+  const itemCommitPage = (await GS.commitDetail(markCtx, sha("b5"), "gitmsg/pm"))[0];
+  const forgeItem = GS.resolveItems([GS.parseCommit(sha("b5"), markCtx.objects.get(sha("b5")).body)])[0];
+  eq([findClass(findClass(itemCommitPage, "detail-meta")[0], "mark").map((m) => String(m.className)), findClass(GS.timelineCard(Object.assign({}, forgeItem, { _ext: "pm" })), "mark").length],
+    [["mark mark-forge"], 0], "the commit page of the commit of an item shows the gray mark of the forge as a commit, and the card of the item shows none");
   GS.setSiteChecks(new Map());
 
   console.log("\n" + pass + " passed, " + fail + " failed");

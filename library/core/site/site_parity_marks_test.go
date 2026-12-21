@@ -2,8 +2,10 @@
 package site
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,14 +20,25 @@ type parityMarks struct {
 	Pusher  string `json:"pusher"`
 	Today   string `json:"today"`
 	Commits []struct {
-		Name, Sha, Author, Email, Message, Bound string
-		Time                                     int64
-		Signed                                   bool
+		Name, Sha, Author, Email, Committer, Message, Bound, ForgeSigned string
+		Time                                                             int64
+		Signed                                                           bool
 	} `json:"commits"`
 	Artifact siteMarks `json:"artifact"`
 	Items    []struct {
 		Name, First, Author, Editor, Adopter string
 	} `json:"items"`
+}
+
+// forgeSignedRow writes the forge_signed row of the key with the forge host and no email, as the check with the block of a signing login writes it.
+func forgeSignedRow(t *testing.T, key, host string) {
+	t.Helper()
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO core_verified_bindings (key_fingerprint, email, source, forge_host, verified, resolved_at) VALUES (?, '', 'forge_signed', ?, 1, ?)`, key, host, time.Now().UTC().Format(time.RFC3339))
+		return err
+	}); err != nil {
+		t.Fatalf("write the forge_signed row: %v", err)
+	}
 }
 
 // TestParityMarks asserts that the pass writes the pinned artifact from the pinned cache rows and that identity.VerifiedItem gives the pinned marks; unit_parity.js asserts that the app gives the same marks from the pinned artifact.
@@ -39,7 +52,11 @@ func TestParityMarks(t *testing.T) {
 	marksGit(t, dir, "", "hash-object", "-t", "tree", "-w", "--stdin")
 	refs := map[string]string{}
 	for i, c := range f.Commits {
-		text := fmt.Sprintf("tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor %[1]s <%[2]s> %[3]d +0000\ncommitter %[1]s <%[2]s> %[3]d +0000\n\n%[4]s\n", c.Author, c.Email, c.Time, c.Message)
+		committer := c.Committer
+		if committer == "" {
+			committer = c.Author + " <" + c.Email + ">"
+		}
+		text := fmt.Sprintf("tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor %[1]s <%[2]s> %[3]d +0000\ncommitter %[5]s %[3]d +0000\n\n%[4]s\n", c.Author, c.Email, c.Time, c.Message, committer)
 		if sha := marksGit(t, dir, text, "hash-object", "-t", "commit", "-w", "--stdin"); sha != c.Sha {
 			t.Fatalf("%s: git gives %s, the fixture %s", c.Name, sha, c.Sha)
 		}
@@ -49,6 +66,9 @@ func TestParityMarks(t *testing.T) {
 			testutil.SignedCommit(t, row, c.Bound)
 		} else if err := cache.InsertCommits([]cache.Commit{row}); err != nil {
 			t.Fatalf("InsertCommits: %v", err)
+		}
+		if c.ForgeSigned != "" {
+			forgeSignedRow(t, "AB12"+strings.ToUpper(row.Hash), c.ForgeSigned)
 		}
 	}
 	attestations, err := identity.Attestations(marksRepoURL)

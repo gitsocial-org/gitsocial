@@ -1148,7 +1148,7 @@
     ]
   },
   "marks": {
-    "_comment": "One pinned fixture of the marks, written by a person by the rules: the commits of the gitmsg/pm branch, each with its cache row (signed, and the email that a forge_gpg binding of its key names), the verified.json that a pass of the pusher on the day writes for them, and the author, editor and adopter marks of each item. The sha of each commit is that of git hash-object of its raw text: the empty tree, the author and the committer with the time and +0000, a blank line, the message and a newline. TestParityMarks holds the pass and identity.VerifiedItem to it, and unit_parity.js the app.",
+    "_comment": "One pinned fixture of the marks, written by a person by the rules: the commits of the gitmsg/pm branch, each with its cache row (signed, and the email that a forge_gpg binding of its key names, or the host of a forge_signed row of its key), the verified.json that a pass of the pusher on the day writes for them, and the author, editor and adopter marks of each item. The sha of each commit is that of git hash-object of its raw text: the empty tree, the author and the committer, the author when the commit names none, with the time and +0000, a blank line, the message and a newline. TestParityMarks holds the pass and identity.VerifiedItem to it, and unit_parity.js the app, with the gray check of each commit that names forgeSigned.",
     "pusher": "pusher@example.test",
     "today": "2026-06-30",
     "commits": [
@@ -1159,18 +1159,21 @@
       {"name": "the edit of the author with no signature", "sha": "0d341dac7cc7e5118b4cd6fd556eecf8461362ae", "author": "Ann", "email": "ann@example.test", "time": 1750000400, "message": "Three, closed\n\nGitMsg: ext=\"pm\"; edits=\"#commit:f57afc62e761@gitmsg/pm\"; state=\"closed\"; v=\"0.1.0\"", "signed": false, "bound": ""},
       {"name": "a key bound to another address", "sha": "969a7c3b74e41341995e960648ffee70e5397d6d", "author": "Carol", "email": "carol@example.test", "time": 1750000500, "message": "Four\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; v=\"0.1.0\"", "signed": true, "bound": "mallory@example.test"},
       {"name": "a signed copy", "sha": "fd1eb98932ed693431abeb6a0b88562b7a5b2d3b", "author": "Maint", "email": "maint@example.test", "time": 1750000600, "message": "Copy\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; adopts=\"https://example.test/ann/fork#commit:0a0000000001@gitmsg/pm\"; v=\"0.1.0\"", "signed": true, "bound": "maint@example.test"},
-      {"name": "an origin name with no origin email", "sha": "2e87ffed7f0c524ed09404c710681b66bc62c129", "author": "Dan", "email": "dan@example.test", "time": 1750000700, "message": "Imported\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; origin-author-name=\"Dan Origin\"; v=\"0.1.0\"", "signed": true, "bound": "dan@example.test"}
+      {"name": "an origin name with no origin email", "sha": "2e87ffed7f0c524ed09404c710681b66bc62c129", "author": "Dan", "email": "dan@example.test", "time": 1750000700, "message": "Imported\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; origin-author-name=\"Dan Origin\"; v=\"0.1.0\"", "signed": true, "bound": "dan@example.test"},
+      {"name": "a commit that a forge signed", "sha": "de9f8de3037611db1f237cb0f71cb3b3b3bdda19", "author": "Ann", "email": "ann@example.test", "committer": "GitHub <noreply@github.com>", "time": 1750000800, "message": "Five\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; v=\"0.1.0\"", "signed": true, "bound": "", "forgeSigned": "github.com"}
     ],
     "artifact": {"v": 1, "checks": [
       {"by": "pusher@example.test", "on": "2026-06-30", "source": "forge_gpg", "host": "example.test", "email": "ann@example.test"},
       {"by": "pusher@example.test", "on": "2026-06-30", "source": "forge_gpg", "host": "example.test", "email": "bob@example.test"},
       {"by": "pusher@example.test", "on": "2026-06-30", "source": "forge_gpg", "host": "example.test", "email": "dan@example.test"},
-      {"by": "pusher@example.test", "on": "2026-06-30", "source": "forge_gpg", "host": "example.test", "email": "maint@example.test"}
+      {"by": "pusher@example.test", "on": "2026-06-30", "source": "forge_gpg", "host": "example.test", "email": "maint@example.test"},
+      {"by": "pusher@example.test", "on": "2026-06-30", "source": "forge_signed", "host": "github.com", "email": ""}
     ], "commits": {
       "0c963a780c3aa23c28590de0a6d1a43a6fa328fc": 1,
       "2e87ffed7f0c524ed09404c710681b66bc62c129": 2,
       "8d436020bf1a2061f8b395afeb43ba2493690eeb": 0,
       "9dc78c7c5ef9ec809f9315bbf1369ccd60ec903d": 0,
+      "de9f8de3037611db1f237cb0f71cb3b3b3bdda19": 4,
       "f57afc62e761f7fb17529f7e0efdab1f40a50f27": 0,
       "fd1eb98932ed693431abeb6a0b88562b7a5b2d3b": 3
     }},
@@ -1180,7 +1183,8 @@
       {"name": "an edit of the author with no signature removes the author mark", "first": "f57afc62e761f7fb17529f7e0efdab1f40a50f27", "author": "", "editor": "", "adopter": ""},
       {"name": "a key bound to another address gives no mark", "first": "969a7c3b74e41341995e960648ffee70e5397d6d", "author": "", "editor": "", "adopter": ""},
       {"name": "a signed copy has the adopter mark and no author mark", "first": "fd1eb98932ed693431abeb6a0b88562b7a5b2d3b", "author": "", "editor": "", "adopter": "maint@example.test"},
-      {"name": "an origin name with no origin email has no mark", "first": "2e87ffed7f0c524ed09404c710681b66bc62c129", "author": "", "editor": "", "adopter": ""}
+      {"name": "an origin name with no origin email has no mark", "first": "2e87ffed7f0c524ed09404c710681b66bc62c129", "author": "", "editor": "", "adopter": ""},
+      {"name": "a commit that a forge signed has the record of the forge and no mark of an item", "first": "de9f8de3037611db1f237cb0f71cb3b3b3bdda19", "author": "", "editor": "", "adopter": ""}
     ]
   }
 }

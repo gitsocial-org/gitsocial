@@ -165,6 +165,7 @@
   .chip.verdict-commented, .chip.chip-suggestion { color: var(--text); }
   .chip.chip-signed { background: var(--open-t2); color: var(--text); }
   .mark { color: var(--open); white-space: nowrap; }
+  .mark.mark-forge { color: var(--muted); }
   .chip.branch-tip { background: var(--link-t3); color: var(--link); }
   .chip.branch-tip.default { background: var(--link); color: var(--bg); }
   .chip.tag-tip { background: transparent; border: 1px solid color-mix(in srgb, var(--open) 60%, transparent); color: var(--open); text-decoration: none; }

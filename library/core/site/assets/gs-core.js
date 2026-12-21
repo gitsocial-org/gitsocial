@@ -1086,6 +1086,15 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return versionMarks(e, e, siteCheck).own;
   }
 
+  // FORGE_SIGNED is the source of a record of a commit that the key of a forge signed: the forge host and no email.
+  const FORGE_SIGNED = "forge_signed";
+
+  // forgeCheck gives the check of a commit that a forge signed, the gray mark of a commit, when the record names its forge host; null for none.
+  function forgeCheck(commit) {
+    const check = commit ? siteCheck(commit.hash) : null;
+    return check && check.source === FORGE_SIGNED && check.email === "" && check.host !== "" ? check : null;
+  }
+
   // MARK_END_DAYS and MARK_AHEAD_DAYS bound the days of a record that gives a mark: at most this many days before and after the UTC day of the browser.
   const MARK_END_DAYS = 90, MARK_AHEAD_DAYS = 1;
 
@@ -1107,9 +1116,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return /^\d{4}-\d{2}-\d{2}$/.test(String(day)) && unix !== null ? unix / 86400 : null;
   }
 
-  // validCheck gives a check of the strings of a record when its day is in the bounds of today, else null.
+  // validCheck gives a check of the strings of a record when its day is in the bounds of today, else null; a record of the forge names no person, so one with an email is none.
   function validCheck(check, today) {
     if (!check || typeof check !== "object" || ["by", "on", "source", "host", "email"].some((k) => typeof check[k] !== "string")) return null;
+    if (check.source === FORGE_SIGNED && check.email !== "") return null;
     const on = dayNumber(check.on), now = dayNumber(today);
     if (on === null || now === null || now - on > MARK_END_DAYS || on - now > MARK_AHEAD_DAYS) return null;
     return { by: check.by, on: check.on, source: check.source, host: check.host, email: check.email };
@@ -4995,7 +5005,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     deriveBase, repoTitle, fetchBytes, fetchText, fetchRange, inflate, parseLooseObject, objectKey,
     getObject, getContentObject, getStateObject, getPackedObject, objectStore, STORE_BYTE_BUDGET, STORE_COUNT_BUDGET, STORE_OBJECT_MAX, packNames, bucketIsPacked, packMapShard, packKey, registerForkPack, packIdxOpen, packIdxLookup, packIdxFind, applyDelta, parseCommit, cleanContent, parseGitmsg, resolveRef, resolveHead,
     walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, findRefItem, prSide, mergedHeads, resolveItems, newestFirst, resolveEntry, adoptedOf,
-    commitCheck, setSiteChecks, siteCheck, markChecks, loadMarkChecks, utcDay,
+    commitCheck, forgeCheck, setSiteChecks, siteCheck, markChecks, loadMarkChecks, utcDay,
     effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel, withoutBadge,
     feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback, feedbackPullRequest,
     reviewSummary, reviewTrusted,

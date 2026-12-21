@@ -1,4 +1,4 @@
-// unit_marks.js - the load of verified.json: the first route does not wait for it, a file after the start of a route renders that route one more time with its hash and its entry, a file before the first route starts no second render, and an absent, forbidden or unreadable file gives no mark, no notice and no throw.
+// unit_marks.js - the load of verified.json: the first route does not wait for it, a file after the start of a route renders that route one more time with its hash and its entry, a file before the first route starts no second render, an absent, forbidden or unreadable file gives no mark, no notice and no throw, and only a record forge_signed with no email gives the gray check of a commit.
 require("./shim.js");
 const BASE = "http://bucket.test/repo/";
 const ANN = "ann@example.test";
@@ -96,6 +96,25 @@ async function main() {
     try { await GS.applySiteCustomization(GS.newContext(BASE), "repo"); await tick(40); } catch (e) { thrown = e; }
     ok(name + " gives no notice and no throw at the load", !thrown && findClass(viewNode, "notice").length === 0 && findClass(viewNode, "err").length === 0, String(thrown));
   }
+
+  const forgeRecord = { by: "pusher@example.test", on: TODAY, source: "forge_signed", host: "github.com", email: "" };
+  const forgeDoc = (on) => ({ v: 1, checks: [Object.assign({}, forgeRecord, { on }), Object.assign({}, forgeRecord, { source: "forge_gpg" }), Object.assign({}, forgeRecord, { email: ANN })],
+    commits: { [hex("f1")]: 0, [hex("f2")]: 1, [hex("f3")]: 2 } });
+  const commitOf = (id) => ({ hash: hex(id), authorName: "Ann", authorEmail: ANN, authorTime: 1750000000 });
+  GS.setSiteChecks(GS.markChecks(forgeDoc(TODAY), TODAY));
+  ok("a record forge_signed with an empty email gives the gray check of its commit", JSON.stringify(GS.forgeCheck(commitOf("f1"))) === JSON.stringify(forgeRecord), JSON.stringify(GS.forgeCheck(commitOf("f1"))));
+  ok("a record of another source with an empty email gives no gray check and no green one", GS.forgeCheck(commitOf("f2")) === null && GS.commitCheck(commitOf("f2")) === null);
+  ok("a record forge_signed with an email gives no gray check and no green one", GS.forgeCheck(commitOf("f3")) === null && GS.commitCheck(commitOf("f3")) === null);
+  ok("a commit with a gray check has no green check", GS.commitCheck(commitOf("f1")) === null);
+  GS.setSiteChecks(GS.markChecks({ v: 1, checks: [Object.assign({}, forgeRecord, { host: "" })], commits: { [hex("f4")]: 0 } }, TODAY));
+  ok("a record forge_signed with an empty host gives no gray check", GS.forgeCheck(commitOf("f4")) === null);
+  GS.setSiteChecks(GS.markChecks(forgeDoc(TODAY), TODAY));
+  const forgeItem = GS.resolveItems([Object.assign(commitOf("f1"), { content: "Crash", gitmsg: { ext: "pm", v: "0.1.0", type: "issue", state: "open" } })])[0];
+  ok("GSR.marks gives no mark for an item with a record forge_signed", !!forgeItem && Object.values(forgeItem.marks).every((m) => m === null), JSON.stringify(forgeItem && forgeItem.marks));
+  const old = new Date(Date.now() - 100 * 86400000).toISOString().slice(0, 10);
+  GS.setSiteChecks(GS.markChecks(forgeDoc(old), TODAY));
+  ok("a record forge_signed out of the day bounds gives no gray check", GS.forgeCheck(commitOf("f1")) === null);
+  GS.setSiteChecks(new Map());
   console.log(pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
 }

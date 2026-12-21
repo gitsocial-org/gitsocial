@@ -5,7 +5,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
   const GSR = root.GSR;
-  const { COMMIT_VIEW, CONCURRENCY, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, fileRef, decodePart, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, commitCheck, resolveEntry, withoutBadge, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hasItemPage, isComment, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadForks, loadForkPulls, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, prSide, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, reviewTrusted, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
+  const { COMMIT_VIEW, CONCURRENCY, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, fileRef, decodePart, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, commitCheck, forgeCheck, resolveEntry, withoutBadge, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hasItemPage, isComment, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadForks, loadForkPulls, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, prSide, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, reviewTrusted, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
 
   // listLink links a detail page to the list its item lives in, named, as the pre-rendered pages do in their footer; the browser's own Back is the return trip.
   function listLink(tab) {
@@ -125,19 +125,28 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return line;
   }
 
-  // markStatement gives the statement of a check with no glyph, the title and the label of its mark and the text of its row.
+  // markStatement gives the statement of a check with no glyph, the title and the label of its mark and the text of its row; a check with no email is that of the forge, which names no person.
   function markStatement(check) {
+    if (!check.email) return "Signed by " + check.host + " with its own key, not by a key of the author. " + (check.by || "the pusher") + " checked the signature on " + check.on + ".";
     const address = check.email.trim();
     const host = check.source === "dns" ? address.slice(address.lastIndexOf("@") + 1) : check.host;
     return "<" + address + ">: " + (check.by || "the pusher") + " checked the signature on " + check.on + ", with the key that " + host + " gave for this address.";
   }
 
-  // markEl gives the mark of a check after the name of the person with the email: the glyph with its statement as the title and the label, a link to page, or a plain glyph with no page; null when the email is not the person of the record.
+  // markEl gives the mark of a check after the name of the person with the email, or the gray mark of a check with no email for no email: the glyph with its statement as the title and the label, a link to page, or a plain glyph with no page; null when the email is not the person of the record.
   function markEl(check, email, page) {
-    if (!check || !GSR.samePerson(email, check.email)) return null;
+    const forge = !!check && !check.email && !email;
+    if (!check || (!forge && !GSR.samePerson(email, check.email))) return null;
     const statement = markStatement(check);
-    const attrs = page ? { class: "mark", href: page } : { class: "mark", role: "img" };
+    const cls = forge ? "mark mark-forge" : "mark";
+    const attrs = page ? { class: cls, href: page } : { class: cls, role: "img" };
     return el(page ? "a" : "span", Object.assign(attrs, { title: statement, "aria-label": statement }), ["\u26bf"]);
+  }
+
+  // forgeMarkBit gives the bit of the gray mark of a commit that a forge signed, after its hash: a link to page, or a plain glyph with no page; null for none.
+  function forgeMarkBit(c, page) {
+    const mark = markEl(forgeCheck(c), "", page);
+    return mark ? { sep: " ", node: mark } : null;
   }
 
   // markRows gives the row of each mark that shows, {check, email} each, as the item page and the commit page show them after their definition rows.
@@ -1522,7 +1531,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const who = commitAuthor(c);
     // The mark is plain: its link would open this page.
     const meta = authorLine(who, [
-      timeEl(c.authorTime), el("a", { class: "hash", href: commitRef(c.hash, branch), title: c.hash }, [c.short]),
+      timeEl(c.authorTime), el("a", { class: "hash", href: commitRef(c.hash, branch), title: c.hash }, [c.short]), forgeMarkBit(c),
       ...c.parents.map((p) => ({ sep: " · parent ", node: el("a", { class: "hash", href: commitRef(p, branch) }, [p.slice(0, 12)]) })),
     ]);
     wrap.append(detailMeta(authorAvatar(effectiveAuthor(c, header), effectiveAuthorEmail(c, header)), meta, null));
@@ -1532,7 +1541,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       trailerList(dl, c.gitmsg, []);
       wrap.append(dl);
     }
-    const rows = markRows([who]);
+    const rows = markRows([who, { check: forgeCheck(c), email: "" }]);
     if (rows.length) wrap.append(el("div", {}, rows));
     // A spinner holds the changes section's place; its place swaps it for the section and drops it on null or failure.
     const pending = el("div", { class: "changes-pending" }, [spinner()]);
@@ -4418,7 +4427,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const o = opts || {};
     const ref = commitRef(o.refSha || c.hash, name);
     const head = cardHead(ref, subjectBody(c.content)[0] || "(no message)");
-    const meta = authorLine(commitAuthor(c), [o.time || timeEl(c.authorTime), el("a", { class: "hash", href: ref }, [c.short])], null, ref);
+    const meta = authorLine(commitAuthor(c), [o.time || timeEl(c.authorTime), el("a", { class: "hash", href: ref }, [c.short]), forgeMarkBit(c, ref)], null, ref);
     const chips = (o.chip && name ? [{ kind: "reference", icon: "⎇", label: name, href: "#branch:" + name }] : []).concat(tagChips(o.tags));
     const header = c.gitmsg || null;
     // A commit is the default thing of a repository, so its card carries no type glyph under the face.
@@ -4664,7 +4673,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const page = commitRef(c.hash, "");
     row.append(el("a", { class: "hash mono", href: page }, [c.short]));
     row.append(el("a", { class: "graph-subject", href: page }, [subjectBody(c.content)[0] || "(no message)"]));
-    row.append(authorLine(commitAuthor(c), [timeEl(c.authorTime)], el("span", { class: "meta graph-meta" }, []), page));
+    row.append(authorLine(commitAuthor(c), [timeEl(c.authorTime), forgeMarkBit(c, page)], el("span", { class: "meta graph-meta" }, []), page));
     return row;
   }
 

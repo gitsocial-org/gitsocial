@@ -602,6 +602,17 @@ async function rest() {
   eq(marks(signedCommit).map(markOf), [["A", "⚿", "#commit:" + sha40("c") + "@trunk", statement(ANN), statement(ANN)]], "a commit card shows the mark of its record after its git author, a link to the commit page");
   eq(textOf(signedCommit).indexOf(ANN), -1, "a signed commit card holds no email of the mark");
   eq(marks(GS.commitCard(mc("c", 1750000000, null, "Fix the walk", "Mallory", "mallory@example.test"), "trunk", {})).length, 0, "a commit card of another author than the person of the record shows no mark");
+  const forgeCheck = { by: "pusher@example.test", on: "2026-06-30", source: "forge_signed", host: "github.com", email: "" };
+  const forgeStatement = "Signed by github.com with its own key, not by a key of the author. pusher@example.test checked the signature on 2026-06-30.";
+  GS.setSiteChecks(new Map([[sha40("g"), forgeCheck], [sha40("h"), Object.assign({}, forgeCheck, { by: "" })]]));
+  const forgeCommit = GS.commitCard(mc("g", 1750000000, null, "Merge the branch", "Ann", ANN), "trunk", {});
+  const forgeMeta = elems(metaOf(forgeCommit));
+  eq([forgeMeta.map(firstClass), marks(forgeCommit).map((m) => m.className), marks(forgeCommit).map(markOf)], [["author", "reltime", "hash", "mark"], ["mark mark-forge"], [["A", "⚿", "#commit:" + sha40("g") + "@trunk", forgeStatement, forgeStatement]]],
+    "a commit card of a commit that a forge signed shows the gray mark after its hash and not after the author, one link to the commit page with the statement of the forge as the title and the label");
+  eq(textOf(metaOf(forgeCommit)).indexOf(ANN), -1, "the author line of a commit that a forge signed holds no email");
+  eq(marks(GS.commitCard(mc("h", 1750000000, null, "Merge the branch", "Ann", ANN), "trunk", {})).map((m) => m.getAttribute("title")), ["Signed by github.com with its own key, not by a key of the author. the pusher checked the signature on 2026-06-30."], "a record of the forge with no checker names the pusher");
+  const [forgeIssue] = resolved([issueOf("g", "Ann", ANN)], { [sha40("g")]: forgeCheck });
+  eq(marks(pmCard(forgeIssue)).length, 0, "an item with a record of the forge shows no mark");
   GS.setSiteChecks(new Map());
   const feed = GS.timelineFeed([{ spec: { ext: "pm", branch: "gitmsg/pm", type: null }, items: [editedClosed] }]);
   const action = feed.find((e) => e._action);
@@ -626,6 +637,8 @@ async function rest() {
   const forkSigned = GS.forkPullItems({ version: 1, items: [Object.assign({}, forkDoc.items[0], { author: "Ann", email: ANN, check: check(ANN) })] }, "2026-06-30")[0];
   const forkCard = GS.prCard(forkSigned);
   eq([marks(forkCard).map(markOf), findClass(forkCard, "hash")[0].getAttribute("href")], [[["A", "⚿", "#commit:" + sha40("5") + "@gitmsg/review", statement(ANN), statement(ANN)]], "#commit:" + sha40("5") + "@gitmsg/review"], "a fork pull request shows the check of its own entry, a link to the page of the pull request, as its hash");
+  const forkForge = GS.forkPullItems({ version: 1, items: [Object.assign({}, forkDoc.items[0], { author: "Ann", email: ANN, check: Object.assign(check(ANN), { source: "forge_signed" }) })] }, "2026-06-30")[0];
+  eq(marks(GS.prCard(forkForge)).length, 0, "a fork entry whose check is a record of the forge with an email shows no mark");
   console.log("\n" + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
 }

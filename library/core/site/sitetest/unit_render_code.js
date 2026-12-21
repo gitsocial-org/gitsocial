@@ -298,6 +298,13 @@ async function main() {
   const signedGraph = (await GS.graphView(ctx))[0];
   eq(findClass(signedGraph, "mark").map((m) => [m.tagName, m.getAttribute("href")]), [["A", "#commit:" + sha("c1") + "@"], ["A", "#commit:" + sha("c0") + "@"]], "a row of the graph shows the signature mark of its commit, a link to the commit page");
   eq(findClass(signedGraph, "graph-row-text").map(textOf).filter((t) => t.includes("ada@example.com")), [], "a row of the graph holds no email of the mark");
+  const forgeCheck = { by: "pusher@example.test", on: adaCheck.on, source: "forge_signed", host: "github.com", email: "" };
+  const forgeStatement = "Signed by github.com with its own key, not by a key of the author. pusher@example.test checked the signature on " + adaCheck.on + ".";
+  GS.setSiteChecks(new Map([[sha("c0"), adaCheck], [sha("c1"), forgeCheck]]));
+  const forgeGraph = (await GS.graphView(ctx))[0];
+  const metaParts = (row) => ((findClass(row, "graph-meta")[0] || {})._children || []).filter((n) => n && n.nodeType === 1).map((n) => String(n.className));
+  eq(findClass(forgeGraph, "graph-row-text").map(metaParts), [["author", "reltime", "mark mark-forge"], ["author", "mark", "reltime"]], "a row of the graph shows the gray mark of a commit that a forge signed after the time, and the mark of the author after the author");
+  eq(findClass(findClass(forgeGraph, "graph-row-text")[0], "mark").map((m) => [m.tagName, m.getAttribute("href"), m.getAttribute("title"), m.getAttribute("aria-label")]), [["A", "#commit:" + sha("c1") + "@", forgeStatement, forgeStatement]], "the gray mark of the graph is a link to the commit page with the statement of the forge as the title and the label");
   GS.setSiteChecks(new Map());
 
   const log = (await GS.branchLogView(ctx, "trunk"))[0];
