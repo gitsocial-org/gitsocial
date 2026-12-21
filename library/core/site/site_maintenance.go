@@ -51,7 +51,7 @@ func sitePass(in passInputs) (published, complete bool, area *ForkPullArea, err 
 	}
 	// The area follows the fork heads, which no bucket ref names, so the skip marker does not gate it.
 	forkArea := func() *ForkPullArea {
-		return maintainSiteForks(client, prefix, refs, in.cfg, in.forks, func(msg string) { in.note.Call(msg, 0, 0) })
+		return maintainSiteForks(in.ws, client, prefix, refs, in.cfg, in.forks, in.marks, func(msg string) { in.note.Call(msg, 0, 0) })
 	}
 	// HEAD goes before the marker check, so the skip digest and the code index of this pass read the default branch.
 	if err := writeSiteHead(client, prefix, refs, in.head); err != nil {

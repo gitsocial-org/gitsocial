@@ -3,14 +3,17 @@ package site
 
 import (
 	"crypto/rand"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore/membucket"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // forkFixture pushes a three-commit workspace to a bucket and clones it bare as the fork, whose feature branch adds one commit and whose review branch holds a pull request with one edit.
@@ -78,7 +81,7 @@ func forkPackObjects(t *testing.T, client *objstore.Client, gitDir, pack string)
 // TestForkPack_olderManifestBuildsEachPack: the first pass over a manifest that an older binary wrote, which lists a new edit with the pack of the pass before, builds a pack that holds each listed commit.
 func TestForkPack_olderManifestBuildsEachPack(t *testing.T) {
 	client, _, refs, _, pull := forkFixture(t)
-	if _, err := writeSiteForks(client, "", refs, sourceOf(pull)); err != nil {
+	if _, err := writeSiteForks(gitmsg.Workspace{}, client, "", refs, sourceOf(pull), nil); err != nil {
 		t.Fatal(err)
 	}
 	old := readForkManifest(t, client)
@@ -97,7 +100,7 @@ func TestForkPack_olderManifestBuildsEachPack(t *testing.T) {
 	if err := objstore.PutCompressed(client, siteForksManifestKey, data, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := writeSiteForks(client, "", refs, sourceOf(pull)); err != nil {
+	if _, err := writeSiteForks(gitmsg.Workspace{}, client, "", refs, sourceOf(pull), nil); err != nil {
 		t.Fatal(err)
 	}
 	m := readForkManifest(t, client)
@@ -112,14 +115,14 @@ func TestForkPack_olderManifestBuildsEachPack(t *testing.T) {
 // TestForkPack_holdsEachListedCommit: a new edit of a fork pull request with the same head is in the pack of the next pass, and a pass with the same set of commits reuses the pack.
 func TestForkPack_holdsEachListedCommit(t *testing.T) {
 	client, bucket, refs, _, pull := forkFixture(t)
-	if _, err := writeSiteForks(client, "", refs, sourceOf(pull)); err != nil {
+	if _, err := writeSiteForks(gitmsg.Workspace{}, client, "", refs, sourceOf(pull), nil); err != nil {
 		t.Fatal(err)
 	}
 	tree := gitRun(t, pull.Dir, "mktree", "--missing")
 	canonical := gitRun(t, pull.Dir, "rev-parse", pull.Commits[0])
 	edit := gitRun(t, pull.Dir, "commit-tree", tree, "-m", "Fix the bug, third title\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; edits=\"#commit:"+canonical+"\"; v=\"0.1.0\"")
 	pull.Commits = append(pull.Commits, edit[:12])
-	if _, err := writeSiteForks(client, "", refs, sourceOf(pull)); err != nil {
+	if _, err := writeSiteForks(gitmsg.Workspace{}, client, "", refs, sourceOf(pull), nil); err != nil {
 		t.Fatal(err)
 	}
 	m := readForkManifest(t, client)
@@ -131,7 +134,7 @@ func TestForkPack_holdsEachListedCommit(t *testing.T) {
 	}
 	packKey := siteForksPackPrefix + m.Items[0].Pack + ".pack"
 	before := bucket.PutCount(packKey)
-	if _, err := writeSiteForks(client, "", map[string]string{}, sourceOf(pull)); err != nil {
+	if _, err := writeSiteForks(gitmsg.Workspace{}, client, "", map[string]string{}, sourceOf(pull), nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := readForkManifest(t, client).Items[0].Pack; got != m.Items[0].Pack || bucket.PutCount(packKey) != before {
@@ -162,7 +165,7 @@ func bucketSnapshot(t *testing.T, client *objstore.Client) map[string]string {
 
 func TestSiteForks_packExcludesBucketObjects(t *testing.T) {
 	client, _, refs, ws, pull := forkFixture(t)
-	area, err := writeSiteForks(client, "", refs, sourceOf(pull))
+	area, err := writeSiteForks(gitmsg.Workspace{}, client, "", refs, sourceOf(pull), nil)
 	if err != nil {
 		t.Fatalf("writeSiteForks: %v", err)
 	}
@@ -231,7 +234,7 @@ func TestSiteForks_packCap(t *testing.T) {
 	gitRun(t, work, "commit", "-qm", "a large head")
 	gitRun(t, work, "push", "-q", "origin", "feature")
 	pull.Head = gitRun(t, pull.Dir, "rev-parse", "refs/heads/feature")
-	area, err := writeSiteForks(client, "", refs, sourceOf(pull))
+	area, err := writeSiteForks(gitmsg.Workspace{}, client, "", refs, sourceOf(pull), nil)
 	if err != nil {
 		t.Fatalf("writeSiteForks: %v", err)
 	}
@@ -247,7 +250,7 @@ func TestSiteForks_packCap(t *testing.T) {
 func TestSiteForks_manifestLast(t *testing.T) {
 	client, bucket, refs, _, pull := forkFixture(t)
 	bucket.FailPut(siteForksManifestKey)
-	if _, err := writeSiteForks(client, "", refs, sourceOf(pull)); err == nil {
+	if _, err := writeSiteForks(gitmsg.Workspace{}, client, "", refs, sourceOf(pull), nil); err == nil {
 		t.Fatal("a refused manifest write must fail the step")
 	}
 	keys, _ := client.List(siteForksPackPrefix)
@@ -266,7 +269,7 @@ func TestSiteForks_sweep(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := writeSiteForks(client, "", refs, sourceOf(pull)); err != nil {
+	if _, err := writeSiteForks(gitmsg.Workspace{}, client, "", refs, sourceOf(pull), nil); err != nil {
 		t.Fatalf("writeSiteForks: %v", err)
 	}
 	m := readForkManifest(t, client)
@@ -278,7 +281,7 @@ func TestSiteForks_sweep(t *testing.T) {
 	}
 	// A second pass finds the pack in the bucket and writes it no second time.
 	before := bucket.PutCount(want[1])
-	if _, err := writeSiteForks(client, "", refs, sourceOf(pull)); err != nil {
+	if _, err := writeSiteForks(gitmsg.Workspace{}, client, "", refs, sourceOf(pull), nil); err != nil {
 		t.Fatalf("second writeSiteForks: %v", err)
 	}
 	if bucket.PutCount(want[1]) != before {
@@ -288,14 +291,14 @@ func TestSiteForks_sweep(t *testing.T) {
 
 func TestSiteForks_reusesPriorPack(t *testing.T) {
 	client, bucket, refs, _, pull := forkFixture(t)
-	if _, err := writeSiteForks(client, "", refs, sourceOf(pull)); err != nil {
+	if _, err := writeSiteForks(gitmsg.Workspace{}, client, "", refs, sourceOf(pull), nil); err != nil {
 		t.Fatalf("writeSiteForks: %v", err)
 	}
 	first := readForkManifest(t, client).Items[0].Pack
 	packKey := siteForksPackPrefix + first + ".pack"
 	// With no tip to exclude, a rebuild would pack every commit under another name; the unchanged head keeps its pack.
 	before := bucket.PutCount(packKey)
-	if _, err := writeSiteForks(client, "", map[string]string{}, sourceOf(pull)); err != nil {
+	if _, err := writeSiteForks(gitmsg.Workspace{}, client, "", map[string]string{}, sourceOf(pull), nil); err != nil {
 		t.Fatalf("second writeSiteForks: %v", err)
 	}
 	if got := readForkManifest(t, client).Items[0].Pack; got != first || bucket.PutCount(packKey) != before {
@@ -305,7 +308,7 @@ func TestSiteForks_reusesPriorPack(t *testing.T) {
 	if err := client.Delete(packKey); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := writeSiteForks(client, "", map[string]string{}, sourceOf(pull)); err != nil {
+	if _, err := writeSiteForks(gitmsg.Workspace{}, client, "", map[string]string{}, sourceOf(pull), nil); err != nil {
 		t.Fatalf("third writeSiteForks: %v", err)
 	}
 	got := readForkManifest(t, client).Items[0].Pack
@@ -317,7 +320,7 @@ func TestSiteForks_reusesPriorPack(t *testing.T) {
 func TestSiteForks_isolation(t *testing.T) {
 	client, _, refs, _, pull := forkFixture(t)
 	before := bucketSnapshot(t, client)
-	if _, err := writeSiteForks(client, "", refs, sourceOf(pull)); err != nil {
+	if _, err := writeSiteForks(gitmsg.Workspace{}, client, "", refs, sourceOf(pull), nil); err != nil {
 		t.Fatalf("writeSiteForks: %v", err)
 	}
 	after := bucketSnapshot(t, client)
@@ -340,7 +343,7 @@ func TestSiteForks_pendingHead(t *testing.T) {
 	client, _, refs, _, pull := forkFixture(t)
 	fetched := pull.Head
 	pull.Head = ""
-	area, err := writeSiteForks(client, "", refs, sourceOf(pull))
+	area, err := writeSiteForks(gitmsg.Workspace{}, client, "", refs, sourceOf(pull), nil)
 	if err != nil {
 		t.Fatalf("writeSiteForks: %v", err)
 	}
@@ -352,13 +355,13 @@ func TestSiteForks_pendingHead(t *testing.T) {
 		t.Errorf("a pending head wrote packs: %v", keys)
 	}
 	pull.Head = fetched
-	if _, err := writeSiteForks(client, "", refs, sourceOf(pull)); err != nil {
+	if _, err := writeSiteForks(gitmsg.Workspace{}, client, "", refs, sourceOf(pull), nil); err != nil {
 		t.Fatalf("second writeSiteForks: %v", err)
 	}
 	if m := readForkManifest(t, client); m.Items[0].Pending || m.Items[0].Pack == "" {
 		t.Errorf("the fetched head was not written: %+v", m.Items[0])
 	}
-	if _, err := writeSiteForks(client, "", refs, nil); err != nil {
+	if _, err := writeSiteForks(gitmsg.Workspace{}, client, "", refs, nil, nil); err != nil {
 		t.Fatalf("writeSiteForks without a source: %v", err)
 	}
 	if m := readForkManifest(t, client); len(m.Items) != 0 || m.Bytes != 0 || m.Version != siteForksVersion {
@@ -376,12 +379,12 @@ func TestSiteForks_offDeletesArea(t *testing.T) {
 	client, _, refs, _, pull := forkFixture(t)
 	on := SiteCustomization{Publish: "true", ForkPullRequests: "true"}
 	note, notes := noteCollector()
-	if area := maintainSiteForks(client, "", refs, on, sourceOf(pull), note); area == nil || area.Count != 1 {
+	if area := maintainSiteForks(gitmsg.Workspace{}, client, "", refs, on, sourceOf(pull), nil, note); area == nil || area.Count != 1 {
 		t.Fatalf("area with the key on = %+v, want one pull request", area)
 	}
 	before := bucketSnapshot(t, client)
 	off := SiteCustomization{Publish: "true"}
-	if area := maintainSiteForks(client, "", refs, off, sourceOf(pull), note); area != nil {
+	if area := maintainSiteForks(gitmsg.Workspace{}, client, "", refs, off, sourceOf(pull), nil, note); area != nil {
 		t.Errorf("area with the key off = %+v, want none", area)
 	}
 	if keys, _ := client.List(siteForksPrefix); len(keys) != 0 {
@@ -395,7 +398,7 @@ func TestSiteForks_offDeletesArea(t *testing.T) {
 		t.Errorf("keys outside the area changed: %d before, %d after", len(before), len(after))
 	}
 	// With the key off and no area, the pass writes nothing.
-	maintainSiteForks(client, "", refs, off, sourceOf(pull), note)
+	maintainSiteForks(gitmsg.Workspace{}, client, "", refs, off, sourceOf(pull), nil, note)
 	if keys, _ := client.List(siteForksPrefix); len(keys) != 0 {
 		t.Errorf("the key off wrote %v", keys)
 	}
@@ -405,7 +408,7 @@ func TestSiteForks_lockFreezesArea(t *testing.T) {
 	client, _, refs, _, pull := forkFixture(t)
 	on := SiteCustomization{Publish: "true", ForkPullRequests: "true"}
 	note, notes := noteCollector()
-	maintainSiteForks(client, "", refs, on, sourceOf(pull), note)
+	maintainSiteForks(gitmsg.Workspace{}, client, "", refs, on, sourceOf(pull), nil, note)
 	if err := client.Put(siteForksLockKey, []byte("frozen\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -421,11 +424,11 @@ func TestSiteForks_lockFreezesArea(t *testing.T) {
 		frozen[key] = string(body)
 	}
 	pull.Head = ""
-	area := maintainSiteForks(client, "", refs, on, sourceOf(pull), note)
+	area := maintainSiteForks(gitmsg.Workspace{}, client, "", refs, on, sourceOf(pull), nil, note)
 	if area == nil || area.Count != 1 || area.Bytes == 0 {
 		t.Errorf("area under the lock = %+v, want the frozen manifest's count and bytes", area)
 	}
-	if maintainSiteForks(client, "", refs, SiteCustomization{Publish: "true"}, sourceOf(pull), note) != nil {
+	if maintainSiteForks(gitmsg.Workspace{}, client, "", refs, SiteCustomization{Publish: "true"}, sourceOf(pull), nil, note) != nil {
 		t.Error("the key off under the lock reports an area")
 	}
 	if len(*notes) != 2 || !strings.Contains((*notes)[0], "locked") {
@@ -440,5 +443,148 @@ func TestSiteForks_lockFreezesArea(t *testing.T) {
 		if frozen[key] != string(body) {
 			t.Errorf("%s changed under the lock", key)
 		}
+	}
+}
+
+// forkMarks returns a source with the facts of the repository of the pull request.
+func forkMarks(repo protocol.RepoID, facts map[string]Mark) MarkSource {
+	return func(r protocol.RepoID) (map[string]Mark, error) {
+		if r != repo {
+			return nil, nil
+		}
+		return facts, nil
+	}
+}
+
+// forkChecks returns the check of each entry of the manifest by its sha, nil for none.
+func forkChecks(t *testing.T, client *objstore.Client) map[string]*siteMarkCheck {
+	t.Helper()
+	out := map[string]*siteMarkCheck{}
+	for _, e := range readForkManifest(t, client).Items {
+		out[e.SHA] = e.Check
+	}
+	return out
+}
+
+// TestForkArea_checks: a fork entry carries the check of its own commit by the record rule against the manifest before; a denial writes none; no fact keeps the check before until 90 days, also of another pack version; a commit whose 12-character prefix names two objects of the fork gets none; the lock writes none and the key off deletes the area.
+func TestForkArea_checks(t *testing.T) {
+	client, _, refs, _, pull := forkFixture(t)
+	canonical := gitRun(t, pull.Dir, "rev-parse", pull.Commits[0])
+	edit := gitRun(t, pull.Dir, "rev-parse", pull.Commits[1])
+	ann := attested("ann@example.test")
+	pass := func(today string, facts map[string]Mark) map[string]*siteMarkCheck {
+		t.Helper()
+		ws := gitmsg.Workspace{Email: marksPusher, Today: today}
+		if _, err := writeSiteForks(ws, client, "", refs, sourceOf(pull), forkMarks(pull.Repo, facts)); err != nil {
+			t.Fatal(err)
+		}
+		return forkChecks(t, client)
+	}
+	got := pass(marksToday, map[string]Mark{canonical[:12]: ann, edit[:12]: {Denied: true}})
+	if want := pusherCheck(ann); got[canonical] == nil || *got[canonical] != want || got[edit] != nil {
+		t.Fatalf("checks = %v, want %+v for the canonical and none for the denied edit", got, want)
+	}
+	if got := pass("2026-07-10", map[string]Mark{canonical[:12]: ann}); got[canonical] == nil || got[canonical].On != marksToday {
+		t.Errorf("a check younger than 30 days changed: %+v", got[canonical])
+	}
+	if got := pass("2026-08-01", map[string]Mark{canonical[:12]: ann}); got[canonical] == nil || got[canonical].On != "2026-08-01" {
+		t.Errorf("a check older than 30 days was not renewed: %+v", got[canonical])
+	}
+	if got := pass("2026-09-01", nil); got[canonical] == nil || got[canonical].On != "2026-08-01" {
+		t.Errorf("a pass with no fact dropped the check: %+v", got[canonical])
+	}
+	dns := Mark{Email: "ann@example.test", Source: "dns"}
+	if got := pass("2026-11-01", map[string]Mark{edit[:12]: dns}); got[canonical] != nil {
+		t.Errorf("a check older than 90 days stays: %+v", got[canonical])
+	}
+	if got := pass("2026-11-01", map[string]Mark{canonical[:12]: {Denied: true}, edit[:12]: dns}); got[edit] == nil || got[canonical] != nil {
+		t.Fatalf("precondition: checks = %v, want one of the edit only", got)
+	}
+	if got := pass("2026-11-01", map[string]Mark{edit[:12]: {Denied: true}}); got[edit] != nil {
+		t.Errorf("a denial kept the domain check of the edit: %+v", got[edit])
+	}
+
+	m := readForkManifest(t, client)
+	m.PackVersion = siteForksPackVersion + 1
+	check := pusherCheck(ann)
+	m.Items[0].Check = &check
+	data, err := objstore.CompressJSON(m, objstore.BrotliQualityFull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := objstore.PutCompressed(client, siteForksManifestKey, data, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := pass("2026-07-01", nil); got[canonical] == nil || *got[canonical] != check {
+		t.Errorf("a pass with no fact over a manifest of another pack version dropped the check: %+v", got[canonical])
+	}
+
+	gitRun(t, pull.Dir, "hash-object", "-t", "tree", "-w", "--stdin")
+	a := marksGit(t, pull.Dir, sharedPrefixBodyA, "hash-object", "-t", "commit", "-w", "--stdin")
+	marksGit(t, pull.Dir, sharedPrefixBodyB, "hash-object", "-t", "commit", "-w", "--stdin")
+	shared := ForkPull{Repo: "https://example.com/carol/repo", Dir: pull.Dir, Commits: []string{a}}
+	ws := gitmsg.Workspace{Email: marksPusher, Today: marksToday}
+	if _, err := writeSiteForks(ws, client, "", refs, sourceOf(pull, shared), forkMarks(shared.Repo, map[string]Mark{a[:12]: ann})); err != nil {
+		t.Fatal(err)
+	}
+	if got := forkChecks(t, client); got[a] != nil {
+		t.Errorf("a commit with a shared prefix has the check %+v", got[a])
+	}
+
+	on := SiteCustomization{Publish: "true", ForkPullRequests: "true"}
+	note, _ := noteCollector()
+	if err := client.Put(siteForksLockKey, []byte("frozen\n")); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := client.Get(siteForksManifestKey)
+	maintainSiteForks(ws, client, "", refs, on, sourceOf(pull), forkMarks(pull.Repo, map[string]Mark{edit[:12]: ann}), note)
+	if after, _ := client.Get(siteForksManifestKey); string(after) != string(before) {
+		t.Error("a pass under the lock wrote the manifest")
+	}
+	if err := client.Delete(siteForksLockKey); err != nil {
+		t.Fatal(err)
+	}
+	maintainSiteForks(ws, client, "", refs, SiteCustomization{Publish: "true"}, sourceOf(pull), forkMarks(pull.Repo, map[string]Mark{edit[:12]: ann}), note)
+	if keys, _ := client.List(siteForksPrefix); len(keys) != 0 {
+		t.Errorf("the key off left %v", keys)
+	}
+}
+
+// TestForkArea_sharedPrefixGetsNoCheck: two entries of the fork whose hashes share 12 characters get no check from the fact of the prefix, also with a ref of the fork named as the prefix.
+func TestForkArea_sharedPrefixGetsNoCheck(t *testing.T) {
+	client, _, refs, _, pull := forkFixture(t)
+	gitRun(t, pull.Dir, "hash-object", "-t", "tree", "-w", "--stdin")
+	a := marksGit(t, pull.Dir, sharedPrefixBodyA, "hash-object", "-t", "commit", "-w", "--stdin")
+	b := marksGit(t, pull.Dir, sharedPrefixBodyB, "hash-object", "-t", "commit", "-w", "--stdin")
+	shared := ForkPull{Repo: "https://example.com/carol/repo", Dir: pull.Dir, Commits: []string{a, b}}
+	ws := gitmsg.Workspace{Email: marksPusher, Today: marksToday}
+	for _, tag := range []bool{false, true} {
+		if tag {
+			gitRun(t, pull.Dir, "tag", a[:12], a)
+		}
+		if _, err := writeSiteForks(ws, client, "", refs, sourceOf(shared), forkMarks(shared.Repo, map[string]Mark{a[:12]: attested("ann@example.test")})); err != nil {
+			t.Fatal(err)
+		}
+		got := forkChecks(t, client)
+		if _, listed := got[b]; !listed || got[a] != nil || got[b] != nil {
+			t.Errorf("tag %v: checks = %v, want the two entries with no check", tag, got)
+		}
+	}
+}
+
+// TestSiteForks_factsFailureGivesOneNote: a source of the fork facts that fails gives one note of the step in the pass, and the area is written.
+func TestSiteForks_factsFailureGivesOneNote(t *testing.T) {
+	client, _, refs, _, pull := forkFixture(t)
+	other := pull
+	other.Repo = "https://example.com/carol/repo"
+	failing := func(protocol.RepoID) (map[string]Mark, error) { return nil, errors.New("the cache is closed") }
+	note, notes := noteCollector()
+	on := SiteCustomization{Publish: "true", ForkPullRequests: "true"}
+	area := maintainSiteForks(gitmsg.Workspace{Email: marksPusher, Today: marksToday}, client, "", refs, on, sourceOf(pull, other), failing, note)
+	if area == nil || area.Count != 2 {
+		t.Fatalf("area = %+v, want the two pull requests", area)
+	}
+	if countMarkNotes(*notes) != 1 || len(*notes) != 1 {
+		t.Errorf("notes = %v, want one note of the step", *notes)
 	}
 }

@@ -10,9 +10,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gitsocial-org/gitsocial/library/core/protocol"
-
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // ForkPull is one open pull request of a registered fork: the fork URL, the fork bare repository, the head sha or "", the review commit shas.
@@ -68,10 +69,11 @@ type siteForkEntry struct {
 	PackBytes int64           `json:"packBytes,omitempty"`
 	Pending   bool            `json:"pending,omitempty"`
 	TooLarge  bool            `json:"tooLarge,omitempty"`
+	Check     *siteMarkCheck  `json:"check,omitempty"`
 }
 
 // maintainSiteForks runs the fork pull request step: frozen under the lock, deleted with the key off, written with it on; a failure is one note, since the area never fails a push.
-func maintainSiteForks(client *objstore.Client, prefix string, refs map[string]string, cfg SiteCustomization, forks ForkPullSource, note func(string)) *ForkPullArea {
+func maintainSiteForks(ws gitmsg.Workspace, client *objstore.Client, prefix string, refs map[string]string, cfg SiteCustomization, forks ForkPullSource, marks MarkSource, note func(string)) *ForkPullArea {
 	on := cfg.ForkPullRequests == "true"
 	keys, err := client.List(prefix + siteForksPrefix)
 	if err != nil {
@@ -94,12 +96,28 @@ func maintainSiteForks(client *objstore.Client, prefix string, refs map[string]s
 		}
 		return nil
 	}
-	area, err := writeSiteForks(client, prefix, refs, forks)
+	area, err := writeSiteForks(ws, client, prefix, refs, forks, notingMarks(marks, note))
 	if err != nil {
 		note("fork pull requests: " + err.Error())
 		return nil
 	}
 	return area
+}
+
+// notingMarks wraps a source of facts so that its first failure in a pass gives one note, as the failed source of verified.json does.
+func notingMarks(marks MarkSource, note func(string)) MarkSource {
+	if marks == nil {
+		return nil
+	}
+	noted := false
+	return func(repo protocol.RepoID) (map[string]Mark, error) {
+		facts, err := marks(repo)
+		if err != nil && !noted {
+			noted = true
+			note("signature records: read the cache of " + string(repo) + ": " + err.Error())
+		}
+		return facts, err
+	}
 }
 
 // readForkArea reports the area as its manifest lists it, nil when the manifest is absent or at another version.
@@ -117,8 +135,8 @@ func readForkArea(client *objstore.Client, prefix string) *ForkPullArea {
 	return area
 }
 
-// writeSiteForks writes the pack of each fetched head the manifest does not already name, then the manifest, then sweeps the packs the manifest does not name.
-func writeSiteForks(client *objstore.Client, prefix string, refs map[string]string, forks ForkPullSource) (*ForkPullArea, error) {
+// writeSiteForks writes the pack of each fetched head the manifest does not already name, then the manifest with the check of each entry, then sweeps the packs the manifest does not name.
+func writeSiteForks(ws gitmsg.Workspace, client *objstore.Client, prefix string, refs map[string]string, forks ForkPullSource, marks MarkSource) (*ForkPullArea, error) {
 	var pulls []ForkPull
 	if forks != nil {
 		var err error
@@ -135,7 +153,8 @@ func writeSiteForks(client *objstore.Client, prefix string, refs map[string]stri
 	manifest := siteForkManifest{Version: siteForksVersion, PackVersion: siteForksPackVersion, Items: []siteForkEntry{}}
 	named := map[string]bool{}
 	area := &ForkPullArea{}
-	prior := priorForkPacks(client, prefix)
+	prior, priorChecks := priorForkPacks(client, prefix), priorForkChecks(client, prefix)
+	facts := map[protocol.RepoID]map[string]Mark{}
 	for _, pull := range pulls {
 		src, ok := sources[pull.Dir]
 		if !ok {
@@ -149,6 +168,9 @@ func writeSiteForks(client *objstore.Client, prefix string, refs map[string]stri
 		pull.Commits = make([]string, len(entries))
 		for i, e := range entries {
 			pull.Commits[i] = e.SHA
+		}
+		if err := checkForkEntries(ws, src, entries, priorChecks, forkFacts(facts, marks, pull.Repo)); err != nil {
+			return nil, err
 		}
 		canonical := &entries[0]
 		if pull.Head == "" {
@@ -207,6 +229,58 @@ func priorForkPacks(client *objstore.Client, prefix string) map[string]siteForkE
 		start = end
 	}
 	return out
+}
+
+// priorForkChecks maps the full sha of each entry of the current manifest, of any pack version, to its check.
+func priorForkChecks(client *objstore.Client, prefix string) map[string]siteMarkCheck {
+	var m siteForkManifest
+	found, err := objstore.ReadCompressedJSON(client, prefix+siteForksManifestKey, &m)
+	out := map[string]siteMarkCheck{}
+	if err != nil || !found || m.Version != siteForksVersion {
+		return out
+	}
+	for _, e := range m.Items {
+		if e.Check != nil {
+			out[e.SHA] = *e.Check
+		}
+	}
+	return out
+}
+
+// forkFacts returns the facts of a fork repository, read one time for each repository of a pass; a source that fails gives none, so each check before stays.
+func forkFacts(memo map[protocol.RepoID]map[string]Mark, marks MarkSource, repo protocol.RepoID) map[string]Mark {
+	if facts, ok := memo[repo]; ok || marks == nil {
+		return facts
+	}
+	facts, err := marks(repo)
+	if err != nil {
+		log.Debug("fork pull request facts", "repo", repo, "error", err)
+	}
+	memo[repo] = facts
+	return facts
+}
+
+// checkForkEntries sets the check of each entry by the record rule of verified.json against the manifest before.
+func checkForkEntries(ws gitmsg.Workspace, src *objstore.LocalCommitSource, entries []siteForkEntry, prior map[string]siteMarkCheck, facts map[string]Mark) error {
+	shas := make([]string, len(entries))
+	records := map[string]siteMarkCheck{}
+	for i, e := range entries {
+		shas[i] = e.SHA
+		if check, ok := prior[e.SHA]; ok {
+			records[e.SHA] = check
+		}
+	}
+	shared, err := sharedPrefixes(src, shas, facts)
+	if err != nil {
+		return err
+	}
+	next := mergeMarkRecords(records, facts, shas, shared, false, ws.Email, ws.Today)
+	for i := range entries {
+		if check, ok := next[entries[i].SHA]; ok {
+			entries[i].Check = &check
+		}
+	}
+	return nil
 }
 
 // forkPackKey names the pack of a pull request by its head and the sorted shas of its commits, so a new edit builds a new pack.

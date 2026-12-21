@@ -128,6 +128,8 @@ gitsocial config site set forkPullRequests true
 
 With `publish` and `forkPullRequests` set, each push writes the open pull requests of [registered forks](REVIEW.md#forks) whose base is this repository under `.gitsocial/forks/`: one pack per head that `gitsocial fetch` brought, and a manifest. The app lists each one with a fork chip and the fork URL, and reads its pack when a reader opens it. A relative `head` of such a pull request is a branch of the fork, and its `base` is a branch of this repository, on the chips and the tip links. A head not fetched yet, or one whose pack is over 32 MB, shows the pull request with a notice in place of the diff. Setting the key to `false` deletes the area on the next push. A `lock` key in the area, put with `gitsocial remote put .gitsocial/forks/lock <file>`, freezes it: the push writes and deletes nothing there and prints one note.
 
+Each review commit of a fork pull request carries `check`, the record of the signature that the cache of the pusher checked, by the rules of `verified.json` for the facts of the fork repository and against the entry of the same full hash in the manifest before, of any pack version. A denial gives no check and deletes a check of the domain source, a commit with no fact keeps its check until it is 90 days old, and a commit whose first 12 characters name two objects of the fork repository gets none. A source of the facts that fails gives one note, `signature records:` and the cause, and each check before stays. The code commits of a fork head get no check.
+
 ## Design
 
 The site is the app shell, the pre-rendered pages and the two stylesheets. Five rules hold across all three.
@@ -217,7 +219,7 @@ The pages are at the prefix root, next to the shell; the cache classes are in [S
 | `sitemap.xml`, `sitemap-head.xml`, `sitemap-<n>.xml` | the sitemap, an index over parts when it is large | head no-cache, parts immutable |
 | `robots.txt` | `Allow: /` and the sitemap location | no-cache |
 | `feed.xml`, `<dir>/feed.xml` | Atom feeds | no-cache |
-| `.gitsocial/forks/manifest.json` | the open fork pull requests: the entries of each one, the pack of its head and the bytes of the area; written last, version 1, pack version 1 | no-cache |
+| `.gitsocial/forks/manifest.json` | the open fork pull requests: the entries of each one, the pack of its head and the bytes of the area; written last, version 1, pack version 1. An entry can carry `check`, the record of `verified.json` for its own commit | no-cache |
 | `.gitsocial/forks/pack/pack-<hash>.{pack,idx}` | the objects reachable from one fork head and from no bucket ref, plus the review commits of its pull request; non-thin, offset deltas, 32 MB at most | immutable |
 | `.gitsocial/forks/lock` | the owner's marker: while it exists the push writes and deletes nothing under `.gitsocial/forks/` | no-cache |
 
@@ -418,6 +420,7 @@ Every ref-moving push to an s3 remote runs the site rebuild as its part of push 
 | A pass in which only the records change changes no page, and the site hash is equal | `TestSitePages_marksWriteNoPage` |
 | A dry run, `--no-site`, a git push with no site hook, a bucket with no `publish` and a thin bucket get no `verified.json`; a `gitsocial push` to a publishing bucket writes the record | `TestPush_marksFollowTheGuards` |
 | The remote helper of a plain `git push` opens the cache for the records only with `cache.OpenCurrent`: with no file, an older file, a held lock and a cache that it cannot read, the push and the pass are complete, the cache directory is as before, and each but the first gives one note | `TestS3Helper_marksOpenTheCacheOnlyWhenItExists` |
+| A fork entry carries the check of its own commit; a denial writes none and deletes a domain check, no fact keeps the check before until 90 days, also of another pack version, a shared 12-character prefix gets none, also with a ref of that name, the lock writes none and the key off deletes the area; a source of the facts that fails gives one note | `TestForkArea_checks`, `TestForkArea_sharedPrefixGetsNoCheck`, `TestSiteForks_factsFailureGivesOneNote` |
 | A pass builds from a listing of the refs made after its marker check, so a push of another clone between the refs of the helper and the check is in the index of that pass, and the marker does not hide it | `TestSitePass_markerOverTheListingOfThePass` |
 | A `gitsocial push` to an s3 remote whose later transfer fails runs its site step over the refs that the earlier transfers sent, prints the site line before the error, and exits with the error | `TestPush_failedLaterTransferRunsTheSiteStep` |
 | `push --site-only` puts back a shell file that the bucket lost, also when the marker matches | `TestSitePass_siteOnlyRepairsTheShell` |
