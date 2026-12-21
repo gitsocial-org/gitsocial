@@ -1011,9 +1011,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return ref ? { name: ref.author, email: ref.email, time: ref.time } : null;
   }
 
-  // authorLabel picks a meta row's author label: the display name, else the email, else "unknown".
+  // authorLabel picks a meta row's author label: the display name, else the email, else "unknown", each with no verified glyph (sitePageAuthorLabel).
   function authorLabel(name, email) {
-    return name || email || "unknown";
+    return withoutBadge(name) || withoutBadge(email) || "unknown";
+  }
+
+  // withoutBadge removes each verified glyph from a text of a user, so only a mark shows it (text.WithoutBadge).
+  function withoutBadge(text) {
+    return String(text || "").replace(/\u26bf/g, "");
   }
 
   // effectiveAuthorEmail returns the email of an item's display author through GSR.displayAuthor.
@@ -4915,7 +4920,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     deriveBase, repoTitle, fetchBytes, fetchText, fetchRange, inflate, parseLooseObject, objectKey,
     getObject, getContentObject, getStateObject, getPackedObject, objectStore, STORE_BYTE_BUDGET, STORE_COUNT_BUDGET, STORE_OBJECT_MAX, packNames, bucketIsPacked, packMapShard, packKey, registerForkPack, packIdxOpen, packIdxLookup, packIdxFind, applyDelta, parseCommit, cleanContent, parseGitmsg, resolveRef, resolveHead,
     walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, findRefItem, prSide, mergedHeads, resolveItems, newestFirst, resolveEntry, adoptedOf,
-    effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel,
+    effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel, withoutBadge,
     feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback, feedbackPullRequest,
     reviewSummary, reviewTrusted,
     loadExtItems, loadExtItemsWindow, findItemDeep, loadBranchLogWindow, loadBranchLogIndexed, loadCompareCommitsWindow, loadGraphWindow, orderGraphWindow, assignGraphLanes, GRAPH_WINDOW,

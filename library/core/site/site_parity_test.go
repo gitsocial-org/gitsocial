@@ -424,6 +424,17 @@ type parityFixtures struct {
 	FaviconHrefs  []struct{ Name, Base, Favicon, Expect string } `json:"faviconHrefs"`
 	QuoteBoxes    []parityQuoteBoxCase                           `json:"quoteBoxes"`
 	ItemPages     []parityItemPageCase                           `json:"itemPages"`
+	AuthorLabels  parityAuthorLabels                             `json:"authorLabels"`
+}
+
+// parityAuthorLabels pins the label of an author and the text of an adopted bit with the verified glyph removed.
+type parityAuthorLabels struct {
+	Labels []struct {
+		Name, Author, Email, ExpectLabel string
+	} `json:"labels"`
+	Adopted []struct {
+		Name, Adopts, ExpectText string
+	} `json:"adopted"`
 }
 
 // parityItemPageCase is one message of an extension and whether the push writes a page for it.
@@ -1449,6 +1460,25 @@ func TestParityItemPages(t *testing.T) {
 		roots := buildSitePageThreads(map[string][]sitePageMsg{c.Ext: {msg}})
 		if got := len(roots[c.Ext]) == 1; got != c.Expect {
 			t.Errorf("%s: has a page = %v, want %v", c.Name, got, c.Expect)
+		}
+	}
+}
+
+// TestParityAuthorLabel asserts the page gives the label and the adopted bit of the fixtures that unit_parity.js asserts for the app, with no verified glyph.
+func TestParityAuthorLabel(t *testing.T) {
+	f := loadParityFixtures(t).AuthorLabels
+	if len(f.Labels) == 0 || len(f.Adopted) == 0 {
+		t.Fatal("no author label cases in parity fixtures")
+	}
+	for _, c := range f.Labels {
+		if got := sitePageAuthorLabel(c.Author, c.Email); got != c.ExpectLabel {
+			t.Errorf("%s: label = %q, want %q", c.Name, got, c.ExpectLabel)
+		}
+	}
+	for _, c := range f.Adopted {
+		bit, ok := sitePageAdoptedBit(pagesTestRoot("pm", "a", "Copy", map[string]string{"type": "issue", "adopts": c.Adopts}))
+		if !ok || bit.Text != c.ExpectText {
+			t.Errorf("%s: adopted bit = %q (%v), want %q", c.Name, bit.Text, ok, c.ExpectText)
 		}
 	}
 }

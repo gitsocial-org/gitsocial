@@ -21,6 +21,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 )
@@ -806,15 +807,9 @@ func sitePageHeadChips(it *sitePageItem, head string) (pills, identity []sitePag
 	return pills, identity
 }
 
-// sitePageAuthorLabel picks a meta row's author label: the display name, else the email, else "unknown". Mirrors authorLabel in gs-core.js.
+// sitePageAuthorLabel picks a meta row's author label: the display name, else the email, else "unknown", each with no verified glyph. Mirrors authorLabel in gs-core.js.
 func sitePageAuthorLabel(name, email string) string {
-	if name != "" {
-		return name
-	}
-	if email != "" {
-		return email
-	}
-	return "unknown"
+	return cmp.Or(text.WithoutBadge(name), text.WithoutBadge(email), "unknown")
 }
 
 // siteAvatarHues is the count of avatar hue classes, av-0 to av-11. Mirrors AVATAR_HUES in gs-render.js.
@@ -924,7 +919,7 @@ func sitePageAdoptedBit(it *sitePageItem) (sitePageBit, bool) {
 		return sitePageBit{}, false
 	}
 	repo := key.RepoURL
-	bit := sitePageBit{Class: "adopted", Text: string("adopted from " + repo)}
+	bit := sitePageBit{Class: "adopted", Text: "adopted from " + text.WithoutBadge(string(repo))}
 	if strings.HasPrefix(string(repo), "https://") {
 		bit.Href = string(repo)
 	}

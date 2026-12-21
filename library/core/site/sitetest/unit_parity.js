@@ -493,5 +493,13 @@ for (const c of FIX.quoteBoxes || []) {
   eq(body && body.textContent, c.body, c.name + ": the body");
 }
 
+console.log("=== parity invariant: an author label and an adopted bit show no verified glyph ===");
+if (!FIX.authorLabels || !FIX.authorLabels.labels.length || !FIX.authorLabels.adopted.length) { fail++; console.log("FAIL no authorLabels cases in parity fixtures"); }
+for (const c of (FIX.authorLabels && FIX.authorLabels.labels) || []) eq(GS.authorLabel(c.author, c.email), c.expectLabel, c.name);
+for (const c of (FIX.authorLabels && FIX.authorLabels.adopted) || []) {
+  const row = GS.metaRow({ commit: GS.indexCommit({ sha: "b".repeat(40), author: "Ada", email: "ada@example.com", ts: 1, message: "Copy" }), header: { type: "issue", adopts: c.adopts }, content: "Copy", author: "Ada", effectiveTime: 1 }, "gitmsg/pm");
+  eq((row._children || []).filter((n) => n && n.nodeType === 1 && /adopted/.test(n.className)).map((n) => n.textContent).join("|"), c.expectText, c.name);
+}
+
 console.log("\n" + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);
