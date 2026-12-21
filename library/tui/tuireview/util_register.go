@@ -292,13 +292,15 @@ func prToCardWithOptions(pr review.PullRequest, opts prToCardOptions) tuicore.Ca
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: "↗", Link: &loc})
 	}
 
+	editedBy := tuicore.NameWithEmail(pr.EditorName, pr.EditorEmail, opts.ShowEmail)
 	card := tuicore.Card{
 		Header: tuicore.CardHeader{
 			Icon:             icon,
 			Title:            pr.Subject,
+			TitleIsSubject:   true,
 			Subtitle:         subtitleParts,
 			IsEdited:         pr.IsEdited,
-			EditedBy:         pr.EditorName,
+			EditedBy:         editedBy,
 			HasProposedEdits: pr.HasProposedEdits,
 			IsRetracted:      pr.IsRetracted,
 		},

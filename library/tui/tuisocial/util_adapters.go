@@ -30,6 +30,7 @@ type PostToCardOptions struct {
 	SkipNested bool   // Don't include nested cards (for nested cards themselves)
 	ShowEmail  bool   // Show <email> after name in header
 	UserEmail  string // Current user's email for own post detection
+	Detail     bool   // A detail card: a verified author and a verified editor show the email for each value of ShowEmail
 }
 
 // unpushedHeadBadge is the badge of a pull request post whose head is not pushed.
@@ -67,9 +68,7 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 	if name == "" {
 		name = "Anonymous"
 	}
-	if cardOpts.ShowEmail && post.Author.Email != "" {
-		name += " <" + post.Author.Email + ">"
-	}
+	name = tuicore.NameWithEmail(name, post.Author.Email, cardOpts.ShowEmail || cardOpts.Detail && post.Display.IsVerified)
 
 	var subtitleParts []tuicore.HeaderPart
 	if post.Origin != nil {
@@ -134,6 +133,7 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: "↗", Link: &loc})
 	}
 
+	editedBy := tuicore.NameWithEmail(post.EditorName, post.EditorEmail, cardOpts.ShowEmail || cardOpts.Detail && post.Display.IsEditorVerified)
 	card := tuicore.Card{
 		Header: tuicore.CardHeader{
 			Title:            name,
@@ -142,7 +142,7 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 			Icon:             postGlyph(post),
 			IsEdited:         post.IsEdited,
 			HasProposedEdits: post.HasProposedEdits,
-			EditedBy:         post.EditorName,
+			EditedBy:         editedBy,
 			IsRetracted:      post.IsRetracted,
 			IsStale:          post.IsStale,
 		},

@@ -303,6 +303,7 @@ func (c Card) Links(showStats bool) []CardLink {
 // CardHeader contains the title line information
 type CardHeader struct {
 	Title                string       // "Author Name" or "Issue #123"
+	TitleIsSubject       bool         // the title is a subject and names no person, so the email of the author mark follows the mark
 	TitleLink            *Location    // Navigation target when title is clicked
 	Subtitle             []HeaderPart // Structured subtitle parts joined with " · "
 	Badge                string       // Optional: "reposted", "replied", "closed", etc.

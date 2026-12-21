@@ -35,16 +35,17 @@ func TestPRCard_editorMark(t *testing.T) {
 	}
 }
 
-// TestPRCard_adopterMark: the list card of a copy shows its adopter in the place of the editor, with the mark and its email when the copy is signed with a binding; a copy of Mallory that names a signed pull request of Ann shows no mark.
+// TestPRCard_adopterMark: the list card of a copy shows its adopter in the place of the editor, with the mark when the copy is signed with a binding, and with its email before the mark only with display.show_email on; a copy of Mallory that names a signed pull request of Ann shows no mark.
 func TestPRCard_adopterMark(t *testing.T) {
 	for _, tt := range []struct {
 		name, author, email string
-		signed              bool
+		signed, show        bool
 		want                string
 	}{
-		{"signed copy", "Maintainer", "maint@example.test", true, "adopted by Maintainer \u26bf <maint@example.test>"},
-		{"unsigned copy", "Maintainer", "maint@example.test", false, "adopted by Maintainer"},
-		{"forged copy", "Mallory", "mallory@example.test", false, "adopted by Mallory"},
+		{"signed copy", "Maintainer", "maint@example.test", true, false, "adopted by Maintainer \u26bf"},
+		{"signed copy with the email setting", "Maintainer", "maint@example.test", true, true, "adopted by Maintainer <maint@example.test> \u26bf"},
+		{"unsigned copy", "Maintainer", "maint@example.test", false, false, "adopted by Maintainer"},
+		{"forged copy", "Mallory", "mallory@example.test", false, false, "adopted by Mallory"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := newPRWorkspace(t)
@@ -52,13 +53,16 @@ func TestPRCard_adopterMark(t *testing.T) {
 			if err := review.InsertReviewItem(review.ReviewItem{RepoURL: prListURL, Hash: "c0de00000003", Branch: "gitmsg/review", Type: "pull-request", State: "open"}); err != nil {
 				t.Fatalf("InsertReviewItem() error = %v", err)
 			}
-			page := loadPRs(dir, tuicore.PagedQuery{Limit: 10})
+			page := loadPRs(dir, tuicore.PagedQuery{Limit: 10, ShowEmail: tt.show})
 			if page.Err != nil || len(page.Rows) != 1 {
 				t.Fatalf("loadPRs() = %d rows, %v, want 1", len(page.Rows), page.Err)
 			}
 			rendered := tuicore.RenderCard(page.Rows[0].Item.ToCard(nil), tuicore.CardOptions{Width: 200, WrapWidth: 199})
 			if !strings.Contains(rendered, tt.want) {
 				t.Errorf("card:\n%s\nwant %q", rendered, tt.want)
+			}
+			if n := strings.Count(rendered, tt.email); !tt.show && n != 0 {
+				t.Errorf("card:\n%s\nhas %q %d times, want none with the email setting off", rendered, tt.email, n)
 			}
 			if !tt.signed && strings.Contains(rendered, "\u26bf") {
 				t.Errorf("card of an unsigned copy shows the mark:\n%s", rendered)

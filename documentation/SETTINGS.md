@@ -20,7 +20,7 @@ GitSocial reads an environment-scoped key from the environment and any other key
 |---|---|---|---|
 | `identity.dns_verification` | bool | `true` | trust `.well-known/gitmsg-id.json` for attestation; a stored `false` keeps it off ([IDENTITY.md](IDENTITY.md)) (`TestIdentityDNSVerification`, `TestLoad_storedFalseStaysOff`) |
 | `output.color` | enum | `auto` | `auto`, `always`, `never` |
-| `display.show_email` | bool | `false` | show the author's email next to the name on cards; a card with the ⚿ badge shows the email that the badge covers for each value ([IDENTITY.md](IDENTITY.md#sources)) |
+| `display.show_email` | bool | `false` | show the email of the author, the editor and the person who adopted a copy next to the name on cards; a card whose title is a subject shows the email that its ⚿ badge covers for each value ([IDENTITY.md](IDENTITY.md#sources)) |
 | `display.theme` | enum | `auto` | `auto` detects the terminal background; `light`, `dark` |
 | `log.level` | enum | `info` | `debug`, `info`, `warn`, `error`; each log line of the command, also a direct `slog` line, has this level, on stderr for the CLI and in `gitsocial.log` of the cache directory for the TUI (`TestInit_setsTheDefaultOfSlog`, `TestInit_silentSilencesSlog`) |
 | `extensions.{social,pm,release,review,memo}` | bool | `true` | show the extension in the TUI sidebar |

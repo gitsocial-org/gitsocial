@@ -49,8 +49,8 @@ func TestIssueComment_mark(t *testing.T) {
 	for _, c := range res.Data {
 		rendered := ansi.Strip(strings.Join(tuisocial.RenderCommentCard(c, 200, false, "", "", false, nil), "\n"))
 		signed := c.Author.Email == "bob@example.test"
-		if signed && !strings.Contains(rendered, "Bob \u26bf <bob@example.test>") {
-			t.Errorf("card of the signed comment:\n%s\nwant Bob \u26bf <bob@example.test>", rendered)
+		if signed && (!strings.Contains(rendered, "Bob \u26bf") || strings.Contains(rendered, "bob@example.test")) {
+			t.Errorf("card of the signed comment:\n%s\nwant Bob \u26bf with no email", rendered)
 		}
 		if !signed && strings.Contains(rendered, "\u26bf") {
 			t.Errorf("card of the unsigned comment shows the mark:\n%s", rendered)

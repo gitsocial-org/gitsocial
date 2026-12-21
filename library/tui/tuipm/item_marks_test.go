@@ -65,17 +65,18 @@ func TestSprintCard_hiddenEditorNoMark(t *testing.T) {
 	}
 }
 
-// TestIssueCard_adopterMark: the card of a copy shows its adopter in the place of the editor, with the mark and its email when the copy is signed with a binding; a copy of Mallory that names a signed issue of Ann shows no mark.
+// TestIssueCard_adopterMark: the card of a copy shows its adopter in the place of the editor, with the mark when the copy is signed with a binding, and with its email before the mark only with display.show_email on; a copy of Mallory that names a signed issue of Ann shows no mark.
 func TestIssueCard_adopterMark(t *testing.T) {
 	const repo = "https://example.test/team/up"
 	for _, tt := range []struct {
 		name, author, email string
-		signed              bool
+		signed, show        bool
 		want                string
 	}{
-		{"signed copy", "Maintainer", "maint@example.test", true, "adopted by Maintainer \u26bf <maint@example.test>"},
-		{"unsigned copy", "Maintainer", "maint@example.test", false, "adopted by Maintainer"},
-		{"forged copy", "Mallory", "mallory@example.test", false, "adopted by Mallory"},
+		{"signed copy", "Maintainer", "maint@example.test", true, false, "adopted by Maintainer \u26bf"},
+		{"signed copy with the email setting", "Maintainer", "maint@example.test", true, true, "adopted by Maintainer <maint@example.test> \u26bf"},
+		{"unsigned copy", "Maintainer", "maint@example.test", false, false, "adopted by Maintainer"},
+		{"forged copy", "Mallory", "mallory@example.test", false, false, "adopted by Mallory"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			testutil.OpenTempCache(t, "")
@@ -87,10 +88,13 @@ func TestIssueCard_adopterMark(t *testing.T) {
 			if !res.Success {
 				t.Fatalf("GetIssue() = %s", res.Error.Message)
 			}
-			card := issuesToItems([]pm.Issue{res.Data}, "", nil, false)[0].(tuicore.Item).ToCard(nil)
+			card := issuesToItems([]pm.Issue{res.Data}, "", nil, tt.show)[0].(tuicore.Item).ToCard(nil)
 			rendered := tuicore.RenderCard(card, tuicore.CardOptions{Width: 200, WrapWidth: 199})
 			if !strings.Contains(rendered, tt.want) {
 				t.Errorf("card:\n%s\nwant %q", rendered, tt.want)
+			}
+			if n := strings.Count(rendered, tt.email); n != map[bool]int{false: 0, true: 1}[tt.show] {
+				t.Errorf("card:\n%s\nhas %q %d times", rendered, tt.email, n)
 			}
 			if !tt.signed && strings.Contains(rendered, "\u26bf") {
 				t.Errorf("card of an unsigned copy shows the mark:\n%s", rendered)

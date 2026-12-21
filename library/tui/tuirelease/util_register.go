@@ -184,6 +184,7 @@ func releaseToCardWithOptions(rel release.Release, opts releaseToCardOptions) tu
 		Header: tuicore.CardHeader{
 			Icon:             icon,
 			Title:            title,
+			TitleIsSubject:   true,
 			Subtitle:         subtitleParts,
 			Badge:            badge,
 			IsEdited:         rel.IsEdited,

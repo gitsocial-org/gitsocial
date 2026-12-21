@@ -802,6 +802,7 @@ func (v *postView) renderContent() string {
 			SkipNested: skipNested,
 			UserEmail:  v.ws.Email,
 			ShowEmail:  v.showEmail,
+			Detail:     isAnchor,
 		})
 		if isAnchor && v.diffStats != nil && (v.diffStats.Added > 0 || v.diffStats.Removed > 0) {
 			card.Header.Subtitle = append(card.Header.Subtitle, tuicore.HeaderPart{
@@ -975,6 +976,7 @@ func (v *postView) selectedPostLinks() []tuicore.CardLink {
 		SkipNested: true,
 		UserEmail:  v.ws.Email,
 		ShowEmail:  v.showEmail,
+		Detail:     social.SamePost(p.ID, v.requestedPostID),
 	})
 	return card.AllLinks()
 }

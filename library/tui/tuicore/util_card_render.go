@@ -495,7 +495,10 @@ func renderHeader(header CardHeader, selectionBar string, opts CardOptions) stri
 	if header.VerifiedEmail != "" {
 		str.WriteString(" ")
 		str.WriteString(header.BadgeStyle(opts.Dimmed).Render(SafeIcon(text.Badge)))
-		str.WriteString(Dim.Render(verifiedEmailText(header.VerifiedEmail, title)))
+		// A title that is its author holds the email only with display.show_email on.
+		if header.TitleIsSubject {
+			str.WriteString(Dim.Render(verifiedEmailText(header.VerifiedEmail)))
+		}
 	}
 
 	rest := ""
@@ -504,20 +507,18 @@ func renderHeader(header CardHeader, selectionBar string, opts CardOptions) stri
 	}
 	if header.IsEdited {
 		if header.EditedBy != "" {
-			editedBy := text.WithoutBadge(header.EditedBy)
-			rest += " · ✎ " + editedBy
+			rest += " · ✎ " + text.SafeLine(text.WithoutBadge(header.EditedBy), 0)
 			if header.EditorVerifiedEmail != "" {
-				rest += " " + SafeIcon(text.Badge) + verifiedEmailText(header.EditorVerifiedEmail, editedBy)
+				rest += " " + SafeIcon(text.Badge)
 			}
 		} else {
 			rest += " ✎"
 		}
 	}
 	if header.AdopterName != "" {
-		adoptedBy := text.WithoutBadge(header.AdopterName)
-		rest += " · adopted by " + adoptedBy
+		rest += " · adopted by " + text.SafeLine(text.WithoutBadge(header.AdopterName), 0)
 		if header.AdopterVerifiedEmail != "" {
-			rest += " " + SafeIcon(text.Badge) + verifiedEmailText(header.AdopterVerifiedEmail, adoptedBy)
+			rest += " " + SafeIcon(text.Badge)
 		}
 	}
 	if rest != "" {
@@ -981,11 +982,19 @@ func LinkStyle(text string) string {
 	return "\x1b[38;5;" + pickThemeColor(accentHyperlinkDark, accentHyperlinkLight) + ";4m" + text + "\x1b[39;24m"
 }
 
-// verifiedEmailText returns " <email>" for the email that a verified mark covers, as one safe line, and "" when the text before the mark ends with that "<email>" already.
-func verifiedEmailText(email, before string) string {
+// verifiedEmailText returns " <email>" for the email that a verified mark covers, as one safe line.
+func verifiedEmailText(email string) string {
 	email = text.SafeLine(text.WithoutBadge(email), 0)
-	if email == "" || strings.HasSuffix(before, "<"+email+">") {
+	if email == "" {
 		return ""
 	}
 	return " <" + email + ">"
+}
+
+// NameWithEmail returns the name with " <email>" after it when show is on and the email is not empty.
+func NameWithEmail(name, email string, show bool) string {
+	if !show || email == "" {
+		return name
+	}
+	return name + " <" + email + ">"
 }

@@ -98,6 +98,7 @@ func (p postVersionItem) RenderDetail(width int) string {
 		FullTime:   true,
 		SkipNested: true,
 		ShowEmail:  p.ShowEmail,
+		Detail:     true,
 	})
 	opts := tuicore.CardOptions{
 		MaxLines:  -1,

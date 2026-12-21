@@ -215,13 +215,14 @@ func memoToCard(d memoItemData) tuicore.Card {
 
 	card := tuicore.Card{
 		Header: tuicore.CardHeader{
-			Icon:        protocol.TypeGlyph("memo", ""),
-			Title:       m.Subject,
-			Subtitle:    subtitle,
-			Badge:       badge,
-			IsEdited:    m.IsEdited,
-			IsRetracted: m.IsRetracted,
-			IsStale:     m.IsStale,
+			Icon:           protocol.TypeGlyph("memo", ""),
+			Title:          m.Subject,
+			TitleIsSubject: true,
+			Subtitle:       subtitle,
+			Badge:          badge,
+			IsEdited:       m.IsEdited,
+			IsRetracted:    m.IsRetracted,
+			IsStale:        m.IsStale,
 		},
 		Content:      tuicore.CardContent{Text: m.Body},
 		ContentLinks: tuicore.ExtractContentLinks(m.Body, m.Repository, ""),

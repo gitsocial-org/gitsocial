@@ -103,15 +103,17 @@ func issueToCardWithOptions(issue pm.Issue, opts issueToCardOptions) tuicore.Car
 		loc := tuicore.LocRepository(issue.Repository, issue.Branch)
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: ref, Link: &loc})
 	}
+	editedBy := tuicore.NameWithEmail(issue.EditorName, issue.EditorEmail, opts.ShowEmail)
 	card := tuicore.Card{
 		Header: tuicore.CardHeader{
 			Title:            issue.Subject,
+			TitleIsSubject:   true,
 			Subtitle:         subtitleParts,
 			Badge:            badge,
 			Icon:             protocol.TypeGlyph("issue", string(issue.State)),
 			IsAssigned:       isAssigned,
 			IsEdited:         issue.IsEdited,
-			EditedBy:         issue.EditorName,
+			EditedBy:         editedBy,
 			HasProposedEdits: issue.HasProposedEdits,
 			IsRetracted:      issue.IsRetracted,
 		},
@@ -137,7 +139,7 @@ func issuesToItems(issues []pm.Issue, userEmail string, contributorNames map[str
 		})
 		item.VerifiedEmail, item.EditorVerifiedEmail = marks[keys[i]].Author, marks[keys[i]].Editor
 		if issue.Adopter != nil {
-			item.AdopterName, item.AdopterVerifiedEmail = issue.Adopter.Name, marks[keys[i]].Adopter
+			item.AdopterName, item.AdopterVerifiedEmail = tuicore.NameWithEmail(issue.Adopter.Name, issue.Adopter.Email, showEmail), marks[keys[i]].Adopter
 		}
 		items[i] = item
 	}
