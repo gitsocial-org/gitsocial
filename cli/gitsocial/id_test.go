@@ -298,3 +298,107 @@ func TestIDVerify_storesTheSignerKey(t *testing.T) {
 		t.Error("IsVerifiedCommit() after id verify = false, want the badge")
 	}
 }
+
+// signingForge is a forge of a test host that signs commits as web-flow with the address noreply@<host>, and counts each request.
+type signingForge struct {
+	host     string
+	requests *int
+}
+
+func (f signingForge) Host() string         { return f.host }
+func (f signingForge) SigningLogin() string { return "web-flow" }
+func (f signingForge) SigningEmail() string { return "noreply@" + f.host }
+
+func (f signingForge) FetchGPGKeys(context.Context, string) (string, error) {
+	*f.requests++
+	return "", forge.ErrNotFound
+}
+
+func (f signingForge) FetchCommitVerification(context.Context, string, string, string) (*forge.CommitVerification, error) {
+	*f.requests++
+	return nil, forge.ErrNotFound
+}
+
+// TestIDVerify_forgeSigned checks that id verify of a commit and of a merge commit that the key of the forge signed names the forge, with exit code 0, sends no request, writes no row of a person and writes the merge row, with the stored block of the signing login and no fetch before it.
+func TestIDVerify_forgeSigned(t *testing.T) {
+	dir, keyID := gpgSignedRepo(t)
+	block, err := exec.Command("gpg", "--armor", "--export", keyID).Output()
+	if err != nil {
+		t.Fatalf("gpg --export: %v", err)
+	}
+	colons, err := exec.Command("gpg", "--with-colons", "--fingerprint", keyID).Output()
+	_, after, _ := strings.Cut(string(colons), "\nfpr:")
+	fields := strings.Split(after, ":")
+	if err != nil || len(fields) < 9 || !strings.HasSuffix(fields[8], keyID) {
+		t.Fatalf("gpg --fingerprint: %v\n%s", err, colons)
+	}
+	fingerprint := fields[8]
+	const host = "signed.forge.test"
+	requests := 0
+	forge.Register(signingForge{host: host, requests: &requests})
+	runGit(t, dir, "remote", "add", "origin", "https://"+host+"/ada/repo")
+	t.Setenv("GIT_COMMITTER_EMAIL", "noreply@"+host)
+	runGit(t, dir, "commit", "-q", "--allow-empty", "-S", "-m", "edited on the forge")
+	edit := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
+	merge := strings.TrimSpace(gitOutput(t, dir, "commit-tree", "HEAD^{tree}", "-p", "HEAD~1", "-p", "HEAD", "-S", "-m", "merged on the forge"))
+	runGit(t, dir, "config", "gpg.program", filepath.Join(t.TempDir(), "no-gpg"))
+	cacheDir := t.TempDir()
+	cache.Reset()
+	if err := cache.Open(cacheDir); err != nil {
+		t.Fatalf("cache.Open: %v", err)
+	}
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO core_forge_keys (forge_host, login, fingerprint, key_block, fetched_at) VALUES (?, 'web-flow', ?, ?, ?)`, host, fingerprint, string(block), time.Now().UTC().Format(time.RFC3339))
+		return err
+	}); err != nil {
+		t.Fatalf("store the block of the signing login: %v", err)
+	}
+	const line = "Signed by " + host + " with its own key, not by a key of the author\n"
+	for _, commit := range []string{edit, merge} {
+		if stdout, _, code := runInProcess(t, dir, cacheDir, "id", "verify", commit); stdout != line || code != 0 {
+			t.Errorf("id verify %s = exit %d with %q, want exit 0 with %q", commit[:12], code, stdout, line)
+		}
+		stdout, _, code := runInProcess(t, dir, cacheDir, "--json", "id", "verify", commit)
+		var doc map[string]any
+		if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+			t.Fatalf("id verify --json: no JSON document: %v\n%s", err, stdout)
+		}
+		if doc["verified"] != false || doc["signed_by"] != host || doc["signer_key"] != fingerprint || doc["error"] != nil || doc["source"] != nil || code != 0 {
+			t.Errorf("id verify %s --json = exit %d with %v, want exit 0, not verified and signed by %s", commit[:12], code, doc, host)
+		}
+	}
+	if requests != 0 {
+		t.Errorf("requests to the forge = %d, want none", requests)
+	}
+	cache.Reset()
+	if err := cache.Open(cacheDir); err != nil {
+		t.Fatalf("cache.Open: %v", err)
+	}
+	rows, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+		r, err := db.Query(`SELECT key_fingerprint || ' <' || email || '> ' || source || ' ' || verified FROM core_verified_bindings UNION ALL SELECT 'waiting ' || hash FROM core_signatures_waiting ORDER BY 1`)
+		if err != nil {
+			return nil, err
+		}
+		defer r.Close()
+		var out []string
+		for r.Next() {
+			var row string
+			if err := r.Scan(&row); err != nil {
+				return nil, err
+			}
+			out = append(out, row)
+		}
+		return out, r.Err()
+	})
+	if want := []string{fingerprint + " <> forge_signed 1"}; err != nil || strings.Join(rows, "|") != strings.Join(want, "|") {
+		t.Errorf("rows after id verify = %v, %v, want only %v", rows, err, want)
+	}
+	repoURL := protocol.NormalizeURL("https://" + host + "/ada/repo")
+	key, err := cache.QueryLocked(func(db *sql.DB) (string, error) {
+		var key string
+		return key, db.QueryRow(`SELECT signer_key FROM core_merge_signers WHERE repo_url = ? AND hash = ?`, repoURL, merge[:12]).Scan(&key)
+	})
+	if err != nil || key != fingerprint {
+		t.Errorf("merge row of the merge commit = %q, %v, want %s", key, err, fingerprint)
+	}
+}

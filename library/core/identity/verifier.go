@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -127,6 +128,25 @@ func isForgeKey(signerKey string) bool {
 		log.Debug("read the forge_signed rows", "error", err)
 	}
 	return found
+}
+
+// ForgeSignedHost returns the forge host of a positive forge_signed row with no email whose key equals the signer key, and "" for none.
+func ForgeSignedHost(signerKey string) (string, error) {
+	signerKey = NormalizeSignerKey(signerKey)
+	if signerKey == "" {
+		return "", nil
+	}
+	host, err := cache.QueryLocked(func(db *sql.DB) (string, error) {
+		var host string
+		return host, db.QueryRow(`SELECT MIN(forge_host) FROM core_verified_bindings WHERE email = '' AND source = ? AND verified = 1 AND key_fingerprint = ? HAVING COUNT(*) > 0`, string(SourceForgeSigned), signerKey).Scan(&host)
+	})
+	if errors.Is(err, cache.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read the forge_signed row: %w", err)
+	}
+	return host, nil
 }
 
 // IsVerified returns true when a positive verified binding exists in the cache

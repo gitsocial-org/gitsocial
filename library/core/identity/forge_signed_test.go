@@ -4,6 +4,7 @@ package identity
 import (
 	"database/sql"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -237,6 +238,23 @@ func TestAttestations_forgeSigned(t *testing.T) {
 	want := map[string]Attestation{commit.Hash[:12]: {Source: Source("forge_signed"), Host: f.host}}
 	if err != nil || len(got) != len(want) || got[commit.Hash[:12]] != want[commit.Hash[:12]] {
 		t.Errorf("Attestations() = %v, %v, want %v", got, err, want)
+	}
+}
+
+// TestForgeSignedHost_exactKey: the host of a forge_signed row is the answer for its key in each case of the letters, as the fact of Attestations matches it; the key id of 16 characters, a row with an email and another source give none.
+func TestForgeSignedHost_exactKey(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	const key = "0123456789ABCDEF0123456789ABCDEF01234567"
+	writeForgeSigned(map[string]string{key: "forge.test"})
+	storeBinding(&Binding{KeyFingerprint: "89ABCDEF0123456789ABCDEF0123456789ABCDEF", Email: "ada@example.com", Source: SourceForgeSigned, ForgeHost: "forge.test", Verified: true})
+	storeBinding(&Binding{KeyFingerprint: "FEDCBA9876543210FEDCBA9876543210FEDCBA98", Source: SourceForgeGPG, ForgeHost: "forge.test", Verified: true})
+	for _, tt := range []struct{ key, want string }{
+		{key, "forge.test"}, {strings.ToLower(key), "forge.test"}, {key[24:], ""},
+		{"89ABCDEF0123456789ABCDEF0123456789ABCDEF", ""}, {"FEDCBA9876543210FEDCBA9876543210FEDCBA98", ""}, {"", ""},
+	} {
+		if got, err := ForgeSignedHost(tt.key); got != tt.want || err != nil {
+			t.Errorf("ForgeSignedHost(%q) = %q, %v, want %q", tt.key, got, err, tt.want)
+		}
 	}
 }
 

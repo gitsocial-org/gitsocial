@@ -35,13 +35,18 @@ func newIDVerifyCmd() *cobra.Command {
 		Short:       "Verify a commit signature",
 		Long: `Verify a commit's signature against the forge's attestations and, when
 identity.dns_verification is on and no forge attests it, the domain file of
-the author email, which it asks at once. The trust model is in
-documentation/IDENTITY.md.`,
+the author email, which it asks at once. A commit that the key of a forge
+signed prints "Signed by <host> with its own key, not by a key of the
+author". The trust model is in documentation/IDENTITY.md.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 
 			hash, signerKey, err := goodSignerKey(cfg.WorkDir, cfg.Workspace.RepoURL, args[0])
+			signedBy := ""
+			if err == nil {
+				signedBy, err = identity.ForgeSignedHost(signerKey)
+			}
 			if err != nil {
 				if cfg.JSONOutput {
 					if err := PrintJSON(cmd, map[string]any{"verified": false, "error": err.Error()}); err != nil {
@@ -59,6 +64,13 @@ documentation/IDENTITY.md.`,
 				signerFormat = "ssh"
 			}
 			signerKey = identity.NormalizeSignerKey(signerKey)
+			if signedBy != "" {
+				if cfg.JSONOutput {
+					return PrintJSON(cmd, map[string]any{"verified": false, "signer_format": signerFormat, "signer_key": signerKey, "email": email, "signed_by": signedBy})
+				}
+				fmt.Fprintf(cmd.OutOrStdout(), "Signed by %s with its own key, not by a key of the author\n", signedBy)
+				return nil
+			}
 
 			binding, vErr := identity.VerifyNow(signerKey, email, protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 			if cfg.JSONOutput {
