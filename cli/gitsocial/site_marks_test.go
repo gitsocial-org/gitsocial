@@ -4,11 +4,14 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,19 +42,20 @@ func signedEmptyCommit(t *testing.T, dir string, env []string) (string, string) 
 	return strings.TrimSpace(gitIn(t, dir, env, "rev-parse", "HEAD")), fields[1]
 }
 
-// bindCommit writes into the cache directory the row of the commit of the workspace with its signer key and a positive forge binding of the key to the git author email.
-func bindCommit(t *testing.T, dir, cacheDir, hash, fingerprint, email string) {
+// openTestCache opens the cache directory in the test process until the cleanup or the next open.
+func openTestCache(t *testing.T, cacheDir string) {
 	t.Helper()
 	cache.Reset()
 	t.Cleanup(cache.Reset)
 	if err := cache.Open(cacheDir); err != nil {
 		t.Fatalf("cache.Open: %v", err)
 	}
-	key := fingerprint
-	row := cache.Commit{Hash: hash[:12], RepoURL: gitmsg.ReadWorkspace(dir).RepoURL, Branch: "main", AuthorName: "CLI Test", AuthorEmail: email, Message: "signed", Timestamp: time.Now(), SignerKey: &key}
-	if err := cache.InsertCommits([]cache.Commit{row}); err != nil {
-		t.Fatalf("InsertCommits: %v", err)
-	}
+}
+
+// bindKey writes into the cache directory a positive forge binding of the key to the email.
+func bindKey(t *testing.T, cacheDir, fingerprint, email string) {
+	t.Helper()
+	openTestCache(t, cacheDir)
 	if err := cache.ExecLocked(func(db *sql.DB) error {
 		_, err := db.Exec(`INSERT INTO core_verified_bindings (key_fingerprint, email, source, forge_host, verified, resolved_at) VALUES (?, ?, 'forge_gpg', 'example.test', 1, ?)`, fingerprint, email, time.Now().UTC().Format(time.RFC3339))
 		return err
@@ -59,6 +63,34 @@ func bindCommit(t *testing.T, dir, cacheDir, hash, fingerprint, email string) {
 		t.Fatalf("insert binding: %v", err)
 	}
 	cache.Reset()
+}
+
+// bindCommit writes into the cache directory the row of the commit of the workspace with its signer key and a positive forge binding of the key to the git author email.
+func bindCommit(t *testing.T, dir, cacheDir, hash, fingerprint, email string) {
+	t.Helper()
+	openTestCache(t, cacheDir)
+	key := fingerprint
+	row := cache.Commit{Hash: hash[:12], RepoURL: gitmsg.ReadWorkspace(dir).RepoURL, Branch: "main", AuthorName: "CLI Test", AuthorEmail: email, Message: "signed", Timestamp: time.Now(), SignerKey: &key}
+	if err := cache.InsertCommits([]cache.Commit{row}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	bindKey(t, cacheDir, fingerprint, email)
+}
+
+// commitRows returns the count of the commit rows of the cache directory.
+func commitRows(t *testing.T, cacheDir string) int {
+	t.Helper()
+	openTestCache(t, cacheDir)
+	defer cache.Reset()
+	n, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
+		var n int
+		err := db.QueryRow(`SELECT COUNT(*) FROM core_commits`).Scan(&n)
+		return n, err
+	})
+	if err != nil {
+		t.Fatalf("count the commit rows: %v", err)
+	}
+	return n
 }
 
 // bucketRecords returns the email of each record of the file of the bucket by full hash, none with no file.
@@ -100,16 +132,20 @@ func pushWithCache(t *testing.T, dir, cacheDir string, env []string, args ...str
 	}
 }
 
-// TestPush_marksFollowTheGuards: a dry run, --no-site, a git push with no site hook, a bucket with no publish and a thin bucket get no file of records; a gitsocial push to a publishing bucket writes the record of the signed commit.
+// TestPush_marksFollowTheGuards: a dry run, --no-site, a git push with no site hook, a bucket with no publish and a thin bucket get no file of records and write no cache row; a gitsocial push to a publishing bucket writes the record of the signed commit.
 func TestPush_marksFollowTheGuards(t *testing.T) {
 	dir, cacheDir, fixture, env := newPushBucket(t)
 	mustRunCLI(t, dir, cacheDir, "config", "site", "set", "publish", "true")
 	hash, fingerprint := signedEmptyCommit(t, dir, env)
 	bindCommit(t, dir, cacheDir, hash, fingerprint, "cli-test@test.com")
+	rows := commitRows(t, cacheDir)
 	none := func(step string) {
 		t.Helper()
 		if _, ok := fixture.object(marksKey); ok {
 			t.Errorf("%s wrote the records", step)
+		}
+		if n := commitRows(t, cacheDir); n != rows {
+			t.Errorf("%s wrote %d cache rows", step, n-rows)
 		}
 	}
 	pushWithCache(t, dir, cacheDir, env, "--dry-run", "bucket")
@@ -126,9 +162,13 @@ func TestPush_marksFollowTheGuards(t *testing.T) {
 	plain, plainCache, plainFixture, plainEnv := newPushBucket(t)
 	plainHash, plainKey := signedEmptyCommit(t, plain, plainEnv)
 	bindCommit(t, plain, plainCache, plainHash, plainKey, "cli-test@test.com")
+	plainRows := commitRows(t, plainCache)
 	pushWithCache(t, plain, plainCache, plainEnv, "bucket")
 	if _, ok := plainFixture.object(marksKey); ok {
 		t.Error("a bucket with no publish got the records")
+	}
+	if n := commitRows(t, plainCache); n != plainRows {
+		t.Errorf("a push to a bucket with no publish wrote %d cache rows", n-plainRows)
 	}
 
 	tf := newThinFork(t)
@@ -137,9 +177,13 @@ func TestPush_marksFollowTheGuards(t *testing.T) {
 	mustRunCLI(t, tf.forkDir, thinCache, "config", "site", "set", "publish", "true")
 	thinHash, thinKey := signedEmptyCommit(t, tf.forkDir, tf.env)
 	bindCommit(t, tf.forkDir, thinCache, thinHash, thinKey, "fork@test.com")
+	thinRows := commitRows(t, thinCache)
 	pushWithCache(t, tf.forkDir, thinCache, tf.env, "fork")
 	if _, ok := tf.fixture.object("fork/.gitsocial/site/verified.json"); ok {
 		t.Error("a thin bucket got the records")
+	}
+	if n := commitRows(t, thinCache); n != thinRows {
+		t.Errorf("a push to a thin bucket wrote %d cache rows", n-thinRows)
 	}
 }
 
@@ -247,5 +291,31 @@ func setCacheVersion(t *testing.T, cacheDir string, step int) {
 	}
 	if _, err := db.Exec(`PRAGMA user_version = ` + strconv.Itoa(version+step)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestPush_newSignedCommitGetsItsRecord: a signed commit and then gitsocial push or push --site-only, with a binding of its key in the cache and no fetch, gives its record and sends no request.
+func TestPush_newSignedCommitGetsItsRecord(t *testing.T) {
+	var requests atomic.Int64
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	t.Cleanup(proxy.Close)
+	for _, args := range [][]string{{"bucket"}, {"--site-only", "bucket"}} {
+		dir, cacheDir, fixture, env := newPushBucket(t)
+		mustRunCLI(t, dir, cacheDir, "config", "site", "set", "publish", "true")
+		hash, fingerprint := signedEmptyCommit(t, dir, env)
+		bindKey(t, cacheDir, fingerprint, "cli-test@test.com")
+		if args[0] == "--site-only" {
+			gitIn(t, dir, env, "-c", "gitsocial.pushSite=false", "push", "-q", "bucket", "main", "refs/gitmsg/core/config")
+		}
+		pushWithCache(t, dir, cacheDir, append(env, "HTTPS_PROXY="+proxy.URL, "HTTP_PROXY="+proxy.URL), args...)
+		if records := bucketRecords(t, fixture); records[hash] != "cli-test@test.com" {
+			t.Errorf("push %v: records = %v, want the record of the new signed commit %s", args, records, hash)
+		}
+	}
+	if n := requests.Load(); n != 0 {
+		t.Errorf("the pushes sent %d requests", n)
 	}
 }

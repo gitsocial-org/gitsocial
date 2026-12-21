@@ -3,19 +3,32 @@ package client
 
 import (
 	"fmt"
+	"sync"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 )
 
-// markSource returns the facts of the open cache of the command for the site pass of a push, nil without a cache directory.
-func markSource(cacheDir string) site.MarkSource {
+// markSource returns the facts of the open cache of the command for the site pass of a push; its first call ingests the workspace and reads the signer keys of its new commits, with no request. Nil without a cache directory.
+func markSource(ws gitmsg.Workspace, cacheDir string) site.MarkSource {
 	if cacheDir == "" {
 		return nil
 	}
-	return attestedMarks
+	readKeys := sync.OnceFunc(func() {
+		if _, err := SyncWorkspaceLocal(ws); err != nil {
+			log.Warn("sync the workspace for the signature records", "error", err)
+		}
+		// The candidates are dropped, so the push sends no request.
+		_, _ = identity.BackfillSignerKeys(ws.Dir, ws.RepoURL)
+	})
+	return func(repo protocol.RepoID) (map[string]site.Mark, error) {
+		readKeys()
+		return attestedMarks(repo)
+	}
 }
 
 // HelperMarkSource returns the facts for the site pass of the remote helper; it opens the cache only when its file exists at the present version, so a plain git push makes and reseeds no cache.
