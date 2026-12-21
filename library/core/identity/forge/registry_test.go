@@ -6,9 +6,11 @@ import (
 	"testing"
 )
 
-type stubForge struct{ host string }
+type stubForge struct{ host, signingLogin, signingEmail string }
 
-func (s *stubForge) Host() string { return s.host }
+func (s *stubForge) Host() string         { return s.host }
+func (s *stubForge) SigningLogin() string { return s.signingLogin }
+func (s *stubForge) SigningEmail() string { return s.signingEmail }
 func (s *stubForge) FetchGPGKeys(ctx context.Context, user string) (string, error) {
 	return "", nil
 }
@@ -71,4 +73,22 @@ func TestLookupForRepo(t *testing.T) {
 			t.Error("expected error for malformed URL")
 		}
 	})
+}
+
+// TestLookupSigner: the registry finds a forge by its signing address in each case, and finds none for another address or a forge with no signing address; the GitHub adapter signs as web-flow with noreply@github.com.
+func TestLookupSigner(t *testing.T) {
+	f := &stubForge{host: "signer-test.example.com", signingLogin: "signer-bot", signingEmail: "noreply@signer-test.example.com"}
+	Register(f)
+	Register(&stubForge{host: "no-signer-test.example.com"})
+	if got := LookupSigner("NoReply@Signer-Test.example.com"); got != f {
+		t.Errorf("LookupSigner() = %v, want the forge of the signing address", got)
+	}
+	for _, email := range []string{"", "other@signer-test.example.com"} {
+		if got := LookupSigner(email); got != nil {
+			t.Errorf("LookupSigner(%q) = %v, want none", email, got)
+		}
+	}
+	if gh := Lookup("github.com"); gh == nil || gh.SigningLogin() != "web-flow" || gh.SigningEmail() != "noreply@github.com" || LookupSigner("noreply@github.com") != gh {
+		t.Errorf("GitHub adapter = %v, want the signing login web-flow and the address noreply@github.com", gh)
+	}
 }

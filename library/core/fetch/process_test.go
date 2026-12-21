@@ -35,7 +35,9 @@ type orderForge struct {
 	log  *orderLog
 }
 
-func (f orderForge) Host() string { return f.host }
+func (f orderForge) Host() string         { return f.host }
+func (f orderForge) SigningLogin() string { return "" }
+func (f orderForge) SigningEmail() string { return "" }
 
 func (f orderForge) FetchGPGKeys(context.Context, string) (string, error) {
 	f.log.add("forge")

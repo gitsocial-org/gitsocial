@@ -20,6 +20,10 @@ var (
 // verification API.
 type Forge interface {
 	Host() string
+	// SigningLogin is the login whose key block holds the key that the forge signs commits with, "" for none.
+	SigningLogin() string
+	// SigningEmail is the committer email of a commit that the forge signs, "" for none.
+	SigningEmail() string
 	FetchGPGKeys(ctx context.Context, user string) (string, error) // the key block of the user, which ParseGPGKeys reads
 	FetchCommitVerification(ctx context.Context, owner, repo, sha string) (*CommitVerification, error)
 }

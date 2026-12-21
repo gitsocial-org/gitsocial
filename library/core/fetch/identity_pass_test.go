@@ -27,7 +27,9 @@ type passForge struct {
 	requests int
 }
 
-func (f *passForge) Host() string { return f.host }
+func (f *passForge) Host() string         { return f.host }
+func (f *passForge) SigningLogin() string { return "" }
+func (f *passForge) SigningEmail() string { return "" }
 
 func (f *passForge) FetchGPGKeys(context.Context, string) (string, error) {
 	return "", forge.ErrNotFound

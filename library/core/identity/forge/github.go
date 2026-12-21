@@ -40,6 +40,12 @@ func NewGitHub() Forge {
 // Host returns the forge host this adapter answers for.
 func (g *gitHubForge) Host() string { return g.host }
 
+// SigningLogin returns the login whose key block holds the key that GitHub signs web commits and merges with.
+func (g *gitHubForge) SigningLogin() string { return "web-flow" }
+
+// SigningEmail returns the committer email of a commit that GitHub signs.
+func (g *gitHubForge) SigningEmail() string { return "noreply@github.com" }
+
 // The size limits of an answer: a key block, and a body of the commits API.
 const (
 	keyBlockLimit   = 4 << 20

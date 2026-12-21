@@ -21,16 +21,19 @@ import (
 
 // lookupForge answers with a key block for each login and a verification for each 12-character hash, ErrNotFound for each other, and ErrNoAnswer when the context is done, as the adapter does; it counts the requests.
 type lookupForge struct {
-	host     string
-	blocks   map[string]string
-	blockErr error
-	answers  map[string]*forge.CommitVerification
-	mu       sync.Mutex
-	logins   []string
-	shas     []string
+	host                       string
+	signingLogin, signingEmail string
+	blocks                     map[string]string
+	blockErr                   error
+	answers                    map[string]*forge.CommitVerification
+	mu                         sync.Mutex
+	logins                     []string
+	shas                       []string
 }
 
-func (f *lookupForge) Host() string { return f.host }
+func (f *lookupForge) Host() string         { return f.host }
+func (f *lookupForge) SigningLogin() string { return f.signingLogin }
+func (f *lookupForge) SigningEmail() string { return f.signingEmail }
 
 func (f *lookupForge) FetchGPGKeys(ctx context.Context, user string) (string, error) {
 	f.mu.Lock()

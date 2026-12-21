@@ -330,7 +330,9 @@ type checkForge struct {
 	requests atomic.Int64
 }
 
-func (f *checkForge) Host() string { return f.host }
+func (f *checkForge) Host() string         { return f.host }
+func (f *checkForge) SigningLogin() string { return "" }
+func (f *checkForge) SigningEmail() string { return "" }
 
 func (f *checkForge) FetchGPGKeys(context.Context, string) (string, error) {
 	return "", forge.ErrNotFound

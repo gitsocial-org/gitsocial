@@ -198,7 +198,9 @@ type blockForge struct {
 	blocks map[string]string
 }
 
-func (f blockForge) Host() string { return f.host }
+func (f blockForge) Host() string         { return f.host }
+func (f blockForge) SigningLogin() string { return "" }
+func (f blockForge) SigningEmail() string { return "" }
 
 func (f blockForge) FetchGPGKeys(_ context.Context, user string) (string, error) {
 	if block, ok := f.blocks[user]; ok {

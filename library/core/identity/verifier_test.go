@@ -436,7 +436,9 @@ type recordingForge struct {
 	verCalls  int
 }
 
-func (r *recordingForge) Host() string { return r.host }
+func (r *recordingForge) Host() string         { return r.host }
+func (r *recordingForge) SigningLogin() string { return "" }
+func (r *recordingForge) SigningEmail() string { return "" }
 func (r *recordingForge) FetchGPGKeys(ctx context.Context, user string) (string, error) {
 	r.gpgCalls++
 	return r.gpgBlock, r.gpgErr

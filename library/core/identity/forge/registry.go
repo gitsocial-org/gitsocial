@@ -4,6 +4,8 @@ package forge
 import (
 	"strings"
 	"sync"
+
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 var (
@@ -30,6 +32,18 @@ func Lookup(host string) Forge {
 	registryMu.RLock()
 	defer registryMu.RUnlock()
 	return registry[strings.ToLower(host)]
+}
+
+// LookupSigner returns the forge whose signing address is the email, or nil.
+func LookupSigner(email string) Forge {
+	registryMu.RLock()
+	defer registryMu.RUnlock()
+	for _, f := range registry {
+		if f.SigningLogin() != "" && resolve.SamePerson(f.SigningEmail(), email) {
+			return f
+		}
+	}
+	return nil
 }
 
 // LookupForRepo resolves the forge adapter for a repo URL.
