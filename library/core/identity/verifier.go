@@ -218,7 +218,6 @@ func LookupBinding(signerKey, email string) *Binding {
 	if len(rows) == 0 {
 		return nil
 	}
-	sourceRank := map[Source]int{SourceForgeAPI: 3, SourceForgeGPG: 2, SourceDNS: 1}
 	var best *Binding
 	for i := range rows {
 		r := &rows[i]
@@ -231,7 +230,7 @@ func LookupBinding(signerKey, email string) *Binding {
 			continue
 		}
 		if r.Verified == best.Verified {
-			if r.Verified && sourceRank[r.Source] > sourceRank[best.Source] {
+			if r.Verified && sourceRank(r.Source) > sourceRank(best.Source) {
 				best = r
 			} else if !r.Verified && r.ResolvedAt.After(best.ResolvedAt) {
 				best = r
