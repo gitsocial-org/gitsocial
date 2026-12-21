@@ -11,7 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
-// Attestation is the fact of one commit: the email, the source and the forge host of its best positive binding, or Denied for a negative domain row with no positive one.
+// Attestation is the fact of one commit: the email, the source and the forge host of its best positive binding, or Denied for a negative domain row with no positive one; the source forge_signed has the forge host and no email.
 type Attestation struct {
 	Email  string
 	Source Source
@@ -32,7 +32,7 @@ func sourceRank(s Source) int {
 	return 0
 }
 
-// Attestations returns the fact of each commit of the repository with a signer key, by its hash of the cache, in one statement: attested when a positive binding of the key (IsVerifiedCommit) names its git author email, else denied by a negative dns row of the pair with the domain source on; no entry for each other commit.
+// Attestations returns the fact of each commit of the repository with a signer key, by its hash of the cache: attested when a positive binding of the key (IsVerifiedCommit) names its git author email, else denied by a negative dns row of the pair with the domain source on, else forge_signed when its key equals the key of a forge_signed row; no entry for each other commit.
 func Attestations(repoURL protocol.RepoID) (map[string]Attestation, error) {
 	dnsFilter, dnsArgs := dnsSourceFilter()
 	dnsFilter = strings.Replace(dnsFilter, " AND source", " AND b.source", 1)
@@ -66,8 +66,32 @@ func Attestations(repoURL protocol.RepoID) (map[string]Attestation, error) {
 				out[hash] = fact
 			}
 		}
-		return out, rows.Err()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		return out, forgeSignedFacts(db, repoURL, out)
 	})
+}
+
+// forgeSignedFacts adds the forge_signed fact of the forge host to each commit of the repository with no fact whose signer key equals the key of a forge_signed row.
+func forgeSignedFacts(db *sql.DB, repoURL protocol.RepoID, out map[string]Attestation) error {
+	rows, err := db.Query(`SELECT c.hash, MIN(b.forge_host) FROM core_commits c
+		JOIN core_verified_bindings b ON b.source = ? AND b.verified = 1 AND b.key_fingerprint = c.signer_key
+		WHERE c.repo_url = ? GROUP BY c.hash`, string(SourceForgeSigned), repoURL)
+	if err != nil {
+		return fmt.Errorf("query the forge_signed facts: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var hash, host string
+		if err := rows.Scan(&hash, &host); err != nil {
+			return fmt.Errorf("scan a forge_signed fact: %w", err)
+		}
+		if _, ok := out[hash]; !ok {
+			out[hash] = Attestation{Source: SourceForgeSigned, Host: host}
+		}
+	}
+	return rows.Err()
 }
 
 // betterAttestation folds one binding row of a commit into its fact: a positive row over a denial, the higher source rank, then the lower host; a negative row denies only for the domain source.

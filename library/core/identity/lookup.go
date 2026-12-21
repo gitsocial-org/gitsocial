@@ -37,20 +37,40 @@ type waitingCommit struct {
 	triedAt            time.Time
 }
 
-// lookupWaiting runs the lookups for the key ids of the waiting rows of the repository, serial under one context, the key id with the most rows first.
+// lookupWaiting runs the lookups for the key ids of the waiting rows of the repository, serial under one context, the key id with the most rows first; the committers of the first 5 commits of each key id tell whether the forge signed one of them, and a repository with no forge adapter asks only for those.
 func lookupWaiting(dir string, repoURL protocol.RepoID) {
-	if f, _, _, err := forge.LookupForRepo(string(repoURL)); err != nil || f == nil {
+	groups, err := waitingByKeyID(repoURL)
+	if err != nil || len(groups) == 0 {
+		if err != nil {
+			log.Debug("read the waiting signatures", "repo", repoURL, "error", err)
+		}
 		return
 	}
-	groups, err := waitingByKeyID(repoURL)
+	var samples []string
+	group := map[string]int{}
+	for i, commits := range groups {
+		for _, c := range commits[:min(len(commits), maxSampleCommits)] {
+			samples = append(samples, c.hash)
+			group[c.hash] = i
+		}
+	}
+	raws, err := git.ReadRawCommits(dir, samples)
 	if err != nil {
-		log.Debug("read the waiting signatures", "repo", repoURL, "error", err)
+		log.Debug("read the first waiting commits", "repo", repoURL, "error", err)
+	}
+	signers := map[int]forge.Forge{}
+	for _, raw := range raws {
+		if signer := forge.LookupSigner(raw.CommitterEmail); signer != nil && signers[group[raw.Hash]] == nil {
+			signers[group[raw.Hash]] = signer
+		}
+	}
+	if f, _, _, err := forge.LookupForRepo(string(repoURL)); (err != nil || f == nil) && len(signers) == 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), forgeLookupTime)
 	defer cancel()
-	for _, commits := range groups {
-		if !lookupKeyID(ctx, dir, repoURL, commits) {
+	for i, commits := range groups {
+		if !lookupKeyID(ctx, dir, repoURL, signers[i], commits) {
 			return
 		}
 	}
@@ -99,15 +119,39 @@ func waitingByKeyID(repoURL protocol.RepoID) ([][]waitingCommit, error) {
 	return groups, nil
 }
 
-// lookupKeyID looks up the key block of the key id of the waiting commits: the block of the owner, the block of the noreply login of the first sample commit, then the commits API for the sample commits, the oldest first; it returns false when the lookups of the call end.
-func lookupKeyID(ctx context.Context, dir string, repoURL protocol.RepoID, commits []waitingCommit) bool {
-	f, owner, repo, err := forge.LookupForRepo(string(repoURL))
-	if err != nil || f == nil || owner == "" || repo == "" || len(commits) == 0 {
+// lookupKeyID looks up the key block of the key id of the waiting commits: when the forge signer signed one of them, the block of its signing login first; then, for a repository with a forge adapter, the block of the signing login of that forge, the block of the owner, the block of the noreply login of the first sample commit, then the commits API for the sample commits, the oldest first; it returns false when the lookups of the call end.
+func lookupKeyID(ctx context.Context, dir string, repoURL protocol.RepoID, signer forge.Forge, commits []waitingCommit) bool {
+	if len(commits) == 0 {
 		return true
 	}
-	host, keyID := hostOf(repoURL), commits[0].keyID
+	keyID := commits[0].keyID
+	if signer != nil {
+		host := strings.ToLower(signer.Host())
+		if hostGaveNoAnswer(host) {
+			return true
+		}
+		switch loginBlock(ctx, signer, host, strings.ToLower(signer.SigningLogin()), keyID) {
+		case loginStop:
+			return ctx.Err() == nil
+		case loginHasKey:
+			return true
+		}
+	}
+	f, owner, repo, err := forge.LookupForRepo(string(repoURL))
+	if err != nil || f == nil || owner == "" || repo == "" {
+		return true
+	}
+	host := hostOf(repoURL)
 	if hostGaveNoAnswer(host) {
 		return false
+	}
+	if login := strings.ToLower(f.SigningLogin()); login != "" {
+		switch loginBlock(ctx, f, strings.ToLower(f.Host()), login, keyID) {
+		case loginStop:
+			return false
+		case loginHasKey:
+			return true
+		}
 	}
 	var samples []waitingCommit
 	for _, c := range commits {
@@ -170,7 +214,9 @@ func lookupSample(ctx context.Context, f forge.Forge, dir string, repoURL protoc
 	if raws = gpgCommits(raws); err != nil || len(raws) != 1 {
 		return false, false
 	}
-	if fingerprint, _, err := checkWithStoredBlocks(raws[0]); err == nil && fingerprint != "" {
+	signed := map[string]string{}
+	defer writeForgeSigned(signed)
+	if fingerprint, _, err := checkStored(raws[0], signed); err == nil && fingerprint != "" {
 		storeBinding(&Binding{KeyFingerprint: fingerprint, Email: NormalizeEmail(sample.email), Source: SourceForgeAPI, ForgeHost: host, ForgeAccount: cv.AccountID, ResolvedAt: time.Now().UTC(), Verified: true})
 	}
 	return false, false

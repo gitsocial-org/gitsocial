@@ -36,6 +36,8 @@ const (
 	SourceForgeGPG Source = "forge_gpg"
 	SourceForgeAPI Source = "forge_api"
 	SourceDNS      Source = "dns"
+	// SourceForgeSigned is the row of a key that a forge signs commits with: no email, the forge host, never a binding of a person.
+	SourceForgeSigned Source = "forge_signed"
 )
 
 // Binding is a verified link between a signing key and an author email.

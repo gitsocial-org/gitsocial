@@ -51,11 +51,12 @@ func attestRows(t *testing.T) []cache.Commit {
 	return rows
 }
 
-// TestAttestations_equalTheBadgeReader: on rows of each key form, email case, source and result, a commit is attested when and only when IsVerifiedCommit with the author email of its row is true, with the email of the binding, with the domain source on and off.
+// TestAttestations_equalTheBadgeReader: on rows of each key form, email case, source and result, a forge key with a binding included, a commit is attested when and only when IsVerifiedCommit with the author email of its row is true, with the email of the binding, with the domain source on and off; the forge_signed fact is no attestation of a person.
 func TestAttestations_equalTheBadgeReader(t *testing.T) {
 	setupTestCache(t)
 	const fingerprint = "0123456789ABCDEF0123456789ABCDEF01234567"
-	keys := []string{"SHA256:ann0key", fingerprint, fingerprint[24:], "SHORTKEY", ""}
+	const forgeKey = "F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0"
+	keys := []string{"SHA256:ann0key", fingerprint, fingerprint[24:], "SHORTKEY", "", forgeKey}
 	emails := []string{"ann@example.test", "Ann@Example.Test", " ann@example.test\t", "bob@example.test", ""}
 	n := 0
 	for _, key := range keys {
@@ -76,6 +77,8 @@ func TestAttestations_equalTheBadgeReader(t *testing.T) {
 		{KeyFingerprint: fingerprint, Email: "ann@example.test", Source: SourceDNS, Verified: false, ResolvedAt: at},
 		{KeyFingerprint: "SHORTKEY", Email: "ann@example.test", Source: SourceForgeAPI, ForgeHost: "github.com", Verified: false, ResolvedAt: at},
 		{KeyFingerprint: "KEY", Email: "ann@example.test", Source: SourceForgeAPI, ForgeHost: "github.com", Verified: true, ResolvedAt: at},
+		{KeyFingerprint: forgeKey, Source: SourceForgeSigned, ForgeHost: "github.com", Verified: true, ResolvedAt: at},
+		{KeyFingerprint: forgeKey, Email: "ann@example.test", Source: SourceForgeAPI, ForgeHost: "github.com", Verified: true, ResolvedAt: at},
 	} {
 		insertTestBinding(t, &b)
 	}
@@ -94,7 +97,7 @@ func TestAttestations_equalTheBadgeReader(t *testing.T) {
 			want := IsVerifiedCommit(protocol.CommitKey{RepoURL: attestRepo, Hash: r.Hash}, r.AuthorEmail)
 			SetDNSVerificationEnabled(prev)
 			a, ok := got[r.Hash]
-			if is := ok && !a.Denied; is != want {
+			if is := ok && !a.Denied && a.Source != SourceForgeSigned; is != want {
 				t.Errorf("dns %v, %s <%s>: attested %v, IsVerifiedCommit %v", dns, r.Hash, r.AuthorEmail, is, want)
 			}
 			if want {

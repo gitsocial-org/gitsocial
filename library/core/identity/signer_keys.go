@@ -67,7 +67,7 @@ func signerKeys(dir string, repoURL protocol.RepoID, hashes []string, missing ma
 	return keys, nil
 }
 
-// SignerKeyNow returns the signer key of one commit and stores it on the rows of the commit; a GPG commit of its author with no stored key block gets the lookup with this commit as the sample, and it returns the key id when the forge gave no block with it. It writes no waiting row.
+// SignerKeyNow returns the signer key of one commit and stores it on the rows of the commit; a GPG commit of its author with no stored key block, or one that the forge signed with no stored block of its signing login, gets the lookup with this commit as the sample, and it returns the key id when the forge gave no block with it. It writes no waiting row.
 func SignerKeyNow(dir string, repoURL protocol.RepoID, hash string) (string, string, error) {
 	keys, waiting, err := readSignerKeys(dir, []string{hash}, map[string]bool{})
 	if err != nil {
@@ -77,16 +77,19 @@ func SignerKeyNow(dir string, repoURL protocol.RepoID, hash string) (string, str
 		storeKeyNow(protocol.CommitKey{RepoURL: repoURL, Hash: hash}, key)
 		return key, "", nil
 	}
-	if f, _, _, err := forge.LookupForRepo(string(repoURL)); err != nil || f == nil {
+	raw := waiting[0]
+	signer := forge.LookupSigner(raw.CommitterEmail)
+	if f, _, _, err := forge.LookupForRepo(string(repoURL)); signer == nil && (err != nil || f == nil) {
 		return "", "", nil
 	}
-	raw := waiting[0]
 	keyID, _ := forge.SignatureKeyID(raw.Signature) // readSignerKeys keeps only a signature with a key id
 	ctx, cancel := context.WithTimeout(context.Background(), forgeLookupTime)
 	defer cancel()
-	lookupKeyID(ctx, dir, repoURL, []waitingCommit{{hash: hash, keyID: keyID, email: raw.AuthorEmail}})
-	fingerprint, stored, err := checkWithStoredBlocks(raw)
-	if err != nil || stored {
+	lookupKeyID(ctx, dir, repoURL, signer, []waitingCommit{{hash: hash, keyID: keyID, email: raw.AuthorEmail}})
+	signed := map[string]string{}
+	fingerprint, settled, err := checkStored(raw, signed)
+	writeForgeSigned(signed)
+	if err != nil || settled {
 		storeKeyNow(protocol.CommitKey{RepoURL: repoURL, Hash: hash}, fingerprint)
 		return fingerprint, "", nil
 	}
@@ -117,7 +120,7 @@ func storeKeyNow(commit protocol.CommitKey, key string) {
 	}
 }
 
-// readSignerKeys returns the key of each hash that the SSH check, a stored key block or git checks as good, and each GPG commit of its author whose key id has no stored block; git is asked only where its answer can differ from no key, and missing keeps the keyring answer of each key id for the next call.
+// readSignerKeys returns the key of each hash that the SSH check, a stored key block or git checks as good, and each GPG commit of its author whose key id has no stored block, and each one that the forge signed with no stored block of its signing login; git is asked only where its answer can differ from no key, and missing keeps the keyring answer of each key id for the next call. A good check with the block of a signing login writes the forge_signed row of its key.
 func readSignerKeys(dir string, hashes []string, missing map[string]bool) (map[string]string, []git.RawCommit, error) {
 	hashes = uniqueHashes(hashes)
 	keys := make(map[string]string, len(hashes))
@@ -130,7 +133,8 @@ func readSignerKeys(dir string, hashes []string, missing map[string]bool) (map[s
 	}
 	var toGit, keyIDs []string
 	var mayWait []git.RawCommit
-	groups := map[string][]string{}
+	groups, signed := map[string][]string{}, map[string]string{}
+	defer writeForgeSigned(signed)
 	for _, raw := range raws {
 		if raw.Kind == git.NoSignature {
 			continue
@@ -150,8 +154,16 @@ func readSignerKeys(dir string, hashes []string, missing map[string]bool) (map[s
 			toGit = append(toGit, raw.Hash)
 			continue
 		}
+		if signer := forge.LookupSigner(raw.CommitterEmail); signer != nil {
+			if fingerprint, wait := checkSigning(raw, signer, signed); fingerprint != "" {
+				keys[raw.Hash] = fingerprint
+			} else if wait {
+				mayWait = append(mayWait, raw)
+			}
+			continue
+		}
 		if resolve.SamePerson(raw.CommitterEmail, raw.AuthorEmail) {
-			fingerprint, stored, err := checkWithStoredBlocks(raw)
+			fingerprint, stored, err := checkWithStoredBlocks(raw, signed)
 			if err != nil {
 				log.Debug("check a signature with the stored key blocks", "hash", raw.Hash, "error", err)
 			}
@@ -243,8 +255,17 @@ func uniqueHashes(hashes []string) []string {
 	return out
 }
 
-// checkWithStoredBlocks checks the signature of the commit with each stored key block that has its key id, and returns the fingerprint of the first good check and whether a block was stored.
-func checkWithStoredBlocks(raw git.RawCommit) (string, bool, error) {
+// checkStored checks a GPG commit with the stored key blocks: a commit that the forge signed with the block of its signing login only, each other commit with each block of its key id; settled is false when the commit waits for a block.
+func checkStored(raw git.RawCommit, signed map[string]string) (string, bool, error) {
+	if signer := forge.LookupSigner(raw.CommitterEmail); signer != nil {
+		fingerprint, wait := checkSigning(raw, signer, signed)
+		return fingerprint, !wait, nil
+	}
+	return checkWithStoredBlocks(raw, signed)
+}
+
+// checkWithStoredBlocks checks the signature of the commit with each stored key block that has its key id, and returns the fingerprint of the first good check and whether a block was stored; a good check with the block of a signing login adds its key and forge host to signed.
+func checkWithStoredBlocks(raw git.RawCommit, signed map[string]string) (string, bool, error) {
 	keyID, err := forge.SignatureKeyID(raw.Signature)
 	if err != nil {
 		return "", false, err
@@ -253,29 +274,105 @@ func checkWithStoredBlocks(raw git.RawCommit) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	for _, block := range blocks {
-		if fingerprint, err := forge.VerifySignature(block, raw.Payload, raw.Signature); err == nil {
+	for _, b := range blocks {
+		if fingerprint, err := forge.VerifySignature(b[2], raw.Payload, raw.Signature); err == nil {
+			if f := forge.Lookup(b[0]); f != nil && f.SigningLogin() != "" && strings.EqualFold(f.SigningLogin(), b[1]) {
+				signed[fingerprint] = b[0]
+			}
 			return fingerprint, true, nil
 		}
 	}
 	return "", len(blocks) > 0, nil
 }
 
-// storedBlocks returns each stored key block with a key whose fingerprint ends in the key id, on each host.
-func storedBlocks(keyID string) ([]string, error) {
-	return cache.QueryLocked(func(db *sql.DB) ([]string, error) {
-		rows, err := db.Query(`SELECT DISTINCT key_block FROM core_forge_keys WHERE fingerprint != '' AND substr(fingerprint, -16) = ?`, keyID)
+// checkSigning checks a commit that the forge signed with the stored block of its signing login only, and returns the fingerprint of a good check; wait is true when no block with a key is stored, and when the block has no key of the key id and the commit is newer than the block.
+func checkSigning(raw git.RawCommit, signer forge.Forge, signed map[string]string) (string, bool) {
+	keyID, err := forge.SignatureKeyID(raw.Signature)
+	if err != nil {
+		return "", false
+	}
+	host := strings.ToLower(signer.Host())
+	block, fetchedAt, has, err := signingBlock(host, strings.ToLower(signer.SigningLogin()), keyID)
+	switch {
+	case err != nil:
+		log.Debug("read the stored block of a signing login", "host", host, "error", err)
+		return "", true
+	case block == "":
+		return "", true
+	case !has:
+		return "", raw.CommitterTime > fetchedAt.Unix()
+	}
+	fingerprint, err := forge.VerifySignature(block, raw.Payload, raw.Signature)
+	if err != nil {
+		log.Debug("check a signature with the block of a signing login", "hash", raw.Hash, "error", err)
+		return "", false
+	}
+	signed[fingerprint] = host
+	return fingerprint, false
+}
+
+// signingBlock returns the stored block of the login on the host with a key, "" for none, the time of its fetch, and whether it holds the key id.
+func signingBlock(host, login, keyID string) (string, time.Time, bool, error) {
+	var block, fetchedAt string
+	has, err := cache.QueryLocked(func(db *sql.DB) (bool, error) {
+		rows, err := db.Query(`SELECT key_block, fetched_at, fingerprint FROM core_forge_keys WHERE forge_host = ? AND login = ? AND fingerprint != ''`, host, login)
+		if err != nil {
+			return false, fmt.Errorf("read the block of %s: %w", login, err)
+		}
+		defer rows.Close()
+		has := false
+		for rows.Next() {
+			var fingerprint string
+			if err := rows.Scan(&block, &fetchedAt, &fingerprint); err != nil {
+				return false, fmt.Errorf("read a key of the block of %s: %w", login, err)
+			}
+			has = has || strings.HasSuffix(fingerprint, keyID)
+		}
+		return has, rows.Err()
+	})
+	at, _ := time.Parse(time.RFC3339, fetchedAt) // a time that does not parse is old
+	return block, at, has, err
+}
+
+// writeForgeSigned writes the forge_signed row of each key of a good check with the block of a signing login, with its forge host and no email, and keeps a row that is there.
+func writeForgeSigned(signed map[string]string) {
+	if len(signed) == 0 {
+		return
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	err := cache.ExecLocked(func(db *sql.DB) error {
+		tx, err := db.Begin()
+		if err != nil {
+			return fmt.Errorf("begin tx: %w", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		for fingerprint, host := range signed {
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO core_verified_bindings (key_fingerprint, email, source, forge_host, verified, resolved_at) VALUES (?, '', ?, ?, 1, ?)`, fingerprint, string(SourceForgeSigned), host, now); err != nil {
+				return fmt.Errorf("write the forge_signed row of %s: %w", fingerprint, err)
+			}
+		}
+		return tx.Commit()
+	})
+	if err != nil {
+		log.Debug("write the forge_signed rows", "error", err)
+	}
+}
+
+// storedBlocks returns the host, the login and the block of each stored key block with a key whose fingerprint ends in the key id, on each host.
+func storedBlocks(keyID string) ([][3]string, error) {
+	return cache.QueryLocked(func(db *sql.DB) ([][3]string, error) {
+		rows, err := db.Query(`SELECT DISTINCT forge_host, login, key_block FROM core_forge_keys WHERE fingerprint != '' AND substr(fingerprint, -16) = ? ORDER BY forge_host, login`, keyID)
 		if err != nil {
 			return nil, fmt.Errorf("read the stored key blocks: %w", err)
 		}
 		defer rows.Close()
-		var out []string
+		var out [][3]string
 		for rows.Next() {
-			var block string
-			if err := rows.Scan(&block); err != nil {
+			var b [3]string
+			if err := rows.Scan(&b[0], &b[1], &b[2]); err != nil {
 				return nil, fmt.Errorf("read a stored key block: %w", err)
 			}
-			out = append(out, block)
+			out = append(out, b)
 		}
 		return out, rows.Err()
 	})
@@ -361,8 +458,10 @@ func ResolveWaiting(dir string, repoURL protocol.RepoID) {
 		log.Debug("read the waiting commits", "repo", repoURL, "error", err)
 		return
 	}
+	signed := map[string]string{}
+	defer writeForgeSigned(signed)
 	for _, raw := range gpgCommits(raws) {
-		fingerprint, _, err := checkWithStoredBlocks(raw)
+		fingerprint, _, err := checkStored(raw, signed)
 		if err != nil || fingerprint == "" {
 			continue
 		}

@@ -40,6 +40,7 @@ type RawCommit struct {
 	Signature      string // the armored signature, the value of the signature header, only for a GPG or an SSH commit
 	AuthorEmail    string
 	CommitterEmail string
+	CommitterTime  int64 // seconds since the epoch, 0 for a time that does not parse
 }
 
 // ReadRawCommits reads the hashes with one git cat-file process and returns each commit with its kind, in the order of the hashes; a hash that the directory does not hold, an ambiguous name and an object that is not a commit are not in the result, and a partial clone fetches no absent object.
@@ -137,7 +138,7 @@ func splitCommit(raw []byte, sshHeader string) RawCommit {
 		default:
 			inSignature = false
 			commit.Payload = append(commit.Payload, line...)
-			readHeaderEmail(&commit, string(line))
+			readHeader(&commit, string(line))
 		}
 	}
 	commit.Signature = signature.String()
@@ -163,8 +164,8 @@ func isSignatureHeader(line []byte) bool {
 	return string(name) == "gpgsig" || string(name) == "gpgsig-sha256"
 }
 
-// readHeaderEmail sets the author or committer email of the commit from its header line, the text between the first < and the next >, as git reads it.
-func readHeaderEmail(commit *RawCommit, line string) {
+// readHeader sets the author or committer email of the commit from its header line, the text between the first < and the next >, as git reads it, and the committer time after it.
+func readHeader(commit *RawCommit, line string) {
 	name, value, _ := strings.Cut(line, " ")
 	target := map[string]*string{"author": &commit.AuthorEmail, "committer": &commit.CommitterEmail}[name]
 	if target == nil || *target != "" {
@@ -174,7 +175,12 @@ func readHeaderEmail(commit *RawCommit, line string) {
 	if start < 0 {
 		return
 	}
-	if end := strings.Index(value[start:], ">"); end > 0 {
-		*target = value[start+1 : start+end]
+	end := strings.Index(value[start:], ">")
+	if end <= 0 {
+		return
+	}
+	*target = value[start+1 : start+end]
+	if fields := strings.Fields(value[start+end+1:]); name == "committer" && len(fields) > 0 {
+		commit.CommitterTime, _ = strconv.ParseInt(fields[0], 10, 64) // a time that does not parse is 0
 	}
 }

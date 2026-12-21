@@ -327,7 +327,7 @@ func TestResolveWaiting_ownLimitWritesNoRow(t *testing.T) {
 		}
 		ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 		defer cancel()
-		lookupKeyID(ctx, dir, repoURL, groups[0])
+		lookupKeyID(ctx, dir, repoURL, nil, groups[0])
 		if logins, shas := f.requests(); len(logins)+len(shas) == 0 {
 			t.Fatal("requests = none, want the request that the end of the context stops")
 		}

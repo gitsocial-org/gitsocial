@@ -102,7 +102,7 @@ func gitFirstSignerKeys(dir string, hashes []string) (map[string]string, []git.R
 		if !resolve.SamePerson(raw.CommitterEmail, raw.AuthorEmail) {
 			continue
 		}
-		fingerprint, stored, err := checkWithStoredBlocks(raw)
+		fingerprint, stored, err := checkWithStoredBlocks(raw, map[string]string{})
 		switch {
 		case err != nil:
 		case fingerprint != "":
