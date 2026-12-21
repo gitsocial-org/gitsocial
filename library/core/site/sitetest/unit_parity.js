@@ -493,6 +493,14 @@ for (const c of FIX.quoteBoxes || []) {
   eq(body && body.textContent, c.body, c.name + ": the body");
 }
 
+console.log("=== parity invariant: the author line of a raw commit reads as git log reads it ===");
+if (!FIX.authorIdents || !FIX.authorIdents.length) { fail++; console.log("FAIL no authorIdents cases in parity fixtures"); }
+for (const c of FIX.authorIdents || []) {
+  const body = "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\n" + c.lines.map((l) => "author " + l + "\n").join("") + "committer C <c@c.example> 1700000001 +0000\n\nmsg\n";
+  const got = GS.parseCommit("a".repeat(40), new TextEncoder().encode(body));
+  eq([got.authorName, got.authorEmail, got.authorTime].join("|"), [c.expectName, c.expectEmail, c.expectTime].join("|"), c.name);
+}
+
 console.log("=== parity invariant: an author label and an adopted bit show no verified glyph ===");
 if (!FIX.authorLabels || !FIX.authorLabels.labels.length || !FIX.authorLabels.adopted.length) { fail++; console.log("FAIL no authorLabels cases in parity fixtures"); }
 for (const c of (FIX.authorLabels && FIX.authorLabels.labels) || []) eq(GS.authorLabel(c.author, c.email), c.expectLabel, c.name);

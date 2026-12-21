@@ -469,20 +469,32 @@ func extractHeaderLine(message string) string {
 	return line
 }
 
-// parseAuthorIdent splits a "Name <email> <unix-ts> <tz>" ident line.
+// identSpace is the white space that git skips in an ident line.
+const identSpace = " \t\n\r"
+
+// parseAuthorIdent splits the text of an author line as git log reads it: the name before the first "<" with no trailing space, the email to the next ">", the time after the last ">"; no address gives three empty values. Mirrors parseAuthorIdent in gs-core.js.
 func parseAuthorIdent(ident string) (name, email string, ts int64) {
-	open := strings.LastIndex(ident, "<")
-	end := strings.LastIndex(ident, ">")
-	if open < 0 || end < open {
-		return strings.TrimSpace(ident), "", 0
+	open := strings.IndexByte(ident, '<')
+	if open < 0 {
+		return "", "", 0
 	}
-	name = strings.TrimSpace(ident[:open])
-	email = ident[open+1 : end]
-	fields := strings.Fields(ident[end+1:])
-	if len(fields) > 0 {
-		ts, _ = strconv.ParseInt(fields[0], 10, 64)
+	end := strings.IndexByte(ident[open+1:], '>')
+	if end < 0 {
+		return "", "", 0
 	}
-	return name, email, ts
+	return strings.TrimRight(ident[:open], identSpace), ident[open+1 : open+1+end], identTime(ident[strings.LastIndexByte(ident, '>')+1:])
+}
+
+// identTime reads the time after the last ">" of an ident as git does: digits, then a zone with a sign and a digit, else 0.
+func identTime(rest string) int64 {
+	rest = strings.TrimLeft(rest, identSpace)
+	digits := len(rest) - len(strings.TrimLeft(rest, "0123456789"))
+	zone := strings.TrimLeft(rest[digits:], identSpace)
+	if digits == 0 || len(zone) < 2 || (zone[0] != '+' && zone[0] != '-') || zone[1] < '0' || zone[1] > '9' {
+		return 0
+	}
+	ts, _ := strconv.ParseInt(rest[:digits], 10, 64)
+	return ts
 }
 
 // walkBucketItems walks parents from tip over the bucket's objects, stopping at stopAt and collecting at most budget commits newest-first.

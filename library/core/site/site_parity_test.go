@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -425,6 +426,16 @@ type parityFixtures struct {
 	QuoteBoxes    []parityQuoteBoxCase                           `json:"quoteBoxes"`
 	ItemPages     []parityItemPageCase                           `json:"itemPages"`
 	AuthorLabels  parityAuthorLabels                             `json:"authorLabels"`
+	AuthorIdents  []parityAuthorIdentCase                        `json:"authorIdents"`
+}
+
+// parityAuthorIdentCase is the author lines of one commit and the name, email and time that git log gives for them.
+type parityAuthorIdentCase struct {
+	Name        string   `json:"name"`
+	Lines       []string `json:"lines"`
+	ExpectName  string   `json:"expectName"`
+	ExpectEmail string   `json:"expectEmail"`
+	ExpectTime  int64    `json:"expectTime"`
 }
 
 // parityAuthorLabels pins the label of an author and the text of an adopted bit with the verified glyph removed.
@@ -1460,6 +1471,53 @@ func TestParityItemPages(t *testing.T) {
 		roots := buildSitePageThreads(map[string][]sitePageMsg{c.Ext: {msg}})
 		if got := len(roots[c.Ext]) == 1; got != c.Expect {
 			t.Errorf("%s: has a page = %v, want %v", c.Name, got, c.Expect)
+		}
+	}
+}
+
+// parityIdentCommit returns the raw body of a commit with each author line of a case.
+func parityIdentCommit(lines []string) string {
+	body := "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\n"
+	for _, line := range lines {
+		body += "author " + line + "\n"
+	}
+	return body + "committer C <c@c.example> 1700000001 +0000\n\nmsg\n"
+}
+
+// TestParityAuthorIdent asserts the page reader of a raw commit gives the name, the email and the time of the fixtures that unit_parity.js asserts for the app, and that git log gives the same for each case.
+func TestParityAuthorIdent(t *testing.T) {
+	cases := loadParityFixtures(t).AuthorIdents
+	if len(cases) == 0 {
+		t.Fatal("no author ident cases in parity fixtures")
+	}
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "-C", repo, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	for _, c := range cases {
+		got, err := parseBucketCommit(strings.Repeat("a", 40), []byte(parityIdentCommit(c.Lines)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.item.Author != c.ExpectName || got.item.Email != c.ExpectEmail || got.item.TS != c.ExpectTime {
+			t.Errorf("%s: parseBucketCommit = %q %q %d, want %q %q %d", c.Name, got.item.Author, got.item.Email, got.item.TS, c.ExpectName, c.ExpectEmail, c.ExpectTime)
+		}
+		hash := exec.Command("git", "-C", repo, "hash-object", "-t", "commit", "-w", "--literally", "--stdin")
+		hash.Stdin = strings.NewReader(parityIdentCommit(c.Lines))
+		sha, err := hash.Output()
+		if err != nil {
+			t.Fatalf("%s: hash-object: %v", c.Name, err)
+		}
+		out, err := exec.Command("git", "-C", repo, "log", "-1", "--format=%an%x00%ae%x00%at", strings.TrimSpace(string(sha))).Output()
+		if err != nil {
+			t.Fatalf("%s: git log: %v", c.Name, err)
+		}
+		want := fmt.Sprintf("%s\x00%s\x00%d", c.ExpectName, c.ExpectEmail, c.ExpectTime)
+		if c.ExpectTime == 0 {
+			want = c.ExpectName + "\x00" + c.ExpectEmail + "\x00"
+		}
+		if got := strings.TrimSuffix(string(out), "\n"); got != want {
+			t.Errorf("%s: git log gives %q, the fixture %q", c.Name, got, want)
 		}
 	}
 }

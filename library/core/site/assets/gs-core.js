@@ -861,10 +861,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     for (const line of headerBlock.split("\n")) {
       if (line.startsWith("tree ")) tree = line.slice(5).trim();
       else if (line.startsWith("parent ")) parents.push(line.slice(7).trim());
-      else if (line.startsWith("author ")) {
-        const m = /^author (.*) <([^>]*)> (\d+) /.exec(line);
-        if (m) { authorName = m[1]; authorEmail = m[2]; authorTime = parseInt(m[3], 10); }
-      } else if (line.startsWith("committer ")) {
+      else if (line.startsWith("author ")) ({ name: authorName, email: authorEmail, time: authorTime } = parseAuthorIdent(line.slice(7)));
+      else if (line.startsWith("committer ")) {
         const m = / (\d+) [+-]\d{4}$/.exec(line);
         if (m) committerTime = parseInt(m[1], 10);
       }
@@ -877,6 +875,16 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       gitmsg: parseGitmsg(message),
       refs: parseRefs(message),
     };
+  }
+
+  // parseAuthorIdent splits the text of an author line as git log reads it: the name before the first "<" with no trailing space, the email to the next ">", the time after the last ">"; no address gives three empty values (parseAuthorIdent in site_items.go).
+  function parseAuthorIdent(ident) {
+    const open = ident.indexOf("<"), end = open < 0 ? -1 : ident.indexOf(">", open + 1);
+    if (end < 0) return { name: "", email: "", time: 0 };
+    let nameEnd = open;
+    while (nameEnd > 0 && " \t\n\r".includes(ident[nameEnd - 1])) nameEnd--;
+    const time = /^[ \t\n\r]*(\d+)[ \t\n\r]*[+-]\d/.exec(ident.slice(ident.lastIndexOf(">") + 1));
+    return { name: ident.slice(0, nameEnd), email: ident.slice(open + 1, end), time: time ? parseInt(time[1], 10) : 0 };
   }
 
   // cleanContent returns the user text of a message through GSR.extractCleanContent.

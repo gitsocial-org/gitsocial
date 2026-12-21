@@ -405,7 +405,7 @@ func TestSitePages_HostileEscaping(t *testing.T) {
 	seedPagesConfig(t, client, pagesTestSite())
 	hostile := "</title><script>alert(1)</script>\n\n\"><script>body()</script> with `backticks` and 'quotes'"
 	shas := seedSocialMessages(t, client, "", []pageMsgSpec{{
-		msg: hostile, author: "\"><script>evil()</script>", email: "eve@example.com\"><script>",
+		msg: hostile, author: "\"> evil() & 'x'", email: "eve@example.com\"><script>",
 	}})
 	if pending, _ := buildPages(t, client); pending {
 		t.Fatal("unexpected pending")
@@ -426,7 +426,7 @@ func TestSitePages_HostileEscaping(t *testing.T) {
 		}
 	}
 	item := getKey(t, client, "i/"+shas[0][:12]+".html")
-	if !strings.Contains(item, "&#34;&gt;&lt;script&gt;evil()&lt;/script&gt;") && !strings.Contains(item, "&quot;&gt;&lt;script&gt;evil()&lt;/script&gt;") {
+	if !strings.Contains(item, "&#34;&gt; evil() &amp; &#39;x&#39;") && !strings.Contains(item, "&quot;&gt; evil() &amp; &#39;x&#39;") {
 		t.Error("author name must render escaped")
 	}
 }
