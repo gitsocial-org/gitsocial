@@ -538,6 +538,47 @@ func restoreState(d *sql.DB, markers [][4]string) {
 	log.Info("notification state kept across the reseed", "count", len(markers))
 }
 
+// OpenCurrent opens the cache of cacheDir only when its file exists at the present version and no process holds it for a reseed; it creates no file, reseeds nothing and waits for no lock. False with no error is a missing file.
+func OpenCurrent(cacheDir string) (bool, error) {
+	if DB() != nil {
+		return true, nil
+	}
+	dbPath := filepath.Join(cacheDir, "cache.db")
+	if _, err := os.Stat(dbPath); os.IsNotExist(err) {
+		return false, nil
+	} else if err != nil {
+		return false, fmt.Errorf("read the cache file: %w", err)
+	}
+	if err := currentVersion(dbPath); err != nil {
+		return false, err
+	}
+	// The shared lock keeps a reseed out until Open holds its own.
+	lock, err := takeLock(filepath.Join(cacheDir, "cache.lock"), false, false)
+	if err != nil {
+		return false, errCacheHeld
+	}
+	defer closeLock(lock)
+	if err := currentVersion(dbPath); err != nil {
+		return false, err
+	}
+	if err := Open(cacheDir); err != nil {
+		return false, fmt.Errorf("open the cache: %w", err)
+	}
+	return true, nil
+}
+
+// currentVersion returns an error unless the cache file has the schema version of this binary.
+func currentVersion(dbPath string) error {
+	v, ok := readUserVersion(dbPath)
+	if !ok {
+		return errors.New("cannot read the schema version of the cache file")
+	}
+	if v != schemaVersion {
+		return fmt.Errorf("cache schema version %d is not the present %d", v, schemaVersion)
+	}
+	return nil
+}
+
 // needsReseed returns true when the cache file at dbPath exists but its
 // PRAGMA user_version is older than schemaVersion. A non-existent file or a
 // file at the current version returns false.

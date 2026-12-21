@@ -100,6 +100,7 @@ Each open pool holds `cache.lock` shared for its life, and a reseed holds it exc
 |---|---|
 | Two processes that open an older cache together reseed it once | `TestOpen_concurrentReseedOnce` |
 | A reseed is refused while another process holds the cache open | `TestOpen_reseedRefusedWhileOpen` |
+| `cache.OpenCurrent` opens only a cache file of the present version that no reseed holds: with no file, an older or a newer file or a held lock it opens nothing, creates no file and waits for no lock | `TestOpenCurrent_neverCreatesNorReseeds` |
 | The clear of the database in the cache view deletes `cache.db` and its `-wal`, `-shm` and `-journal` files under the exclusive lock, by the function of the reseed; while another process holds the cache open it deletes nothing, gives the error of the reseed and opens the pool of the caller again; a cache directory that does not exist gives nil and no log line | `TestClearDatabase_ruleOfTheReseed`, `TestClearDatabase_noDirectory` |
 | A leftover `cache.lock` is not an error | `TestOpen_staleLockFile` |
 | A child process of a command uses the cache directory of its parent: `--cache-dir`, then `GITSOCIAL_CACHE_DIR`, which the command sets for each git process that it starts, then the default; the remote helper opens the cache only for the fork pull request area of the site pass of a plain `git push`, so no other push makes the default cache directory | `TestResolveCacheDir`, `TestS3Helper_childUsesTheCacheOfItsParent` |
