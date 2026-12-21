@@ -162,7 +162,7 @@ Inside `core` the packages form a stack, and each imports only what is below it:
 | `core/log` | the process logger, which `log.Init` also makes the default logger of `slog` |
 | `core/notifications` | the provider registry |
 | `core/identity` | the in-flight map, the DNS policy flag, the client of the domain source that `identity.SetDomainClient` sets for a test |
-| `core/identity/forge` | the forge registry |
+| `core/identity/forge` | the forge registry, the token of `gh auth token` with the time of its read |
 | `core/objstore` | the two credential warn-once flags |
 | `extensions/review` | the fetched-refs memo |
 | `tui/tuicore` | the theme struct, the registries (contexts, views, cards, nav targets, message handlers), the width-margin flag |

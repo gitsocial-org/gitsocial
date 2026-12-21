@@ -8,7 +8,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -232,14 +236,14 @@ func TestResolveGitHubToken(t *testing.T) {
 	t.Run("GITHUB_TOKEN wins", func(t *testing.T) {
 		t.Setenv("GITHUB_TOKEN", "primary")
 		t.Setenv("GH_TOKEN", "secondary")
-		if got := resolveGitHubToken(); got != "primary" {
+		if got := resolveGitHubToken(context.Background()); got != "primary" {
 			t.Errorf("resolveGitHubToken() = %q, want primary", got)
 		}
 	})
 	t.Run("GH_TOKEN fallback", func(t *testing.T) {
 		t.Setenv("GITHUB_TOKEN", "")
 		t.Setenv("GH_TOKEN", "secondary")
-		if got := resolveGitHubToken(); got != "secondary" {
+		if got := resolveGitHubToken(context.Background()); got != "secondary" {
 			t.Errorf("resolveGitHubToken() = %q, want secondary", got)
 		}
 	})
@@ -348,4 +352,63 @@ func TestGitHub_typedErrors(t *testing.T) {
 			t.Errorf("FetchCommitVerification() error = %v, want %v", err, ErrNoAnswer)
 		}
 	})
+}
+
+// TestGitHub_tokenReadOnce: with no token variable, a gh that the context of a request ends gives no kept result, many later requests start gh one time, and a variable that is set later is read at the next request.
+func TestGitHub_tokenReadOnce(t *testing.T) {
+	bin := t.TempDir()
+	starts := filepath.Join(bin, "starts")
+	script := "#!/bin/sh\necho start >> '" + starts + "'\nsleep \"$GH_TEST_SLEEP\"\necho gh-token\n"
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GITHUB_TOKEN", "")
+	t.Setenv("GH_TOKEN", "")
+	clearGitHubToken := func() {
+		gitHubToken.Lock()
+		defer gitHubToken.Unlock()
+		gitHubToken.value, gitHubToken.at = "", time.Time{}
+	}
+	clearGitHubToken()
+	t.Cleanup(clearGitHubToken)
+	var mu sync.Mutex
+	var auths []string
+	g := newTestGitHub(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		auths = append(auths, r.Header.Get("Authorization"))
+		mu.Unlock()
+		_, _ = w.Write([]byte(commitVerificationJSON))
+	})
+	count := func() int {
+		data, _ := os.ReadFile(starts) // no file is no start
+		return strings.Count(string(data), "start")
+	}
+	t.Setenv("GH_TEST_SLEEP", "2")
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	_, _ = g.FetchCommitVerification(ctx, "owner", "repo", "abc") // the context ends during gh
+	// Under load the context can end before the script starts, so the count after it is 0 or 1.
+	ended := count()
+	t.Setenv("GH_TEST_SLEEP", "0")
+	for i := 0; i < 3; i++ {
+		if _, err := g.FetchCommitVerification(context.Background(), "owner", "repo", "abc"); err != nil {
+			t.Fatalf("FetchCommitVerification() error = %v", err)
+		}
+	}
+	if n := count() - ended; n != 1 {
+		t.Errorf("gh starts for three requests after an ended context = %d, want 1", n)
+	}
+	t.Setenv("GH_TOKEN", "env-token")
+	if _, err := g.FetchCommitVerification(context.Background(), "owner", "repo", "abc"); err != nil {
+		t.Fatalf("FetchCommitVerification() error = %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if want := []string{"Bearer gh-token", "Bearer gh-token", "Bearer gh-token", "Bearer env-token"}; !slices.Equal(auths, want) {
+		t.Errorf("Authorization headers = %v, want %v", auths, want)
+	}
+	if n := count() - ended; n != 1 {
+		t.Errorf("gh starts after a variable = %d, want 1", n)
+	}
 }

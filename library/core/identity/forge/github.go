@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
@@ -99,7 +100,7 @@ func (g *gitHubForge) FetchCommitVerification(ctx context.Context, owner, repo, 
 	header := http.Header{}
 	header.Set("Accept", "application/vnd.github+json")
 	header.Set("X-GitHub-Api-Version", "2022-11-28")
-	if token := resolveGitHubToken(); token != "" {
+	if token := resolveGitHubToken(ctx); token != "" {
 		header.Set("Authorization", "Bearer "+token)
 	}
 	body, err := g.get(ctx, url, header, commitBodyLimit)
@@ -142,20 +143,41 @@ func (g *gitHubForge) FetchCommitVerification(ctx context.Context, owner, repo, 
 	return v, nil
 }
 
-// resolveGitHubToken returns a GitHub API token from environment or gh CLI.
-func resolveGitHubToken() string {
+// gitHubTokenKeep is how long the adapter keeps the result of gh auth token.
+const gitHubTokenKeep = 5 * time.Minute
+
+// gitHubToken is the result of the last gh auth token with the time of its read.
+var gitHubToken struct {
+	sync.Mutex
+	value string
+	at    time.Time
+}
+
+// resolveGitHubToken returns GITHUB_TOKEN, else GH_TOKEN, read at each call, else the result of gh auth token, kept for 5 minutes; a gh that the context ends gives "" and keeps nothing.
+func resolveGitHubToken(ctx context.Context) string {
 	if t := os.Getenv("GITHUB_TOKEN"); t != "" {
 		return t
 	}
 	if t := os.Getenv("GH_TOKEN"); t != "" {
 		return t
 	}
-	cmd := exec.Command("gh", "auth", "token")
-	out, err := cmd.Output()
-	if err == nil {
-		return strings.TrimSpace(string(out))
+	gitHubToken.Lock()
+	defer gitHubToken.Unlock()
+	if !gitHubToken.at.IsZero() && time.Since(gitHubToken.at) < gitHubTokenKeep {
+		return gitHubToken.value
 	}
-	return ""
+	cmd := exec.CommandContext(ctx, "gh", "auth", "token")
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		return ""
+	}
+	value := ""
+	if err == nil {
+		value = strings.TrimSpace(string(out))
+	}
+	gitHubToken.value, gitHubToken.at = value, time.Now()
+	return value
 }
 
 // ParseGPGKeys reads an armored or binary key block and returns one
