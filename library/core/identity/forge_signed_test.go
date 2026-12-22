@@ -3,6 +3,7 @@ package identity
 
 import (
 	"database/sql"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -291,5 +292,87 @@ func TestResolveWaiting_mixedGroup(t *testing.T) {
 				t.Errorf("forge_signed rows = %v, want %v", got, forgeSignedRow(first.Fingerprint, f.host))
 			}
 		})
+	}
+}
+
+// TestForgeSignedCommits_equalsForgeSignedHost: on rows of a forge key of 40 characters, a key of 16 characters, the end of 16 characters of a forge key, a row with an email, a negative row, a key of two hosts, a merge row, a commit with the end of a forge key and a merge row of the full key, an empty key and no key, ForgeSignedCommits of the repository, of each hash and of no hash, gives each commit the host that ForgeSignedHost gives for the key of the commit.
+func TestForgeSignedCommits_equalsForgeSignedHost(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	const repo = protocol.RepoID("https://example.test/team/forged")
+	const full, short, withEmail, negative, twoHosts = "0123456789ABCDEF0123456789ABCDEF01234567", "FEDCBA9876543210", "89ABCDEF0123456789ABCDEF0123456789ABCDEF", "1111111111111111111111111111111111111111", "2222222222222222222222222222222222222222"
+	writeForgeSigned(map[string]string{full: "forge.test", short: "forge.test", twoHosts: "b.forge.test"})
+	writeForgeSigned(map[string]string{twoHosts: "a.forge.test"})
+	storeBinding(&Binding{KeyFingerprint: withEmail, Email: "ada@example.com", Source: SourceForgeSigned, ForgeHost: "forge.test", Verified: true})
+	storeBinding(&Binding{KeyFingerprint: negative, Source: SourceForgeSigned, ForgeHost: "forge.test"})
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO core_verified_bindings (key_fingerprint, email, source, forge_host, verified, resolved_at) VALUES ('', '', 'forge_signed', 'forge.test', 1, '2025-06-01T12:00:00Z')`)
+		return err
+	}); err != nil {
+		t.Fatalf("write the row of an empty key: %v", err)
+	}
+	keys := map[string]string{"c00000000001": full, "c00000000002": short, "c00000000003": full[24:], "c00000000004": withEmail, "c00000000005": negative, "c00000000006": twoHosts, "c00000000007": "", "c00000000008": "SHA256:other"}
+	for hash, key := range keys {
+		insertTestCommit(t, repo, hash, "ada@example.com", time.Now())
+		if err := cache.ExecLocked(func(db *sql.DB) error {
+			_, err := db.Exec(`UPDATE core_commits SET signer_key = ? WHERE repo_url = ? AND hash = ?`, key, repo, hash)
+			return err
+		}); err != nil {
+			t.Fatalf("set the key of %s: %v", hash, err)
+		}
+	}
+	insertTestCommit(t, repo, "c00000000009", "ada@example.com", time.Now())
+	shortOfFull := full[24:]
+	if err := cache.InsertCommits([]cache.Commit{{Hash: "c0000000000c", RepoURL: repo, Branch: "main", AuthorName: "Ada", AuthorEmail: "ada@example.com", Message: "m", Timestamp: time.Now(), SignerKey: &shortOfFull}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	writeMergeRows(repo, map[string]string{"c0000000000a": full, "c0000000000b": "", "c0000000000c": full})
+	keys["c00000000009"], keys["c0000000000a"], keys["c0000000000b"], keys["c0000000000c"] = "", full, "", full
+	all, err := ForgeSignedCommits(repo, nil)
+	if err != nil {
+		t.Fatalf("ForgeSignedCommits() = %v", err)
+	}
+	hosts := 0
+	for hash, key := range keys {
+		want, err := ForgeSignedHost(key)
+		if err != nil {
+			t.Fatalf("ForgeSignedHost(%q) = %v", key, err)
+		}
+		one, err := ForgeSignedCommits(repo, []string{hash})
+		if err != nil || all[hash] != want || one[hash] != want || len(one) > 1 {
+			t.Errorf("%s with the key %q: ForgeSignedCommits() = %q, of the hash %v, %v, want %q of ForgeSignedHost", hash, key, all[hash], one, err, want)
+		}
+		if want != "" {
+			hosts++
+		}
+	}
+	if hosts != 5 || len(all) != hosts {
+		t.Errorf("ForgeSignedCommits() = %v, want the %d commits of ForgeSignedHost, and 5", all, hosts)
+	}
+}
+
+// TestForgeSignedCommits_longList: a list of 40,000 hashes, most of them not in the cache, gives the hosts that each hash alone gives, and no error.
+func TestForgeSignedCommits_longList(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	const repo = protocol.RepoID("https://example.test/team/long")
+	const forgeKey, otherKey = "0123456789ABCDEF0123456789ABCDEF01234567", "FEDCBA9876543210FEDCBA9876543210FEDCBA98"
+	writeForgeSigned(map[string]string{forgeKey: "forge.test"})
+	for hash, key := range map[string]string{"d00000000001": forgeKey, "d00000000002": otherKey, "d00000000003": forgeKey} {
+		k := key
+		if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repo, Branch: "main", AuthorName: "Ada", AuthorEmail: "ada@example.com", Message: "m", Timestamp: time.Now(), SignerKey: &k}}); err != nil {
+			t.Fatalf("InsertCommits: %v", err)
+		}
+	}
+	hashes := []string{"d00000000001", "d00000000002"}
+	for i := len(hashes); i < 40000; i++ {
+		hashes = append(hashes, fmt.Sprintf("e%011x", i))
+	}
+	got, err := ForgeSignedCommits(repo, hashes)
+	if err != nil || len(got) != 1 || got["d00000000001"] != "forge.test" {
+		t.Errorf("ForgeSignedCommits() of 40,000 hashes = %v, %v, want only d00000000001 of forge.test", got, err)
+	}
+	for _, hash := range hashes[:2] {
+		if one, err := ForgeSignedCommits(repo, []string{hash}); err != nil || one[hash] != got[hash] {
+			t.Errorf("ForgeSignedCommits() of %s = %v, %v, want %q", hash, one, err, got[hash])
+		}
 	}
 }

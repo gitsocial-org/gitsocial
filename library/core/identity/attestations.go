@@ -70,8 +70,14 @@ func Attestations(repoURL protocol.RepoID) (map[string]Attestation, error) {
 		if err := rows.Err(); err != nil {
 			return nil, err
 		}
-		if err := forgeSignedFacts(db, repoURL, out); err != nil {
+		forged, err := forgeSignedCommits(db, repoURL, nil)
+		if err != nil {
 			return out, err
+		}
+		for hash, host := range forged {
+			if _, ok := out[hash]; !ok {
+				out[hash] = Attestation{Source: SourceForgeSigned, Host: host}
+			}
 		}
 		return out, forgeKeyFacts(db, repoURL, out)
 	})
@@ -97,27 +103,54 @@ func forgeKeyFacts(db *sql.DB, repoURL protocol.RepoID, out map[string]Attestati
 	return rows.Err()
 }
 
-// forgeSignedFacts adds the forge_signed fact of the forge host to each commit and merge commit of the repository with no fact whose signer key equals the key of a forge_signed row.
-func forgeSignedFacts(db *sql.DB, repoURL protocol.RepoID, out map[string]Attestation) error {
+// ForgeSignedCommits returns the forge host of each commit of the repository, by its hash of the cache, whose signer key or the key of its merge row equals the key of a forge_signed row; no hashes reads each commit of the repository.
+func ForgeSignedCommits(repoURL protocol.RepoID, hashes []string) (map[string]string, error) {
+	return cache.QueryLocked(func(db *sql.DB) (map[string]string, error) {
+		return forgeSignedCommits(db, repoURL, hashes)
+	})
+}
+
+// forgeHashListLimit is the longest list of hashes that the statement filters; a longer list reads each commit, which is faster and has no parameter limit.
+const forgeHashListLimit = 500
+
+// forgeSignedCommits is the one statement of ForgeSignedCommits, on an open database.
+func forgeSignedCommits(db *sql.DB, repoURL protocol.RepoID, hashes []string) (map[string]string, error) {
+	args := []any{repoURL}
+	filter := ""
+	if len(hashes) > 0 && len(hashes) <= forgeHashListLimit {
+		params := make([]string, len(hashes))
+		for i, h := range hashes {
+			params[i] = fmt.Sprintf("?%d", i+2)
+			args = append(args, h)
+		}
+		filter = ` AND hash IN (` + strings.Join(params, ",") + `)`
+	}
 	rows, err := db.Query(`SELECT k.hash, MIN(b.forge_host) FROM (
-			SELECT hash, signer_key FROM core_commits WHERE repo_url = ?1
-			UNION SELECT hash, signer_key FROM core_merge_signers WHERE repo_url = ?1) k
-		JOIN core_verified_bindings b ON b.source = ?2 AND b.verified = 1 AND b.key_fingerprint = k.signer_key
-		GROUP BY k.hash`, repoURL, string(SourceForgeSigned))
+			SELECT hash, signer_key FROM core_commits WHERE repo_url = ?1`+filter+`
+			UNION SELECT hash, signer_key FROM core_merge_signers WHERE repo_url = ?1`+filter+`) k
+		JOIN core_verified_bindings b ON `+forgeSignedKey("b", "k.signer_key")+`
+		GROUP BY k.hash`, args...)
 	if err != nil {
-		return fmt.Errorf("query the forge_signed facts: %w", err)
+		return nil, fmt.Errorf("query the commits that a forge signed: %w", err)
 	}
 	defer rows.Close()
+	wanted := map[string]bool{}
+	if len(hashes) > forgeHashListLimit {
+		for _, h := range hashes {
+			wanted[h] = true
+		}
+	}
+	out := map[string]string{}
 	for rows.Next() {
 		var hash, host string
 		if err := rows.Scan(&hash, &host); err != nil {
-			return fmt.Errorf("scan a forge_signed fact: %w", err)
+			return nil, fmt.Errorf("scan a commit that a forge signed: %w", err)
 		}
-		if _, ok := out[hash]; !ok {
-			out[hash] = Attestation{Source: SourceForgeSigned, Host: host}
+		if len(wanted) == 0 || wanted[hash] {
+			out[hash] = host
 		}
 	}
-	return rows.Err()
+	return out, rows.Err()
 }
 
 // betterAttestation folds one binding row of a commit into its fact: a positive row over a denial, the higher source rank, then the lower host; a negative row denies only for the domain source.

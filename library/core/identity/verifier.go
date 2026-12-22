@@ -106,9 +106,19 @@ func NormalizeSignerKey(s string) string {
 	return strings.ToUpper(s)
 }
 
-// forgeKeyMatch returns the SQL condition that the key expression names the key of a forge_signed row, the same key or an end of 16 characters or more of it, as matchesFingerprint compares two keys; the empty email reads the rows by the email index.
+// forgeSignedCondition returns the SQL condition that the row of the alias in core_verified_bindings is a positive forge_signed row with no email; the empty email reads the rows by the email index.
+func forgeSignedCondition(alias string) string {
+	return alias + `.email = '' AND ` + alias + `.source = '` + string(SourceForgeSigned) + `' AND ` + alias + `.verified = 1`
+}
+
+// forgeSignedKey returns the SQL condition that the row of the alias is a forge_signed row whose key equals the key expression, which is not empty.
+func forgeSignedKey(alias, key string) string {
+	return forgeSignedCondition(alias) + ` AND ` + key + ` != '' AND ` + alias + `.key_fingerprint = ` + key
+}
+
+// forgeKeyMatch returns the SQL condition that the key expression names the key of a forge_signed row, the same key or an end of 16 characters or more of it, as matchesFingerprint compares two keys.
 func forgeKeyMatch(key string) string {
-	return `EXISTS (SELECT 1 FROM core_verified_bindings f WHERE f.email = '' AND f.source = '` + string(SourceForgeSigned) + `' AND f.verified = 1
+	return `EXISTS (SELECT 1 FROM core_verified_bindings f WHERE ` + forgeSignedCondition("f") + `
 		AND (` + key + ` = f.key_fingerprint
 		     OR (length(f.key_fingerprint) >= 16 AND ` + key + ` LIKE '%' || f.key_fingerprint)
 		     OR (length(` + key + `) >= 16 AND f.key_fingerprint LIKE '%' || ` + key + `)))`
@@ -138,7 +148,7 @@ func ForgeSignedHost(signerKey string) (string, error) {
 	}
 	host, err := cache.QueryLocked(func(db *sql.DB) (string, error) {
 		var host string
-		return host, db.QueryRow(`SELECT MIN(forge_host) FROM core_verified_bindings WHERE email = '' AND source = ? AND verified = 1 AND key_fingerprint = ? HAVING COUNT(*) > 0`, string(SourceForgeSigned), signerKey).Scan(&host)
+		return host, db.QueryRow(`SELECT MIN(b.forge_host) FROM core_verified_bindings b WHERE `+forgeSignedKey("b", "?1")+` HAVING COUNT(*) > 0`, signerKey).Scan(&host)
 	})
 	if errors.Is(err, cache.ErrNotFound) {
 		return "", nil
