@@ -467,7 +467,7 @@ func forkChecks(t *testing.T, client *objstore.Client) map[string]*siteMarkCheck
 	return out
 }
 
-// TestForkArea_checks: a fork entry carries the check of its own commit by the record rule against the manifest before; a denial writes none; no fact keeps the check before until 90 days, also of another pack version; a commit whose 12-character prefix names two objects of the fork gets none; the lock writes none and the key off deletes the area.
+// TestForkArea_checks: a fork entry carries the check of its own commit by the record rule against the manifest before; a check of any age keeps its day; a denial writes none and deletes a domain check; no fact keeps the check before, also of another pack version; a commit whose 12-character prefix names two objects of the fork gets none; the lock writes none and the key off deletes the area.
 func TestForkArea_checks(t *testing.T) {
 	client, _, refs, _, pull := forkFixture(t)
 	canonical := gitRun(t, pull.Dir, "rev-parse", pull.Commits[0])
@@ -486,17 +486,21 @@ func TestForkArea_checks(t *testing.T) {
 		t.Fatalf("checks = %v, want %+v for the canonical and none for the denied edit", got, want)
 	}
 	if got := pass("2026-07-10", map[string]Mark{canonical[:12]: ann}); got[canonical] == nil || got[canonical].On != marksToday {
-		t.Errorf("a check younger than 30 days changed: %+v", got[canonical])
+		t.Errorf("a young check changed: %+v", got[canonical])
 	}
-	if got := pass("2026-08-01", map[string]Mark{canonical[:12]: ann}); got[canonical] == nil || got[canonical].On != "2026-08-01" {
-		t.Errorf("a check older than 30 days was not renewed: %+v", got[canonical])
+	if got := pass("2026-08-01", map[string]Mark{canonical[:12]: ann}); got[canonical] == nil || got[canonical].On != marksToday {
+		t.Errorf("a check of 32 days changed: %+v", got[canonical])
 	}
-	if got := pass("2026-09-01", nil); got[canonical] == nil || got[canonical].On != "2026-08-01" {
+	if got := pass("2026-09-01", nil); got[canonical] == nil || got[canonical].On != marksToday {
 		t.Errorf("a pass with no fact dropped the check: %+v", got[canonical])
 	}
 	dns := Mark{Email: "ann@example.test", Source: "dns"}
-	if got := pass("2026-11-01", map[string]Mark{edit[:12]: dns}); got[canonical] != nil {
-		t.Errorf("a check older than 90 days stays: %+v", got[canonical])
+	if got := pass("2026-11-01", map[string]Mark{edit[:12]: dns}); got[canonical] == nil || got[canonical].On != marksToday {
+		t.Errorf("a check of 124 days changed: %+v", got[canonical])
+	}
+	bobDNS := Mark{Email: "bob@example.test", Source: "dns"}
+	if got := pass("2026-11-01", map[string]Mark{canonical[:12]: bobDNS, edit[:12]: dns}); got[canonical] == nil || got[canonical].Source != "dns" {
+		t.Fatalf("precondition: the check of the canonical is %+v, want a domain check", got[canonical])
 	}
 	if got := pass("2026-11-01", map[string]Mark{canonical[:12]: {Denied: true}, edit[:12]: dns}); got[edit] == nil || got[canonical] != nil {
 		t.Fatalf("precondition: checks = %v, want one of the edit only", got)

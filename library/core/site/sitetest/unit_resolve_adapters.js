@@ -358,7 +358,7 @@ eq([copy.marks.author, copy.marks.adopter && copy.marks.adopter.email], [null, M
 const DOC = { v: 1, checks: [check(ANN, "2026-06-30"), check(BOB, "2026-04-01"), check(ANN, "2026-03-31"), check(ANN, "2026-07-01"), check(ANN, "2026-07-02")],
   commits: { [full("a1")]: 0, [full("a2")]: 1, [full("a3")]: 2, [full("a4")]: 3, [full("a5")]: 4, [full("a6").toUpperCase()]: 0, ["a7".repeat(6)]: 0, [full("a8")]: 9 } };
 const read = GS.markChecks(DOC, "2026-06-30");
-eq([...read.keys()].sort(), [full("a1"), full("a2"), full("a4")], "markChecks keeps a record of up to 90 days before and one day after the day, and drops an older one, a later one, a key that is no full lower case hash and an index with no check");
+eq([...read.keys()].sort(), [full("a1"), full("a2"), full("a3"), full("a4")], "markChecks keeps a record of each day before and of one day after the day, and drops a later one, a key that is no full lower case hash and an index with no check");
 eq(read.get(full("a2")), check(BOB, "2026-04-01"), "markChecks gives the check of the record");
 eq([GS.markChecks(Object.assign({}, DOC, { v: 2 }), "2026-06-30").size, GS.markChecks(null, "2026-06-30").size, GS.markChecks({ v: 1 }, "2026-06-30").size], [0, 0, 0], "markChecks reads another version, no document and a document with no records as none");
 
@@ -370,7 +370,7 @@ eq([GS.commitCheck(commit(MI, 100, null, "Crash", "Ann", ANN)) && GS.commitCheck
 const forkEntry = (sha, extra) => Object.assign({ sha, author: "Ann", email: ANN, ts: 100, subject: "From the fork", repo: "https://example.com/fork", head: "c", header: 'GitMsg: ext="review" v="0.1.0" type="pull-request" state="open"' }, extra || {});
 const forkItems = GS.forkPullItems({ version: 1, items: [forkEntry(full("f1"), { check: check(ANN) }), forkEntry(full(MI)), forkEntry(full("f3"), { check: check(ANN, "2026-01-01") })] }, "2026-06-30");
 const forkMark = (sha) => { const it = forkItems.find((i) => i.commit.hash === sha); return it.marks.author && it.marks.author.email; };
-eq([forkMark(full("f1")), forkMark(full(MI)), forkMark(full("f3"))], [ANN, null, null], "a fork entry gives its check to its own entry only, not the artifact of the module, and an old check gives none");
+eq([forkMark(full("f1")), forkMark(full(MI)), forkMark(full("f3"))], [ANN, null, ANN], "a fork entry gives its check of each day before to its own entry only, not the artifact of the module");
 GS.setSiteChecks(new Map());
 
 Promise.all([lanesDone, tagsDone]).then(() => {

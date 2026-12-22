@@ -225,11 +225,11 @@ func TestSyncMarks_secondCacheKeepsTheRecords(t *testing.T) {
 	}
 }
 
-// TestSyncMarks_denialDeletes: a denial deletes the dns record of another pusher and keeps a forge record.
+// TestSyncMarks_denialDeletes: a denial deletes the dns record of another pusher and keeps a forge record of any age.
 func TestSyncMarks_denialDeletes(t *testing.T) {
 	client, _ := testClient(t)
 	dir, h := marksRepo(t, "one", "two")
-	forge := siteMarkCheck{By: "other@example.test", On: "2026-06-20", Source: "forge_api", Host: "github.com", Email: "bob@example.test"}
+	forge := siteMarkCheck{By: "other@example.test", On: "2026-03-31", Source: "forge_api", Host: "github.com", Email: "bob@example.test"}
 	seedRecords(t, client, map[string]siteMarkCheck{
 		h[0]: {By: "other@example.test", On: "2026-06-20", Source: "dns", Email: "ann@example.test"},
 		h[1]: forge,
@@ -242,19 +242,19 @@ func TestSyncMarks_denialDeletes(t *testing.T) {
 	}
 }
 
-// TestSyncMarks_dates: a record younger than 30 days stays; an older one and one with an on after today get the check of the pusher; a record older than 90 days is deleted at a write.
+// TestSyncMarks_dates: a record of any age stays with its by and its on, also for a commit with no fact; a record with an on after today gets the check of the pusher; a record whose day does not parse ends, and an attested commit then gets the check of the pusher.
 func TestSyncMarks_dates(t *testing.T) {
 	client, _ := testClient(t)
-	dir, h := marksRepo(t, "young", "old", "later", "expired", "new")
+	dir, h := marksRepo(t, "young", "old", "later", "expired", "unparsed", "unparsed no fact", "new")
 	fact := attested("ann@example.test")
 	other := func(on string) siteMarkCheck {
 		return siteMarkCheck{By: "other@example.test", On: on, Source: "forge_gpg", Host: "github.com", Email: "ann@example.test"}
 	}
-	seedRecords(t, client, map[string]siteMarkCheck{h[0]: other("2026-06-01"), h[1]: other("2026-05-30"), h[2]: other("2026-07-01"), h[3]: other("2026-03-31")})
-	facts := map[string]Mark{h[0][:12]: fact, h[1][:12]: fact, h[2][:12]: fact, h[4][:12]: fact}
+	seedRecords(t, client, map[string]siteMarkCheck{h[0]: other("2026-06-01"), h[1]: other("2026-05-30"), h[2]: other("2026-07-01"), h[3]: other("2026-03-31"), h[4]: other("someday"), h[5]: other("someday")})
+	facts := map[string]Mark{h[0][:12]: fact, h[1][:12]: fact, h[2][:12]: fact, h[4][:12]: fact, h[6][:12]: fact}
 	var notes []string
-	runMarks(t, marksInputs(client, dir, map[string]string{"refs/heads/main": h[4]}, facts, marksToday, &notes))
-	want := map[string]siteMarkCheck{h[0]: other("2026-06-01"), h[1]: pusherCheck(fact), h[2]: pusherCheck(fact), h[4]: pusherCheck(fact)}
+	runMarks(t, marksInputs(client, dir, map[string]string{"refs/heads/main": h[6]}, facts, marksToday, &notes))
+	want := map[string]siteMarkCheck{h[0]: other("2026-06-01"), h[1]: other("2026-05-30"), h[2]: pusherCheck(fact), h[3]: other("2026-03-31"), h[4]: pusherCheck(fact), h[6]: pusherCheck(fact)}
 	if got := readRecords(t, client); !mapsEqual(got, want) {
 		t.Errorf("records = %v, want %v", got, want)
 	}
@@ -297,7 +297,7 @@ func TestSyncMarks_unreachable(t *testing.T) {
 	}
 }
 
-// TestSyncMarks_noChangeNoWrite: equal records give equal bytes and no write.
+// TestSyncMarks_noChangeNoWrite: equal records give equal bytes and no write, also on a later day.
 func TestSyncMarks_noChangeNoWrite(t *testing.T) {
 	client, _, puts := avatarTestClient(t)
 	dir, h := marksRepo(t, "one", "two")
@@ -310,7 +310,7 @@ func TestSyncMarks_noChangeNoWrite(t *testing.T) {
 		t.Fatal("precondition: the first pass wrote no file")
 	}
 	before := len(puts())
-	runMarks(t, marksInputs(client, dir, refs, facts, "2026-07-02", &notes))
+	runMarks(t, marksInputs(client, dir, refs, facts, "2026-08-01", &notes))
 	if got := puts()[before:]; len(got) != 0 {
 		t.Errorf("a second pass with the same records wrote %v", got)
 	}
@@ -584,16 +584,16 @@ func TestSyncMarks_laterDayIsDeleted(t *testing.T) {
 	}
 }
 
-// TestMergeMarkRecords_emptyEmailStays: a forge_signed record of no email stays for the same fact until it is 30 days old, and the record of another source or of an email gets the check of the pusher.
+// TestMergeMarkRecords_emptyEmailStays: a forge_signed record of no email stays for the same fact at each age, and the record of another source or of an email gets the check of the pusher.
 func TestMergeMarkRecords_emptyEmailStays(t *testing.T) {
 	const a, b, c, d = "a000000000000000000000000000000000000001", "b000000000000000000000000000000000000002", "c000000000000000000000000000000000000003", "d000000000000000000000000000000000000004"
 	signed := Mark{Source: "forge_signed", Host: "github.com"}
 	young := siteMarkCheck{By: "other@example.test", On: "2026-06-20", Source: "forge_signed", Host: "github.com"}
-	old := siteMarkCheck{By: "other@example.test", On: "2026-05-30", Source: "forge_signed", Host: "github.com"}
+	old := siteMarkCheck{By: "other@example.test", On: "2026-01-30", Source: "forge_signed", Host: "github.com"}
 	records := map[string]siteMarkCheck{a: young, b: old, c: young, d: {By: "other@example.test", On: "2026-06-20", Source: "forge_gpg", Host: "github.com", Email: "ann@example.test"}}
 	facts := map[string]Mark{a[:12]: signed, b[:12]: signed, c[:12]: attested("ann@example.test"), d[:12]: signed}
 	got := mergeMarkRecords(records, facts, []string{a, b, c, d}, nil, true, marksPusher, marksToday)
-	want := map[string]siteMarkCheck{a: young, b: pusherCheck(signed), c: pusherCheck(facts[c[:12]]), d: pusherCheck(signed)}
+	want := map[string]siteMarkCheck{a: young, b: old, c: pusherCheck(facts[c[:12]]), d: pusherCheck(signed)}
 	if !mapsEqual(got, want) {
 		t.Errorf("records = %v, want %v", got, want)
 	}

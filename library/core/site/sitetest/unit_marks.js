@@ -113,7 +113,10 @@ async function main() {
   ok("GSR.marks gives no mark for an item with a record forge_signed", !!forgeItem && Object.values(forgeItem.marks).every((m) => m === null), JSON.stringify(forgeItem && forgeItem.marks));
   const old = new Date(Date.now() - 100 * 86400000).toISOString().slice(0, 10);
   GS.setSiteChecks(GS.markChecks(forgeDoc(old), TODAY));
-  ok("a record forge_signed out of the day bounds gives no gray check", GS.forgeCheck(commitOf("f1")) === null);
+  ok("a record forge_signed of an old day gives the gray check", GS.forgeCheck(commitOf("f1")) !== null);
+  const later = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  GS.setSiteChecks(GS.markChecks(forgeDoc(later), TODAY));
+  ok("a record forge_signed more than one day after the day gives no gray check", GS.forgeCheck(commitOf("f1")) === null);
   GS.setSiteChecks(new Map());
   console.log(pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);

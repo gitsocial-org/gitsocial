@@ -1095,8 +1095,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return check && check.source === FORGE_SIGNED && check.email === "" && check.host !== "" ? check : null;
   }
 
-  // MARK_END_DAYS and MARK_AHEAD_DAYS bound the days of a record that gives a mark: at most this many days before and after the UTC day of the browser.
-  const MARK_END_DAYS = 90, MARK_AHEAD_DAYS = 1;
+  // MARK_AHEAD_DAYS bounds the day of a record that gives a mark: at most this many days after the UTC day of the browser.
+  const MARK_AHEAD_DAYS = 1;
 
   // siteChecks maps the full hash of a commit to the check of its record in verified.json; setSiteChecks sets it after the load.
   let siteChecks = new Map();
@@ -1116,16 +1116,16 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return /^\d{4}-\d{2}-\d{2}$/.test(String(day)) && unix !== null ? unix / 86400 : null;
   }
 
-  // validCheck gives a check of the strings of a record when its day is in the bounds of today, else null; a record of the forge names no person, so one with an email is none.
+  // validCheck gives a check of the strings of a record when its day parses and is at most MARK_AHEAD_DAYS after today, else null; a record of the forge names no person, so one with an email is none.
   function validCheck(check, today) {
     if (!check || typeof check !== "object" || ["by", "on", "source", "host", "email"].some((k) => typeof check[k] !== "string")) return null;
     if (check.source === FORGE_SIGNED && check.email !== "") return null;
     const on = dayNumber(check.on), now = dayNumber(today);
-    if (on === null || now === null || now - on > MARK_END_DAYS || on - now > MARK_AHEAD_DAYS) return null;
+    if (on === null || now === null || on - now > MARK_AHEAD_DAYS) return null;
     return { by: check.by, on: check.on, source: check.source, host: check.host, email: check.email };
   }
 
-  // markChecks reads a verified.json document into a map of full hash to check, with the records in the bounds of today; another version or a document that does not parse gives none.
+  // markChecks reads a verified.json document into a map of full hash to check, with each record that validCheck gives for today; another version or a document that does not parse gives none.
   function markChecks(doc, today) {
     const out = new Map();
     if (!doc || doc.v !== 1 || !Array.isArray(doc.checks) || !doc.commits || typeof doc.commits !== "object") return out;
