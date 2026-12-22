@@ -299,7 +299,7 @@ async function main() {
   eq(findClass(signedGraph, "mark").map((m) => [m.tagName, m.getAttribute("href")]), [["A", "#commit:" + sha("c1") + "@"], ["A", "#commit:" + sha("c0") + "@"]], "a row of the graph shows the signature mark of its commit, a link to the commit page");
   eq(findClass(signedGraph, "graph-row-text").map(textOf).filter((t) => t.includes("ada@example.com")), [], "a row of the graph holds no email of the mark");
   const forgeCheck = { by: "pusher@example.test", on: adaCheck.on, source: "forge_signed", host: "github.com", email: "" };
-  const forgeStatement = "Signed by github.com with its own key, not by a key of the author. pusher@example.test checked the signature on " + adaCheck.on + ".";
+  const forgeStatement = "Signed by github.com. Checked by pusher@example.test on " + adaCheck.on + ".";
   GS.setSiteChecks(new Map([[sha("c0"), adaCheck], [sha("c1"), forgeCheck]]));
   const forgeGraph = (await GS.graphView(ctx))[0];
   const metaParts = (row) => ((findClass(row, "graph-meta")[0] || {})._children || []).filter((n) => n && n.nodeType === 1).map((n) => String(n.className));

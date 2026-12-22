@@ -65,7 +65,7 @@ func TestCodeCommitCard_forgeMarkOfTheLoad(t *testing.T) {
 
 // TestPostDetail_forgeStatement: the anchor card of the post view of a code commit that a forge signed shows the statement one time, also with a comment row that has a host; a code commit with no host and an item show none.
 func TestPostDetail_forgeStatement(t *testing.T) {
-	const statement = "Signed by forge.test with its own key, not by a key of the author"
+	const statement = "Signed by forge.test"
 	code := social.Post{ID: "a", Branch: "main", Author: resolve.Author{Name: "Ada", Email: "ada@example.test"}, Content: "Fix the parser", Display: social.Display{ForgeSignedHost: "forge.test"}}
 	child := social.Post{ID: "b", Branch: "main", Type: social.PostTypeComment, Author: resolve.Author{Name: "Bob"}, Content: "Hi", OriginalPostID: "a", Depth: 1, Display: social.Display{ForgeSignedHost: "forge.test"}}
 	plain := code

@@ -93,7 +93,7 @@ func TestCLI_ownDomainLoop(t *testing.T) {
 		t.Errorf("the badges of the comments are %v, want only the signed comment", verified)
 	}
 	for _, commit := range []string{code, comment} {
-		if out, _, exit := runInProcess(t, reader, readerCache, "id", "verify", commit); out != "Verified: "+email+" (ssh, source: dns)\n" || exit != 0 {
+		if out, _, exit := runInProcess(t, reader, readerCache, "id", "verify", commit); out != "Verified: signed by "+email+" with a key from example.test\n" || exit != 0 {
 			t.Errorf("id verify of %s = exit %d with %q, want Verified with the source dns", commit, exit, out)
 		}
 	}

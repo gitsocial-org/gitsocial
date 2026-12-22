@@ -90,7 +90,7 @@ func TestIDEntry_documentVerifiesACommitOfTheUser(t *testing.T) {
 			if err := json.Unmarshal([]byte(mustRunCLI(t, dir, cacheDir, "--json", "id", "resolve", tt.email)), &resolved); err != nil || resolved["key"] != public {
 				t.Errorf("id resolve = %v, %v, want the key %q", resolved, err, public)
 			}
-			if got, _, code := runInProcess(t, dir, cacheDir, "id", "verify", "HEAD"); got != "Verified: "+tt.email+" (ssh, source: dns)\n" || code != 0 {
+			if got, _, code := runInProcess(t, dir, cacheDir, "id", "verify", "HEAD"); got != "Verified: signed by "+tt.email+" with a key from example.test\n" || code != 0 {
 				t.Errorf("id verify = exit %d with %q, want Verified with the source dns", code, got)
 			}
 			cache.Reset()
@@ -332,7 +332,7 @@ func TestIDEntry_emailOfTheAuthorConfig(t *testing.T) {
 			domainServer(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(stdout)) })
 			runGit(t, dir, "commit", "-q", "--allow-empty", "-m", "signed by the config")
 			author := gitOutput(t, dir, "log", "-1", "--format=%ae")
-			if got, _, code := runInProcess(t, dir, cacheDir, "id", "verify", "HEAD"); got != "Verified: "+author+" (ssh, source: dns)\n" || code != 0 {
+			if got, _, code := runInProcess(t, dir, cacheDir, "id", "verify", "HEAD"); got != "Verified: signed by "+author+" with a key from example.test\n" || code != 0 {
 				t.Errorf("id verify of a commit of %s = exit %d with %q, want Verified with the source dns", author, code, got)
 			}
 		})

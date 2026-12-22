@@ -129,7 +129,7 @@ func TestSiteAssets_oneMark(t *testing.T) {
 	writes := regexp.MustCompile("class: [\"'`](?:[^\"'`\n]*\\s)?mark[\\s\"'`]")
 	forgeClass := regexp.MustCompile(`mark-forge`)
 	call := regexp.MustCompile(`\bmarkEl\(`)
-	statement := regexp.MustCompile(`checked the signature|with its own key`)
+	statement := regexp.MustCompile(`Checked by|with a key from`)
 	statementCall := regexp.MustCompile(`\bmarkStatement\(`)
 	authorCall := regexp.MustCompile(`\bforgeAuthor\(`)
 	forgeField := regexp.MustCompile("(?:\\bforge|[\"'`]forge[\"'`])\\s*:|\\.forge\\s*=[^=]|\\[[\"'`]forge[\"'`]\\]\\s*=[^=]")

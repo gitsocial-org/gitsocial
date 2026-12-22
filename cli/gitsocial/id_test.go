@@ -353,7 +353,7 @@ func TestIDVerify_forgeSigned(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("store the block of the signing login: %v", err)
 	}
-	const line = "Signed by " + host + " with its own key, not by a key of the author\n"
+	const line = "Signed by " + host + "\n"
 	for _, commit := range []string{edit, merge} {
 		if stdout, _, code := runInProcess(t, dir, cacheDir, "id", "verify", commit); stdout != line || code != 0 {
 			t.Errorf("id verify %s = exit %d with %q, want exit 0 with %q", commit[:12], code, stdout, line)

@@ -376,3 +376,20 @@ func TestForgeSignedCommits_longList(t *testing.T) {
 		}
 	}
 }
+
+// TestBindingStatement: the statement of a binding names its email and the host of its key, the forge host for a forge source and the domain of the email for the domain source, and starts with "Signed by ", which id verify cuts.
+func TestBindingStatement(t *testing.T) {
+	tests := []struct {
+		binding Binding
+		want    string
+	}{
+		{Binding{Email: "ann@example.test", Source: SourceForgeAPI, ForgeHost: "forge.test"}, "Signed by ann@example.test with a key from forge.test"},
+		{Binding{Email: "ann@example.test", Source: SourceForgeGPG, ForgeHost: "forge.test"}, "Signed by ann@example.test with a key from forge.test"},
+		{Binding{Email: "Ann@Example.Test", Source: SourceDNS}, "Signed by Ann@Example.Test with a key from example.test"},
+	}
+	for _, tt := range tests {
+		if got := BindingStatement(&tt.binding); got != tt.want {
+			t.Errorf("BindingStatement(%s) = %q, want %q", tt.binding.Source, got, tt.want)
+		}
+	}
+}

@@ -36,8 +36,8 @@ func newIDVerifyCmd() *cobra.Command {
 		Long: `Verify a commit's signature against the forge's attestations and, when
 identity.dns_verification is on and no forge attests it, the domain file of
 the author email, which it asks at once. A commit that the key of a forge
-signed prints "Signed by <host> with its own key, not by a key of the
-author". The trust model is in documentation/IDENTITY.md.`,
+signed prints "Signed by <host>": the key is the key of the forge, not a
+key of the author. The trust model is in documentation/IDENTITY.md.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
@@ -101,11 +101,9 @@ author". The trust model is in documentation/IDENTITY.md.`,
 				return exit(ExitError)
 			}
 			if binding != nil && binding.Verified {
-				fmt.Fprintf(cmd.OutOrStdout(), "Verified: %s (%s, source: %s", email, signerFormat, binding.Source)
-				if binding.ForgeHost != "" {
-					fmt.Fprintf(cmd.OutOrStdout(), ", host: %s", binding.ForgeHost)
-				}
-				fmt.Fprintln(cmd.OutOrStdout(), ")")
+				shown := *binding
+				shown.Email = email // the email as git gives it, not the key of the person
+				fmt.Fprintln(cmd.OutOrStdout(), "Verified: s"+identity.BindingStatement(&shown)[1:])
 				return nil
 			}
 			if vErr != nil {

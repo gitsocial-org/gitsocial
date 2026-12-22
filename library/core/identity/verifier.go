@@ -161,7 +161,16 @@ func ForgeSignedHost(signerKey string) (string, error) {
 
 // ForgeSignedStatement returns the statement of a commit that the forge of the host signed with its own key.
 func ForgeSignedStatement(host string) string {
-	return "Signed by " + host + " with its own key, not by a key of the author"
+	return "Signed by " + host
+}
+
+// BindingStatement returns the statement of a verified binding: the email and the host that gave its key, the domain of the email for the domain source, else the forge host.
+func BindingStatement(b *Binding) string {
+	host := b.ForgeHost
+	if b.Source == SourceDNS {
+		host = domainHost(b.Email)
+	}
+	return "Signed by " + b.Email + " with a key from " + host
 }
 
 // IsVerified returns true when a positive verified binding exists in the cache

@@ -711,14 +711,14 @@ async function main() {
   GS.setSiteChecks(new Map([[sha("b1"), markCheck("ann@example.test")], [sha("b2"), markCheck("bob@example.test")], [sha("b3"), markCheck("carol@example.test", { by: "", source: "dns", host: "" })]]));
   const firstClass = (n) => String(n.className || "").trim().split(/\s+/)[0];
   const markTexts = (node) => findClass(node, "mark").map((m) => [m.tagName, text(m), m.getAttribute("href"), m.getAttribute("title") === m.getAttribute("aria-label") ? m.getAttribute("title") : "another label"]);
-  const plain = (email, by, host) => ["SPAN", "⚿", null, "<" + email + ">: " + (by || "pusher@example.test") + " checked the signature on 2026-06-30, with the key that " + (host || "forge.example") + " gave for this address."];
+  const plain = (email, by, host) => ["SPAN", "⚿", null, "Signed by " + email + " with a key from " + (host || "forge.example") + ". Checked by " + (by || "pusher@example.test") + " on 2026-06-30."];
   const markRows = (node) => findClass(node, "meta").map(text).filter((t) => t.startsWith("⚿"));
   const signedPage = (await GS.itemDetail(markCtx, sha("b1"), "gitmsg/pm"))[0];
   await tick(60);
   const pageMeta = findClass(findClass(signedPage, "detail-meta")[0], "meta")[0];
   eq([markTexts(pageMeta), text(findClass(pageMeta, "edited")[0])], [[plain("ann@example.test"), plain("bob@example.test")], "edited by Bob ⚿"], "the item page shows the author mark and the editor mark of the version that shows, each the glyph with its statement and no link");
   eq(markTexts(pageMeta).map((m) => "⚿ " + m[3]), markRows(signedPage), "the title of each mark of the item page is the text of its row");
-  eq(markRows(signedPage), ["⚿ <ann@example.test>: pusher@example.test checked the signature on 2026-06-30, with the key that forge.example gave for this address.", "⚿ <bob@example.test>: pusher@example.test checked the signature on 2026-06-30, with the key that forge.example gave for this address."],
+  eq(markRows(signedPage), ["⚿ Signed by ann@example.test with a key from forge.example. Checked by pusher@example.test on 2026-06-30.", "⚿ Signed by bob@example.test with a key from forge.example. Checked by pusher@example.test on 2026-06-30."],
     "the item page has one row for each mark that shows, with the checker, the day and the host");
   const markHistory = findClass(signedPage, "version-history")[0];
   const historyRows = findClass(markHistory, "version-row");
@@ -728,17 +728,17 @@ async function main() {
     "a history row of an edit of another person has the mark after the editor and not after the item author, and the first row after the author");
   fire(historyRows[1], "click");
   const firstMeta = findClass(findClass(signedPage, "detail-meta")[0], "meta")[0];
-  eq([markTexts(firstMeta), markRows(signedPage)], [[plain("ann@example.test")], ["⚿ <ann@example.test>: pusher@example.test checked the signature on 2026-06-30, with the key that forge.example gave for this address."]], "the item page with the original selected shows the marks of that version");
+  eq([markTexts(firstMeta), markRows(signedPage)], [[plain("ann@example.test")], ["⚿ Signed by ann@example.test with a key from forge.example. Checked by pusher@example.test on 2026-06-30."]], "the item page with the original selected shows the marks of that version");
   const domainPage = (await GS.itemDetail(markCtx, sha("b3"), "gitmsg/pm"))[0];
   await tick(60);
-  eq(markRows(domainPage), ["⚿ <carol@example.test>: the pusher checked the signature on 2026-06-30, with the key that example.test gave for this address."], "a row of the domain source names the host of the email, and a record with no checker names the pusher");
+  eq(markRows(domainPage), ["⚿ Signed by carol@example.test with a key from example.test. Checked by the pusher on 2026-06-30."], "a row of the domain source names the host of the email, and a record with no checker names the pusher");
   const commitPage = (await GS.commitDetail(markCtx, sha("b1"), "gitmsg/pm"))[0];
-  eq([markTexts(findClass(commitPage, "detail-meta")[0]), markRows(commitPage)], [[plain("ann@example.test")], ["⚿ <ann@example.test>: pusher@example.test checked the signature on 2026-06-30, with the key that forge.example gave for this address."]], "the commit page shows the mark of its commit, the glyph with its statement and no link, and its row");
+  eq([markTexts(findClass(commitPage, "detail-meta")[0]), markRows(commitPage)], [[plain("ann@example.test")], ["⚿ Signed by ann@example.test with a key from forge.example. Checked by pusher@example.test on 2026-06-30."]], "the commit page shows the mark of its commit, the glyph with its statement and no link, and its row");
   eq(markTexts(findClass(domainPage, "detail-meta")[0]), [plain("carol@example.test", "the pusher", "example.test")], "the statement of a mark of the domain source is the text of its row");
   const words = [signedPage, domainPage, commitPage].map((page) => findClass(page, "mark").map((m) => text(m) + " " + m.getAttribute("title") + " " + m.getAttribute("aria-label")).concat(markRows(page)).join(" ")).join(" ");
   ok(words.length > 0 && !/verified/i.test(words), "no text, title or label of a mark or of a row has the word verified", words);
   markCtx.objects.set(sha("b4"), { type: "commit", body: enc.encode("tree " + sha("a1") + "\nparent " + sha("b3") + "\nauthor Ann <ann@example.test> 1750001300 +0000\ncommitter GitHub <noreply@github.com> 1750001300 +0000\n\nMerge the branch\n") });
-  const forgeStatement = "Signed by github.com with its own key, not by a key of the author. pusher@example.test checked the signature on 2026-06-30.";
+  const forgeStatement = "Signed by github.com. Checked by pusher@example.test on 2026-06-30.";
   GS.setSiteChecks(new Map([[sha("b4"), markCheck("", { source: "forge_signed", host: "github.com" })]]));
   const forgePage = (await GS.commitDetail(markCtx, sha("b4"), "gitmsg/pm"))[0];
   const forgeMeta = findClass(findClass(forgePage, "detail-meta")[0], "meta")[0];

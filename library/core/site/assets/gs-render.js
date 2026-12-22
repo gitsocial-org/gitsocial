@@ -127,10 +127,11 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
 
   // markStatement gives the statement of a check with no glyph, the title and the label of its mark and the text of its row; a check with no email is that of the forge, which names no person.
   function markStatement(check) {
-    if (!check.email) return "Signed by " + check.host + " with its own key, not by a key of the author. " + (check.by || "the pusher") + " checked the signature on " + check.on + ".";
+    const checked = " Checked by " + (check.by || "the pusher") + " on " + check.on + ".";
+    if (!check.email) return "Signed by " + check.host + "." + checked;
     const address = check.email.trim();
     const host = check.source === "dns" ? address.slice(address.lastIndexOf("@") + 1) : check.host;
-    return "<" + address + ">: " + (check.by || "the pusher") + " checked the signature on " + check.on + ", with the key that " + host + " gave for this address.";
+    return "Signed by " + address + " with a key from " + host + "." + checked;
   }
 
   // markEl gives the mark of a check after the name of the person with the email, or the gray mark of a check with no email for no email: the glyph with its statement as the title and the label, a link to page, or a plain glyph with no page; null when the email is not the person of the record.

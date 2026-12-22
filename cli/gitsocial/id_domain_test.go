@@ -63,7 +63,7 @@ func TestIDVerify_domainSource(t *testing.T) {
 			_, _ = w.Write([]byte(`{"identities":{"alice":{"key":"` + public + `"}}}`))
 		})
 		stdout, _, code := runInProcess(t, dir, cacheDir, "id", "verify", "HEAD")
-		if want := "Verified: alice@example.test (ssh, source: dns)\n"; stdout != want || code != 0 {
+		if want := "Verified: signed by alice@example.test with a key from example.test\n"; stdout != want || code != 0 {
 			t.Errorf("id verify = exit %d with %q, want exit 0 with %q", code, stdout, want)
 		}
 	})

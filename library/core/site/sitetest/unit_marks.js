@@ -36,7 +36,7 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 20));
 const findClass = (node, cls, out = []) => { for (const c of (node && node._children) || []) { if (c && c.nodeType === 1) { if (c._cls.has(cls)) out.push(c); findClass(c, cls, out); } } return out; };
 const marks = () => findClass(viewNode, "mark").map(textOf);
 const markLinks = () => findClass(viewNode, "mark").map((m) => [m.tagName, textOf(m), m.getAttribute("href"), m.getAttribute("title"), m.getAttribute("aria-label")]);
-const statement = "<" + ANN + ">: pusher@example.test checked the signature on " + TODAY + ", with the key that github.com gave for this address.";
+const statement = "Signed by " + ANN + " with a key from github.com. Checked by pusher@example.test on " + TODAY + ".";
 const shown = () => findClass(viewNode, "card").length;
 // until waits for a condition of the view, at most two seconds.
 const until = async (cond) => { for (let i = 0; i < 100 && !cond(); i++) await tick(20); return cond(); };
