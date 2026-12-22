@@ -62,7 +62,7 @@ func attestedMarks(repo protocol.RepoID) (map[string]site.Mark, error) {
 	}
 	marks := make(map[string]site.Mark, len(attestations))
 	for hash, a := range attestations {
-		marks[hash] = site.Mark{Email: a.Email, Source: string(a.Source), Host: a.Host, Denied: a.Denied}
+		marks[hash] = site.Mark{Email: a.Email, Source: string(a.Source), Host: a.Host, Denied: a.Denied, ForgeKey: a.ForgeKey}
 	}
 	return marks, nil
 }

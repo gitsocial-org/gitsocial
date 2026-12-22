@@ -598,3 +598,21 @@ func TestMergeMarkRecords_emptyEmailStays(t *testing.T) {
 		t.Errorf("records = %v, want %v", got, want)
 	}
 }
+
+// TestSyncMarks_forgeKeyDeletesAPersonRecord: the ForgeKey fact deletes a record with an email of each source and writes none; a forge_signed record stays, and a commit with no fact keeps its record.
+func TestSyncMarks_forgeKeyDeletesAPersonRecord(t *testing.T) {
+	client, _ := testClient(t)
+	dir, h := marksRepo(t, "dns", "forge", "signed", "no fact", "no record")
+	person := func(source string) siteMarkCheck {
+		return siteMarkCheck{By: "other@example.test", On: "2026-06-20", Source: source, Host: "github.com", Email: "ann@example.test"}
+	}
+	signed := siteMarkCheck{By: "other@example.test", On: "2026-06-20", Source: "forge_signed", Host: "github.com"}
+	seedRecords(t, client, map[string]siteMarkCheck{h[0]: person("dns"), h[1]: person("forge_api"), h[2]: signed, h[3]: person("forge_gpg")})
+	forgeKey := Mark{ForgeKey: true}
+	facts := map[string]Mark{h[0][:12]: forgeKey, h[1][:12]: forgeKey, h[2][:12]: forgeKey, h[4][:12]: forgeKey}
+	var notes []string
+	runMarks(t, marksInputs(client, dir, map[string]string{"refs/heads/main": h[4]}, facts, marksToday, &notes))
+	if got, want := readRecords(t, client), map[string]siteMarkCheck{h[2]: signed, h[3]: person("forge_gpg")}; !mapsEqual(got, want) {
+		t.Errorf("records = %v, want %v", got, want)
+	}
+}

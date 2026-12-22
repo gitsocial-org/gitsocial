@@ -4,7 +4,6 @@ package site
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -261,7 +260,7 @@ func forkFacts(memo map[protocol.RepoID]map[string]Mark, marks MarkSource, repo 
 	return facts
 }
 
-// checkForkEntries sets the check of each entry by the record rule of verified.json against the manifest before; a fact with no email gives no check and deletes the check before.
+// checkForkEntries sets the check of each entry by the record rule of verified.json against the manifest before; a fact with no email reads as the ForgeKey fact, so it gives no check and deletes the check before.
 func checkForkEntries(ws gitmsg.Workspace, src *objstore.LocalCommitSource, entries []siteForkEntry, prior map[string]siteMarkCheck, facts map[string]Mark) error {
 	shas := make([]string, len(entries))
 	records := map[string]siteMarkCheck{}
@@ -275,14 +274,14 @@ func checkForkEntries(ws gitmsg.Workspace, src *objstore.LocalCommitSource, entr
 	if err != nil {
 		return err
 	}
-	named := maps.Clone(facts)
-	maps.DeleteFunc(named, func(_ string, fact Mark) bool { return fact.Email == "" && !fact.Denied })
-	for sha := range records {
-		if fact, ok := facts[sha[:min(12, len(sha))]]; ok && fact.Email == "" && !fact.Denied {
-			delete(records, sha)
+	entryFacts := make(map[string]Mark, len(facts))
+	for prefix, fact := range facts {
+		if fact.Email == "" && !fact.Denied {
+			fact = Mark{ForgeKey: true}
 		}
+		entryFacts[prefix] = fact
 	}
-	next := mergeMarkRecords(records, named, shas, shared, false, ws.Email, ws.Today)
+	next := mergeMarkRecords(records, entryFacts, shas, shared, false, ws.Email, ws.Today)
 	for i := range entries {
 		if check, ok := next[entries[i].SHA]; ok {
 			entries[i].Check = &check

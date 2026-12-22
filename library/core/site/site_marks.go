@@ -17,10 +17,10 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
-// Mark is the fact of one commit in the cache of the pusher: the email, the source and the forge host of a positive binding of its key to its git author email, or Denied for a denial of the domain source.
+// Mark is the fact of one commit in the cache of the pusher: the email, the source and the forge host of a positive binding of its key to its git author email, Denied for a denial of the domain source, or ForgeKey for a key of a forge with no other fact.
 type Mark struct {
 	Email, Source, Host string
-	Denied              bool
+	Denied, ForgeKey    bool
 }
 
 // MarkSource returns the facts of the signed commits of a repository by the 12-character hash of the cache; a nil source has none.
@@ -87,7 +87,7 @@ func mergeSiteMarks(in passInputs) error {
 	return writeSiteMarks(in.client, in.prefix, mergeMarkRecords(records, facts, pushed, shared, complete, in.ws.Email, in.ws.Today), raw)
 }
 
-// mergeMarkRecords applies the record rule: an attested pushed commit gets the check of the pusher when its record is absent, older than 30 days, after today or of another email, a record of no email of another source; a denial deletes a dns record; a record older than 90 days or more than one day after today ends; a record of a commit that no ref reaches ends only with a complete set.
+// mergeMarkRecords applies the record rule: an attested pushed commit gets the check of the pusher when its record is absent, older than 30 days, after today or of another email, a record of no email of another source; a denial deletes a dns record; the ForgeKey fact deletes a record with an email; a record older than 90 days or more than one day after today ends; a record of a commit that no ref reaches ends only with a complete set.
 func mergeMarkRecords(records map[string]siteMarkCheck, facts map[string]Mark, pushed []string, shared map[string]bool, complete bool, by, on string) map[string]siteMarkCheck {
 	next := make(map[string]siteMarkCheck, len(records))
 	for hash, check := range records {
@@ -105,6 +105,12 @@ func mergeMarkRecords(records map[string]siteMarkCheck, facts map[string]Mark, p
 		current, has := next[hash]
 		if fact.Denied {
 			if has && current.Source == "dns" {
+				delete(next, hash)
+			}
+			continue
+		}
+		if fact.ForgeKey {
+			if has && current.Email != "" {
 				delete(next, hash)
 			}
 			continue

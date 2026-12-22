@@ -11,12 +11,13 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
-// Attestation is the fact of one commit: the email, the source and the forge host of its best positive binding, or Denied for a negative domain row with no positive one; the source forge_signed has the forge host and no email.
+// Attestation is the fact of one commit: the email, the source and the forge host of its best positive binding, Denied for a negative domain row with no positive one, or ForgeKey for a key of a forge with no other fact; the source forge_signed has the forge host and no email.
 type Attestation struct {
-	Email  string
-	Source Source
-	Host   string
-	Denied bool
+	Email    string
+	Source   Source
+	Host     string
+	Denied   bool
+	ForgeKey bool
 }
 
 // sourceRank orders the sources of a positive binding: forge_api, then forge_gpg, then dns.
@@ -32,7 +33,7 @@ func sourceRank(s Source) int {
 	return 0
 }
 
-// Attestations returns the fact of each commit of the repository with a signer key, by its hash of the cache: attested when a positive binding of a key that is no forge key (IsVerifiedCommit) names its git author email, else denied by a negative dns row of the pair with the domain source on, else forge_signed when its key, or the key of its merge row, equals the key of a forge_signed row; no entry for each other commit.
+// Attestations returns the fact of each commit of the repository with a signer key, by its hash of the cache: attested when a positive binding of a key that is no forge key (IsVerifiedCommit) names its git author email, else denied by a negative dns row of the pair with the domain source on, else forge_signed when its key, or the key of its merge row, equals the key of a forge_signed row, else ForgeKey when its key names the key of a forge_signed row (forgeKeyMatch); no entry for each other commit.
 func Attestations(repoURL protocol.RepoID) (map[string]Attestation, error) {
 	dnsFilter, dnsArgs := dnsSourceFilter()
 	dnsFilter = strings.Replace(dnsFilter, " AND source", " AND b.source", 1)
@@ -69,8 +70,31 @@ func Attestations(repoURL protocol.RepoID) (map[string]Attestation, error) {
 		if err := rows.Err(); err != nil {
 			return nil, err
 		}
-		return out, forgeSignedFacts(db, repoURL, out)
+		if err := forgeSignedFacts(db, repoURL, out); err != nil {
+			return out, err
+		}
+		return out, forgeKeyFacts(db, repoURL, out)
 	})
+}
+
+// forgeKeyFacts adds the ForgeKey fact to each commit of the repository with no fact whose signer key names the key of a forge_signed row.
+func forgeKeyFacts(db *sql.DB, repoURL protocol.RepoID, out map[string]Attestation) error {
+	rows, err := db.Query(`SELECT DISTINCT c.hash FROM core_commits c
+		WHERE c.repo_url = ? AND c.signer_key IS NOT NULL AND c.signer_key != '' AND `+forgeKeyMatch("c.signer_key"), repoURL)
+	if err != nil {
+		return fmt.Errorf("query the commits of a forge key: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var hash string
+		if err := rows.Scan(&hash); err != nil {
+			return fmt.Errorf("scan a commit of a forge key: %w", err)
+		}
+		if _, ok := out[hash]; !ok {
+			out[hash] = Attestation{ForgeKey: true}
+		}
+	}
+	return rows.Err()
 }
 
 // forgeSignedFacts adds the forge_signed fact of the forge host to each commit and merge commit of the repository with no fact whose signer key equals the key of a forge_signed row.

@@ -51,12 +51,12 @@ func attestRows(t *testing.T) []cache.Commit {
 	return rows
 }
 
-// TestAttestations_equalTheBadgeReader: on rows of each key form, email case, source and result, a forge key with a binding included, a commit is attested when and only when IsVerifiedCommit with the author email of its row is true, with the email of the binding, with the domain source on and off; the forge_signed fact is no attestation of a person.
+// TestAttestations_equalTheBadgeReader: on rows of each key form, email case, source and result, a forge key and its end of 16 characters with a binding included, a commit is attested when and only when IsVerifiedCommit with the author email of its row is true, with the email of the binding, with the domain source on and off; the forge_signed and the ForgeKey facts are no attestation of a person.
 func TestAttestations_equalTheBadgeReader(t *testing.T) {
 	setupTestCache(t)
 	const fingerprint = "0123456789ABCDEF0123456789ABCDEF01234567"
 	const forgeKey = "F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0"
-	keys := []string{"SHA256:ann0key", fingerprint, fingerprint[24:], "SHORTKEY", "", forgeKey}
+	keys := []string{"SHA256:ann0key", fingerprint, fingerprint[24:], "SHORTKEY", "", forgeKey, forgeKey[24:]}
 	emails := []string{"ann@example.test", "Ann@Example.Test", " ann@example.test\t", "bob@example.test", ""}
 	n := 0
 	for _, key := range keys {
@@ -79,6 +79,7 @@ func TestAttestations_equalTheBadgeReader(t *testing.T) {
 		{KeyFingerprint: "KEY", Email: "ann@example.test", Source: SourceForgeAPI, ForgeHost: "github.com", Verified: true, ResolvedAt: at},
 		{KeyFingerprint: forgeKey, Source: SourceForgeSigned, ForgeHost: "github.com", Verified: true, ResolvedAt: at},
 		{KeyFingerprint: forgeKey, Email: "ann@example.test", Source: SourceForgeAPI, ForgeHost: "github.com", Verified: true, ResolvedAt: at},
+		{KeyFingerprint: forgeKey[24:], Email: "ann@example.test", Source: SourceForgeAPI, ForgeHost: "github.com", Verified: true, ResolvedAt: at},
 	} {
 		insertTestBinding(t, &b)
 	}
@@ -97,7 +98,7 @@ func TestAttestations_equalTheBadgeReader(t *testing.T) {
 			want := IsVerifiedCommit(protocol.CommitKey{RepoURL: attestRepo, Hash: r.Hash}, r.AuthorEmail)
 			SetDNSVerificationEnabled(prev)
 			a, ok := got[r.Hash]
-			if is := ok && !a.Denied && a.Source != SourceForgeSigned; is != want {
+			if is := ok && !a.Denied && !a.ForgeKey && a.Source != SourceForgeSigned; is != want {
 				t.Errorf("dns %v, %s <%s>: attested %v, IsVerifiedCommit %v", dns, r.Hash, r.AuthorEmail, is, want)
 			}
 			if want {
@@ -165,5 +166,27 @@ func TestAttestations_denied(t *testing.T) {
 		if fmt.Sprint(got) != fmt.Sprint(tt.want) {
 			t.Errorf("dns %v: Attestations = %v, want %v", tt.dns, got, tt.want)
 		}
+	}
+}
+
+// TestAttestations_forgeKeyWithNoFact: a commit with no other fact whose signer key of 16 characters ends the key of a forge_signed row gets the ForgeKey fact, also with a positive binding of the key to its author email; the exact key keeps the forge_signed fact, and a key of 16 characters that ends no forge key gets none.
+func TestAttestations_forgeKeyWithNoFact(t *testing.T) {
+	setupTestCache(t)
+	const forgeKey = "F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0F0"
+	short, exact, other := forgeKey[24:], forgeKey, "0123456789ABCDEF"
+	insertKeyedRow(t, "f00000000001", "ann@example.test", &short, "main", "gitmsg/social")
+	insertKeyedRow(t, "f00000000002", "ann@example.test", &exact)
+	insertKeyedRow(t, "f00000000003", "ann@example.test", &other)
+	at := time.Now().UTC()
+	for _, b := range []Binding{
+		{KeyFingerprint: forgeKey, Source: SourceForgeSigned, ForgeHost: "github.com", Verified: true, ResolvedAt: at},
+		{KeyFingerprint: short, Email: "ann@example.test", Source: SourceForgeAPI, ForgeHost: "github.com", Verified: true, ResolvedAt: at},
+	} {
+		insertTestBinding(t, &b)
+	}
+	got, err := Attestations(attestRepo)
+	want := map[string]Attestation{"f00000000001": {ForgeKey: true}, "f00000000002": {Source: SourceForgeSigned, Host: "github.com"}}
+	if err != nil || fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("Attestations() = %v, %v, want %v", got, err, want)
 	}
 }

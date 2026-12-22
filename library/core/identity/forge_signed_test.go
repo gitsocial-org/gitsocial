@@ -216,7 +216,7 @@ func TestAttestations_forgeSignedStays(t *testing.T) {
 	}
 }
 
-// TestAttestations_forgeSigned: the fact needs the signer key of the commit equal to the key of a forge_signed row; a commit that another key signed with the signing address as committer, and a row whose key is the key id of 16 characters, get no fact.
+// TestAttestations_forgeSigned: the fact needs the signer key of the commit equal to the key of a forge_signed row; a commit that another key signed with the signing address as committer gets no fact, and a row whose key is the key id of 16 characters gets the ForgeKey fact.
 func TestAttestations_forgeSigned(t *testing.T) {
 	f := &lookupForge{}
 	dir, home, repoURL := signingRepo(t, f)
@@ -235,8 +235,8 @@ func TestAttestations_forgeSigned(t *testing.T) {
 		t.Fatalf("InsertCommits: %v", err)
 	}
 	got, err := Attestations(repoURL)
-	want := map[string]Attestation{commit.Hash[:12]: {Source: Source("forge_signed"), Host: f.host}}
-	if err != nil || len(got) != len(want) || got[commit.Hash[:12]] != want[commit.Hash[:12]] {
+	want := map[string]Attestation{commit.Hash[:12]: {Source: Source("forge_signed"), Host: f.host}, "abcdef123456": {ForgeKey: true}}
+	if err != nil || len(got) != len(want) || got[commit.Hash[:12]] != want[commit.Hash[:12]] || got["abcdef123456"] != want["abcdef123456"] {
 		t.Errorf("Attestations() = %v, %v, want %v", got, err, want)
 	}
 }
