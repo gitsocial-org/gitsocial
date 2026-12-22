@@ -133,11 +133,16 @@ func activityKind(post Post) string {
 	case "release", "memo":
 		return post.HeaderExt
 	case "":
-		if !strings.HasPrefix(post.Branch, "gitmsg/") {
+		if IsCodeCommit(post) {
 			return "commit"
 		}
 	}
 	return string(post.Type)
+}
+
+// IsCodeCommit reports whether a post is a commit of a code branch with no GitMsg header, not an item.
+func IsCodeCommit(post Post) bool {
+	return post.HeaderExt == "" && !strings.HasPrefix(post.Branch, "gitmsg/")
 }
 
 // activityGlyph returns the glyph of a timeline row as the timeline shows it: the icon of a review, else the item in its state; a code commit has none.

@@ -440,15 +440,32 @@ func GetThread(ws gitmsg.Workspace, ref string) Result[[]Post] {
 	return success(result)
 }
 
-// markItems sets Display.IsVerified and IsEditorVerified of each post from identity.VerifiedItemBatch.
+// markItems sets Display.IsVerified and IsEditorVerified of each post from identity.VerifiedItemBatch, and ForgeSignedHost of each code commit from one identity.ForgeSignedCommits for each repository.
 func markItems(posts []Post) {
 	keys := make([]protocol.CommitKey, len(posts))
+	codeCommits := map[protocol.RepoID][]string{}
 	for i, p := range posts {
 		keys[i] = protocol.CommitKey{RepoURL: p.Repository, Hash: p.Display.CommitHash}
+		if IsCodeCommit(p) && p.Repository != "" && p.Display.CommitHash != "" {
+			codeCommits[p.Repository] = append(codeCommits[p.Repository], p.Display.CommitHash)
+		}
 	}
 	marks := identity.VerifiedItemBatch(keys)
+	forged := map[protocol.CommitKey]string{}
+	for repoURL, hashes := range codeCommits {
+		hosts, err := identity.ForgeSignedCommits(repoURL, hashes)
+		if err != nil {
+			log.Warn("read the commits that a forge signed", "repo", repoURL, "error", err)
+		}
+		for hash, host := range hosts {
+			forged[protocol.CommitKey{RepoURL: repoURL, Hash: hash}] = host
+		}
+	}
 	for i := range posts {
 		m := marks[keys[i]]
 		posts[i].Display.IsVerified, posts[i].Display.IsEditorVerified = m.Author != "", m.Editor != ""
+		if IsCodeCommit(posts[i]) {
+			posts[i].Display.ForgeSignedHost = forged[keys[i]]
+		}
 	}
 }

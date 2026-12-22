@@ -15,6 +15,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -40,6 +41,7 @@ type prDetailView struct {
 	comments       []social.Post
 	diffStats      git.DiffStats
 	commits        []git.Commit
+	forgeSigned    map[string]string // the forge host of each commit that a forge signed, by its hash in commits, read by the diff load
 	diffCtx        review.DiffContext
 	showEmail      bool
 	focusID        string
@@ -87,7 +89,7 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 	v.choice.Reset()
 	v.diffLoaded = false
 	v.diffStats = git.DiffStats{}
-	v.commits = nil
+	v.commits, v.forgeSigned = nil, nil
 	v.diffCtx = review.DiffContext{}
 	v.behindCount = 0
 	v.versionReviews = nil
@@ -245,7 +247,7 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		}
 		v.diffLoaded = true
 		v.diffStats = msg.diffStats
-		v.commits = msg.commits
+		v.commits, v.forgeSigned = msg.commits, msg.forgeSigned
 		v.diffCtx, v.fileContents = msg.diffCtx, msg.fileContents
 		v.behindCount = msg.behindCount
 		v.versionReviews = msg.versionReviews
@@ -523,6 +525,8 @@ func (v *prDetailView) loadDiff(pr *review.PullRequest, reviews []review.Feedbac
 	}
 	workdir, cacheDir, prID := v.workdir, v.cacheDir, pr.ID
 	prCopy := *pr
+	headRepo, _ := resolve.BranchTarget(pr.Head, pr.Repository)
+	headRepo = cmp.Or(headRepo, v.ws.RepoURL)
 	return func() tea.Msg {
 		diffCtx := review.ResolvePRDiff(gitmsg.ReadWorkspace(workdir), cacheDir, &prCopy, "")
 		var diffStats git.DiffStats
@@ -569,6 +573,7 @@ func (v *prDetailView) loadDiff(pr *review.PullRequest, reviews []review.Feedbac
 			}
 		}()
 		wg.Wait()
+		forgeSigned := commitsForgeSigned(headRepo, commits)
 		fileContents := map[string]string{}
 		for _, r := range reviews {
 			ref, _ := feedbackSide(r, diffCtx)
@@ -580,8 +585,34 @@ func (v *prDetailView) loadDiff(pr *review.PullRequest, reviews []review.Feedbac
 				fileContents[key] = content
 			}
 		}
-		return prDetailDiffMsg{prID: prID, diffStats: diffStats, commits: commits, diffCtx: diffCtx, fileContents: fileContents, forkFetched: diffCtx.DiffDir != workdir, behindCount: behindCount, versionReviews: versionReviews}
+		return prDetailDiffMsg{prID: prID, diffStats: diffStats, commits: commits, forgeSigned: forgeSigned, diffCtx: diffCtx, fileContents: fileContents, forkFetched: diffCtx.DiffDir != workdir, behindCount: behindCount, versionReviews: versionReviews}
 	}
+}
+
+// commitsForgeSigned returns the forge host of each commit of the head repository that a forge signed, by its hash of the commit range, with one read.
+func commitsForgeSigned(headRepo protocol.RepoID, commits []git.Commit) map[string]string {
+	if headRepo == "" {
+		return nil
+	}
+	hashes := make([]string, 0, len(commits))
+	byCacheHash := map[string]string{}
+	for _, c := range commits {
+		if short, err := protocol.NormalizeHash(c.Hash); err == nil {
+			hashes, byCacheHash[short] = append(hashes, short), c.Hash
+		}
+	}
+	if len(hashes) == 0 {
+		return nil
+	}
+	hosts, err := identity.ForgeSignedCommits(headRepo, hashes)
+	if err != nil {
+		log.Warn("read the commits that a forge signed", "repo", headRepo, "error", err)
+	}
+	out := make(map[string]string, len(hosts))
+	for short, host := range hosts {
+		out[byCacheHash[short]] = host
+	}
+	return out
 }
 
 // buildSections lays the view out as the PR card, then the stack, commits, reviews and comments.
@@ -1469,10 +1500,14 @@ func (v *prDetailView) renderCommitRow(c git.Commit, _ int, selected bool, searc
 	if searchQuery != "" {
 		subject = tuicore.HighlightInText(subject, searchQuery)
 	}
+	author := text.WithoutBadge(c.Author)
+	if v.forgeSigned[c.Hash] != "" {
+		author += " " + tuicore.SafeIcon(text.Badge)
+	}
 	line := fmt.Sprintf("%s  %s  %s",
 		tuicore.Dim.Render(c.Hash[:7]),
 		subject,
-		tuicore.Dim.Render(c.Author+" · "+tuicore.FormatTime(c.Timestamp)),
+		tuicore.Dim.Render(author+" · "+tuicore.FormatTime(c.Timestamp)),
 	)
 	return []string{selectionBar + line}
 }
@@ -1709,6 +1744,7 @@ type prDetailDiffMsg struct {
 	prID           string
 	diffStats      git.DiffStats
 	commits        []git.Commit
+	forgeSigned    map[string]string
 	diffCtx        review.DiffContext
 	fileContents   map[string]string
 	forkFetched    bool

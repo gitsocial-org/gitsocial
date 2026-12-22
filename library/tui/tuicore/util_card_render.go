@@ -499,6 +499,9 @@ func renderHeader(header CardHeader, selectionBar string, opts CardOptions) stri
 		if header.TitleIsSubject {
 			str.WriteString(Dim.Render(verifiedEmailText(header.VerifiedEmail)))
 		}
+	} else if header.ForgeSignedHost != "" {
+		str.WriteString(" ")
+		str.WriteString(Dim.Render(SafeIcon(text.Badge)))
 	}
 
 	rest := ""

@@ -46,6 +46,7 @@ type Display struct {
 	IsVerified         bool
 	// IsEditorVerified marks a latest edit by another person that identity.VerifiedItem covers.
 	IsEditorVerified bool
+	ForgeSignedHost  string `json:"-"` // the forge that signed a code commit with its own key, read by the load
 	Badge            string
 	UserEmail        string // Current user's email for own-post detection in rendering
 	ShowEmail        bool   // Whether to show email in card header

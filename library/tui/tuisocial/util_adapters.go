@@ -245,6 +245,7 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 	if post.Display.IsEditorVerified {
 		card.Header.EditorVerifiedEmail = post.EditorEmail
 	}
+	card.Header.ForgeSignedHost = post.Display.ForgeSignedHost
 
 	return card
 }

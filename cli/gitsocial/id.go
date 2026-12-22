@@ -68,7 +68,7 @@ author". The trust model is in documentation/IDENTITY.md.`,
 				if cfg.JSONOutput {
 					return PrintJSON(cmd, map[string]any{"verified": false, "signer_format": signerFormat, "signer_key": signerKey, "email": email, "signed_by": signedBy})
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "Signed by %s with its own key, not by a key of the author\n", signedBy)
+				fmt.Fprintln(cmd.OutOrStdout(), identity.ForgeSignedStatement(signedBy))
 				return nil
 			}
 

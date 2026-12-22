@@ -159,6 +159,11 @@ func ForgeSignedHost(signerKey string) (string, error) {
 	return host, nil
 }
 
+// ForgeSignedStatement returns the statement of a commit that the forge of the host signed with its own key.
+func ForgeSignedStatement(host string) string {
+	return "Signed by " + host + " with its own key, not by a key of the author"
+}
+
 // IsVerified returns true when a positive verified binding exists in the cache
 // for the given (signer key, email) pair. Empty inputs and a forge key return false.
 func IsVerified(signerKey, email string) bool {

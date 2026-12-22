@@ -321,6 +321,7 @@ type CardHeader struct {
 	EditorVerifiedEmail  string       // the editor email that the binding of the latest edit by a distinct editor covers; the ⚿ mark next to EditedBy
 	AdopterName          string       // the git author of a copy that shows the author of its original, after the editor
 	AdopterVerifiedEmail string       // the email that the adopter mark covers; the ⚿ mark next to AdopterName
+	ForgeSignedHost      string       // the forge that signed the code commit with its own key; the dim ⚿ mark when VerifiedEmail is empty
 }
 
 // BadgeStyle returns the style for the verified ⚿ badge, mirroring the

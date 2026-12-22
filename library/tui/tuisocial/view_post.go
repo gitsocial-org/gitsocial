@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
@@ -808,6 +809,9 @@ func (v *postView) renderContent() string {
 			card.Header.Subtitle = append(card.Header.Subtitle, tuicore.HeaderPart{
 				Text: fmt.Sprintf("±%d %s", v.diffStats.Files, tuicore.RenderDiffStatsBadge(v.diffStats.Added, v.diffStats.Removed)),
 			})
+		}
+		if isAnchor && p.Display.ForgeSignedHost != "" {
+			card.Stats = append(card.Stats, tuicore.CardStat{Text: identity.ForgeSignedStatement(p.Display.ForgeSignedHost)})
 		}
 		// Determine indent for children based on depth
 		indent := ""
