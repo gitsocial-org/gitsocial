@@ -119,7 +119,7 @@ func TestSiteAssets_oneQuoteBox(t *testing.T) {
 	}
 }
 
-// TestSiteAssets_oneMark: only markEl writes the glyph of a mark, the class mark and the class mark-forge, withoutBadge alone matches the glyph to remove it, only the author line, the edited bit, the adopter bit, the bit of the forge and the rows of the marks call markEl, only the commit card, the graph row and the commit page call the bit of the forge, and in gs-render.js only that bit and the commit page call forgeCheck, and only markStatement writes the statement of a record, which only markEl and markRows call, so the title of each mark is the text of its row.
+// TestSiteAssets_oneMark: only markEl writes the glyph of a mark, the class mark and the class mark-forge, withoutBadge alone matches the glyph to remove it, only the author line, the edited bit, the adopter bit and the rows of the marks call markEl, only the commit card, the graph row and the commit page call forgeAuthor, only forgeAuthor writes the field forge of an author, in gs-render.js only forgeAuthor and the commit page call forgeCheck, and only markStatement writes the statement of a record, which only markEl and markRows call, so the title of each mark is the text of its row.
 func TestSiteAssets_oneMark(t *testing.T) {
 	names, err := filepath.Glob(filepath.Join("assets", "*.*"))
 	if err != nil {
@@ -131,10 +131,11 @@ func TestSiteAssets_oneMark(t *testing.T) {
 	call := regexp.MustCompile(`\bmarkEl\(`)
 	statement := regexp.MustCompile(`checked the signature|with its own key`)
 	statementCall := regexp.MustCompile(`\bmarkStatement\(`)
-	bitCall := regexp.MustCompile(`\bforgeMarkBit\(`)
+	authorCall := regexp.MustCompile(`\bforgeAuthor\(`)
+	forgeField := regexp.MustCompile("(?:\\bforge|[\"'`]forge[\"'`])\\s*:|\\.forge\\s*=[^=]|\\[[\"'`]forge[\"'`]\\]\\s*=[^=]")
 	checkCall := regexp.MustCompile(`\bforgeCheck\(`)
 	render, _ := os.ReadFile(filepath.Join("assets", "gs-render.js"))
-	for _, f := range []string{"markEl", "markStatement", "forgeMarkBit"} {
+	for _, f := range []string{"markEl", "markStatement", "forgeAuthor"} {
 		if s, _ := siteAssetFuncSpan(string(render), f); s < 0 {
 			t.Fatalf("gs-render.js has no function %s", f)
 		}
@@ -181,8 +182,8 @@ func TestSiteAssets_oneMark(t *testing.T) {
 			if strings.HasSuffix(src[:m[0]], "function ") {
 				continue
 			}
-			if !in("gs-render.js", m[0], "authorLine", "editedBit", "adopterBit", "forgeMarkBit", "markRows") {
-				t.Errorf("%s:%d calls markEl outside the author line, the edited bit, the adopter bit, the bit of the forge and the rows of the marks", base, siteAssetLine(src, m[0]))
+			if !in("gs-render.js", m[0], "authorLine", "editedBit", "adopterBit", "markRows") {
+				t.Errorf("%s:%d calls markEl outside the author line, the edited bit, the adopter bit and the rows of the marks", base, siteAssetLine(src, m[0]))
 			}
 		}
 		for _, m := range statement.FindAllStringIndex(src, -1) {
@@ -190,14 +191,21 @@ func TestSiteAssets_oneMark(t *testing.T) {
 				t.Errorf("%s:%d writes the statement of a record outside markStatement; give the text with markStatement", base, siteAssetLine(src, m[0]))
 			}
 		}
-		for _, m := range bitCall.FindAllStringIndex(src, -1) {
+		for _, m := range authorCall.FindAllStringIndex(src, -1) {
 			if !strings.HasSuffix(src[:m[0]], "function ") && !in("gs-render.js", m[0], "commitCard", "graphRowText", "commitDetail") {
-				t.Errorf("%s:%d calls forgeMarkBit outside the commit card, the graph row and the commit page", base, siteAssetLine(src, m[0]))
+				t.Errorf("%s:%d calls forgeAuthor outside the commit card, the graph row and the commit page", base, siteAssetLine(src, m[0]))
+			}
+		}
+		if filepath.Ext(name) != ".css" {
+			for _, m := range forgeField.FindAllStringIndex(src, -1) {
+				if !in("gs-render.js", m[0], "forgeAuthor") {
+					t.Errorf("%s:%d writes the field forge outside forgeAuthor; give the gray check with forgeAuthor", base, siteAssetLine(src, m[0]))
+				}
 			}
 		}
 		for _, m := range checkCall.FindAllStringIndex(src, -1) {
-			if base == "gs-render.js" && !in("gs-render.js", m[0], "forgeMarkBit", "commitDetail") {
-				t.Errorf("%s:%d calls forgeCheck outside forgeMarkBit and commitDetail", base, siteAssetLine(src, m[0]))
+			if base == "gs-render.js" && !in("gs-render.js", m[0], "forgeAuthor", "commitDetail") {
+				t.Errorf("%s:%d calls forgeCheck outside forgeAuthor and commitDetail", base, siteAssetLine(src, m[0]))
 			}
 		}
 		for _, m := range statementCall.FindAllStringIndex(src, -1) {

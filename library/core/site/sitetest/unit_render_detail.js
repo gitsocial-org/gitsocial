@@ -742,8 +742,8 @@ async function main() {
   GS.setSiteChecks(new Map([[sha("b4"), markCheck("", { source: "forge_signed", host: "github.com" })]]));
   const forgePage = (await GS.commitDetail(markCtx, sha("b4"), "gitmsg/pm"))[0];
   const forgeMeta = findClass(findClass(forgePage, "detail-meta")[0], "meta")[0];
-  eq([elems(forgeMeta).map((n) => String(n.className)), markTexts(forgeMeta), findClass(forgeMeta, "mark").map((m) => m.getAttribute("role"))], [["author", "reltime", "hash", "mark mark-forge", "hash"], [["SPAN", "⚿", null, forgeStatement]], ["img"]],
-    "the commit page of a commit that a forge signed shows the plain gray mark after its hash and before its parent, with the statement of the forge as the title and the label");
+  eq([elems(forgeMeta).map((n) => String(n.className)), markTexts(forgeMeta), findClass(forgeMeta, "mark").map((m) => m.getAttribute("role"))], [["author", "mark mark-forge", "reltime", "hash", "hash"], [["SPAN", "⚿", null, forgeStatement]], ["img"]],
+    "the commit page of a commit that a forge signed shows the plain gray mark after the author, before the time, the hash and the parent, with the statement of the forge as the title and the label");
   eq([markRows(forgePage), text(forgeMeta).indexOf("ann@example.test")], [["⚿ " + forgeStatement], -1], "the commit page has the row of the gray mark, the text of its title, and its author line holds no email");
   signedCommit("b5", "b3", 1750001400, "Ann <ann@example.test>", "Issue edited on the forge", { ext: "pm", type: "issue", state: "open" });
   GS.setSiteChecks(new Map([[sha("b5"), markCheck("", { source: "forge_signed", host: "github.com" })]]));

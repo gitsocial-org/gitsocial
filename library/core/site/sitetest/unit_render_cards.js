@@ -607,8 +607,8 @@ async function rest() {
   GS.setSiteChecks(new Map([[sha40("g"), forgeCheck], [sha40("h"), Object.assign({}, forgeCheck, { by: "" })]]));
   const forgeCommit = GS.commitCard(mc("g", 1750000000, null, "Merge the branch", "Ann", ANN), "trunk", {});
   const forgeMeta = elems(metaOf(forgeCommit));
-  eq([forgeMeta.map(firstClass), marks(forgeCommit).map((m) => m.className), marks(forgeCommit).map(markOf)], [["author", "reltime", "hash", "mark"], ["mark mark-forge"], [["A", "⚿", "#commit:" + sha40("g") + "@trunk", forgeStatement, forgeStatement]]],
-    "a commit card of a commit that a forge signed shows the gray mark after its hash and not after the author, one link to the commit page with the statement of the forge as the title and the label");
+  eq([forgeMeta.map(firstClass), marks(forgeCommit).map((m) => m.className), marks(forgeCommit).map(markOf)], [["author", "mark", "reltime", "hash"], ["mark mark-forge"], [["A", "⚿", "#commit:" + sha40("g") + "@trunk", forgeStatement, forgeStatement]]],
+    "a commit card of a commit that a forge signed shows the gray mark after the author, before the time and the hash, one link to the commit page with the statement of the forge as the title and the label");
   eq(textOf(metaOf(forgeCommit)).indexOf(ANN), -1, "the author line of a commit that a forge signed holds no email");
   eq(marks(GS.commitCard(mc("h", 1750000000, null, "Merge the branch", "Ann", ANN), "trunk", {})).map((m) => m.getAttribute("title")), ["Signed by github.com with its own key, not by a key of the author. the pusher checked the signature on 2026-06-30."], "a record of the forge with no checker names the pusher");
   const [forgeIssue] = resolved([issueOf("g", "Ann", ANN)], { [sha40("g")]: forgeCheck });

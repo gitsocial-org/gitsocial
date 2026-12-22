@@ -108,12 +108,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return el("a", Object.assign(authorAttrs(label, email), { href: searchHref("author", email) }), [label]);
   }
 
-  // authorLine builds the one author line: the author ({name, email, plain, check}) with the mark of its check, or none, then each bit after " · " or after its own sep, as the bits of site_pages_html.go; box is the container, a span.meta by default, and page the route the mark links, none for a plain mark.
+  // authorLine builds the one author line: the author ({name, email, plain, check, forge}) with the mark of its check, else the gray mark of its forge check, or none, then each bit after " · " or after its own sep, as the bits of site_pages_html.go; box is the container, a span.meta by default, and page the route the mark links, none for a plain mark.
   function authorLine(author, bits, box, page) {
     const line = box || el("span", { class: "meta" }, []);
     let first = !author;
     if (author) line.append(author.plain ? authorSpan(author.name, author.email) : authorEl(author.name, author.email));
-    const mark = author ? markEl(author.check, author.email, page) : null;
+    const mark = author ? markEl(author.check, author.email, page) || markEl(author.forge, "", page) : null;
     if (mark) line.append(" ", mark);
     for (const b of bits) {
       if (!b) continue;
@@ -141,12 +141,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const cls = forge ? "mark mark-forge" : "mark";
     const attrs = page ? { class: cls, href: page } : { class: cls, role: "img" };
     return el(page ? "a" : "span", Object.assign(attrs, { title: statement, "aria-label": statement }), ["\u26bf"]);
-  }
-
-  // forgeMarkBit gives the bit of the gray mark of a commit that a forge signed, after its hash: a link to page, or a plain glyph with no page; null for none.
-  function forgeMarkBit(c, page) {
-    const mark = markEl(forgeCheck(c), "", page);
-    return mark ? { sep: " ", node: mark } : null;
   }
 
   // markRows gives the row of each mark that shows, {check, email} each, as the item page and the commit page show them after their definition rows.
@@ -220,6 +214,11 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   function commitAuthor(c) {
     const header = (c && c.gitmsg) || null;
     return { name: effectiveAuthor(c, header), email: effectiveAuthorEmail(c, header), check: commitCheck(c) };
+  }
+
+  // forgeAuthor gives the author of commitAuthor with the check of the forge that signed the commit, for the author line of the commit card, the graph row and the commit page.
+  function forgeAuthor(c) {
+    return Object.assign({}, commitAuthor(c), { forge: forgeCheck(c) });
   }
 
   // el creates an element with attributes and appended children.
@@ -1528,10 +1527,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     ]));
     wrap.append(el("h1", { class: "subject subject-commit" }, [subjectBody(c.content)[0]]));
     const header = c.gitmsg || null;
-    const who = commitAuthor(c);
+    const who = forgeAuthor(c);
     // The mark is plain: its link would open this page.
     const meta = authorLine(who, [
-      timeEl(c.authorTime), el("a", { class: "hash", href: commitRef(c.hash, branch), title: c.hash }, [c.short]), forgeMarkBit(c),
+      timeEl(c.authorTime), el("a", { class: "hash", href: commitRef(c.hash, branch), title: c.hash }, [c.short]),
       ...c.parents.map((p) => ({ sep: " · parent ", node: el("a", { class: "hash", href: commitRef(p, branch) }, [p.slice(0, 12)]) })),
     ]);
     wrap.append(detailMeta(authorAvatar(effectiveAuthor(c, header), effectiveAuthorEmail(c, header)), meta, null));
@@ -4427,7 +4426,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const o = opts || {};
     const ref = commitRef(o.refSha || c.hash, name);
     const head = cardHead(ref, subjectBody(c.content)[0] || "(no message)");
-    const meta = authorLine(commitAuthor(c), [o.time || timeEl(c.authorTime), el("a", { class: "hash", href: ref }, [c.short]), forgeMarkBit(c, ref)], null, ref);
+    const meta = authorLine(forgeAuthor(c), [o.time || timeEl(c.authorTime), el("a", { class: "hash", href: ref }, [c.short])], null, ref);
     const chips = (o.chip && name ? [{ kind: "reference", icon: "⎇", label: name, href: "#branch:" + name }] : []).concat(tagChips(o.tags));
     const header = c.gitmsg || null;
     // A commit is the default thing of a repository, so its card carries no type glyph under the face.
@@ -4673,7 +4672,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const page = commitRef(c.hash, "");
     row.append(el("a", { class: "hash mono", href: page }, [c.short]));
     row.append(el("a", { class: "graph-subject", href: page }, [subjectBody(c.content)[0] || "(no message)"]));
-    row.append(authorLine(commitAuthor(c), [timeEl(c.authorTime), forgeMarkBit(c, page)], el("span", { class: "meta graph-meta" }, []), page));
+    row.append(authorLine(forgeAuthor(c), [timeEl(c.authorTime)], el("span", { class: "meta graph-meta" }, []), page));
     return row;
   }
 

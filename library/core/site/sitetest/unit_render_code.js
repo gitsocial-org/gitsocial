@@ -303,7 +303,7 @@ async function main() {
   GS.setSiteChecks(new Map([[sha("c0"), adaCheck], [sha("c1"), forgeCheck]]));
   const forgeGraph = (await GS.graphView(ctx))[0];
   const metaParts = (row) => ((findClass(row, "graph-meta")[0] || {})._children || []).filter((n) => n && n.nodeType === 1).map((n) => String(n.className));
-  eq(findClass(forgeGraph, "graph-row-text").map(metaParts), [["author", "reltime", "mark mark-forge"], ["author", "mark", "reltime"]], "a row of the graph shows the gray mark of a commit that a forge signed after the time, and the mark of the author after the author");
+  eq(findClass(forgeGraph, "graph-row-text").map(metaParts), [["author", "mark mark-forge", "reltime"], ["author", "mark", "reltime"]], "a row of the graph shows the gray mark of a commit that a forge signed after the author, at the place of the mark of the author");
   eq(findClass(findClass(forgeGraph, "graph-row-text")[0], "mark").map((m) => [m.tagName, m.getAttribute("href"), m.getAttribute("title"), m.getAttribute("aria-label")]), [["A", "#commit:" + sha("c1") + "@", forgeStatement, forgeStatement]], "the gray mark of the graph is a link to the commit page with the statement of the forge as the title and the label");
   GS.setSiteChecks(new Map());
 
