@@ -50,7 +50,7 @@ func sshSignedDomainRepo(t *testing.T) (string, string) {
 	return dir, fields[0] + " " + fields[1]
 }
 
-// TestIDVerify_domainSource: id verify of an SSH commit with a domain file and no forge prints Verified with the source dns, and a host with no answer prints "Unverified: no answer from <host>" with exit code 1.
+// TestIDVerify_domainSource: id verify of an SSH commit with a domain file and no forge prints Verified with the source dns, a file with no entry prints Unverified with no hint, and a host with no answer prints "Unverified: no answer from <host>" with exit code 1.
 func TestIDVerify_domainSource(t *testing.T) {
 	t.Setenv("GITSOCIAL_PERSONAL_REPO", t.TempDir()+"/personal")
 	enabled := identity.IsDNSVerificationEnabled()
@@ -67,6 +67,13 @@ func TestIDVerify_domainSource(t *testing.T) {
 			t.Errorf("id verify = exit %d with %q, want exit 0 with %q", code, stdout, want)
 		}
 	})
+	t.Run("a domain file with no entry", func(t *testing.T) {
+		domainServer(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"identities":{}}`)) })
+		stdout, stderr, code := runInProcess(t, dir, t.TempDir(), "id", "verify", "HEAD")
+		if stdout != "Unverified\n" || stderr != "" || code != 0 {
+			t.Errorf("id verify = exit %d with %q and stderr %q, want exit 0 with Unverified and no hint", code, stdout, stderr)
+		}
+	})
 	t.Run("no answer", func(t *testing.T) {
 		domainServer(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
 		stdout, _, code := runInProcess(t, dir, t.TempDir(), "id", "verify", "HEAD")
@@ -74,4 +81,22 @@ func TestIDVerify_domainSource(t *testing.T) {
 			t.Errorf("id verify = exit %d with %q, want exit 1 with %q", code, stdout, want)
 		}
 	})
+}
+
+// TestIDVerify_domainSourceOff: with the domain source off, id verify sends no domain request, prints Unverified with exit code 0, and names the setting on stderr, with --json also.
+func TestIDVerify_domainSourceOff(t *testing.T) {
+	t.Setenv("GITSOCIAL_PERSONAL_REPO", t.TempDir()+"/personal")
+	enabled := identity.IsDNSVerificationEnabled()
+	t.Cleanup(func() { identity.SetDNSVerificationEnabled(enabled) })
+	dir, _ := sshSignedDomainRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "settings", "set", "identity.dns_verification", "false")
+	domainServer(t, func(http.ResponseWriter, *http.Request) { t.Error("a domain request with the source off") })
+	hint := "The domain source is off, so the domain of the email was not asked. To turn it on, run: gitsocial settings set identity.dns_verification true\n"
+	if stdout, stderr, code := runInProcess(t, dir, cacheDir, "id", "verify", "HEAD"); stdout != "Unverified\n" || stderr != hint || code != 0 {
+		t.Errorf("id verify = exit %d with %q and stderr %q, want exit 0 with Unverified and the hint", code, stdout, stderr)
+	}
+	if stdout, stderr, code := runInProcess(t, dir, cacheDir, "--json", "id", "verify", "HEAD"); !strings.Contains(stdout, `"verified": false`) || stderr != hint || code != 0 {
+		t.Errorf("id verify --json = exit %d with %q and stderr %q, want exit 0 with verified false and the hint", code, stdout, stderr)
+	}
 }

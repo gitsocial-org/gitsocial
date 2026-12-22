@@ -73,6 +73,9 @@ author". The trust model is in documentation/IDENTITY.md.`,
 			}
 
 			binding, vErr := identity.VerifyNow(signerKey, email, protocol.CommitKey{RepoURL: repoURL, Hash: hash})
+			if vErr == nil && (binding == nil || !binding.Verified) && !identity.IsDNSVerificationEnabled() {
+				fmt.Fprintln(cmd.ErrOrStderr(), "The domain source is off, so the domain of the email was not asked. To turn it on, run: gitsocial settings set identity.dns_verification true")
+			}
 			if cfg.JSONOutput {
 				out := map[string]any{
 					"verified":      binding != nil && binding.Verified,
