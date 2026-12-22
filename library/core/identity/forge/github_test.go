@@ -279,7 +279,7 @@ func TestUIDEmail(t *testing.T) {
 // noKeysBlock is the answer of the forge for an account with no GPG key.
 const noKeysBlock = "-----BEGIN PGP PUBLIC KEY BLOCK-----\nNote: This user hasn't uploaded any GPG keys.\n\n\n=twTO\n-----END PGP PUBLIC KEY BLOCK-----\n"
 
-// TestGitHub_typedErrors: each status of the forge, a transport error, a timeout, a commits API body that does not parse or is over its limit, and the reason gpgverify_unavailable give their typed error; the block of an account with no key is no error, and a key block that does not parse is a block with no key and an untyped parse error.
+// TestGitHub_typedErrors: each status of the forge, a transport error, a timeout, a commits API body that does not parse or is over its limit, and the reasons gpgverify_unavailable and gpgverify_error give their typed error; the block of an account with no key is no error, and a key block that does not parse is a block with no key and an untyped parse error.
 func TestGitHub_typedErrors(t *testing.T) {
 	t.Setenv("GITHUB_TOKEN", "test-token")
 	status := func(code int) http.HandlerFunc {
@@ -310,6 +310,7 @@ func TestGitHub_typedErrors(t *testing.T) {
 		{"a timeout", slow, ErrNoAnswer, ErrNoAnswer, false},
 		{"a body that does not parse", body("{oops"), nil, ErrNoAnswer, true},
 		{"gpgverify_unavailable", body(`{"commit": {"verification": {"verified": false, "reason": "gpgverify_unavailable"}}}`), nil, ErrNoAnswer, true},
+		{"gpgverify_error", body(`{"commit": {"verification": {"verified": false, "reason": "gpgverify_error"}}}`), nil, ErrNoAnswer, true},
 		{"no keys", body(noKeysBlock), nil, ErrNoAnswer, false},
 		{"an empty answer", body(""), nil, ErrNoAnswer, false},
 	}

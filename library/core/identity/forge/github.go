@@ -134,7 +134,7 @@ func (g *gitHubForge) FetchCommitVerification(ctx context.Context, owner, repo, 
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return nil, fmt.Errorf("decode response: %w: %w", ErrNoAnswer, err)
 	}
-	if payload.Commit.Verification.Reason == "gpgverify_unavailable" {
+	if reason := payload.Commit.Verification.Reason; reason == "gpgverify_unavailable" || reason == "gpgverify_error" {
 		return nil, fmt.Errorf("verify %s: %w", url, ErrNoAnswer)
 	}
 	v := &CommitVerification{
