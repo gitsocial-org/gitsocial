@@ -38,8 +38,8 @@
      dark set as --pd-*, both declared here. The theme gates below only remap
      the active tokens onto one set or the other. */
   :root {
-    --pl-bg: #f8eed5; --pl-text: #000000; --pl-link: #404ddd;
-    --pd-bg: #02041b; --pd-text: #e6e9ed; --pd-link: #9483ed;
+    --pl-bg: #f9f0da; --pl-text: #000000; --pl-link: #404ddd;
+    --pd-bg: #02041b; --pd-text: #d0d5dc; --pd-link: #9483ed;
     --bg: var(--pl-bg); --text: var(--pl-text); --link: var(--pl-link);
     --lift: 35%; --lift-hover: 70%; --code-mix: 8%;
     --open: #1f9d55; --closed: #8957e5; --merged: #8250df;
