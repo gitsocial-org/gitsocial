@@ -69,12 +69,13 @@
        phone block below holds the second set. */
     --fs-h1: 2.375rem; --fs-h2: 2rem; --fs-h3: 1.625rem; --fs-h4: 1.375rem;
     --fs-body: 1.375rem; --fs-md: 0.95rem;
-    /* --lh-body sets one-line text: controls, chips, meta lines. --lh-card sets the sans text of a card, --lh-prose the serif;
-       --measure is the longest line of prose, about 80 characters. */
-    --lh-body: 1.2; --lh-card: 1.45; --lh-prose: 1.4; --measure: 29em;
+    /* Three line heights: --lh-text for text that a person reads, on each page, card and control; --lh-title for a large heading,
+       so a title of two lines stays one block; --lh-rows for rows that a person scans or clicks: code, a diff, a tree, the sidebar.
+       A rule sets a number of its own only to take the line space away (0, 1). --measure is the longest line of prose, about 80 characters. */
+    --lh-text: 1.25; --lh-title: 1.1; --lh-rows: 1.5; --measure: 29em;
     --fs-ui: 0.8rem; --fs-code: 0.85rem; --fs-dense: 0.72rem;
     /* The height of a title's line; on a desktop the first line of the sidebar and of a view has it, so their centers are level. */
-    --title-line: calc(var(--fs-h4) * 1.2);
+    --title-line: calc(var(--fs-h4) * var(--lh-text));
     /* Radius tiers: pill (chips, round controls), panel (bordered surfaces),
        control (buttons, inputs). Ink-detail radii stay literal below the
        control tier (≤4px highlight marks, swatches, bar caps, the 50% circle):
@@ -159,7 +160,7 @@
     background: var(--bg); color: var(--text);
     /* The base is the sans, to scan: lists, cards and controls. The reading surface, an item's own text and a
        document, takes the serif in pages-full.css; the frame and the data take the mono. */
-    font: var(--fs-md)/var(--lh-body) var(--sans);
+    font: var(--fs-md)/var(--lh-text) var(--sans);
   }
   a { color: var(--link); text-decoration: none; }
   a:hover { text-decoration: underline; }
@@ -237,7 +238,7 @@
   /* The tip's meta line keeps to one line and the subject gives way, cut with an ellipsis. */
   .home-commit .meta { flex: 0 0 auto; margin: 0; white-space: nowrap; }
   .home-row {
-    display: flex; align-items: center; gap: var(--sp-3); line-height: 1.6;
+    display: flex; align-items: center; gap: var(--sp-3); line-height: var(--lh-rows);
     font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-code); color: var(--text);
   }
   .home-row:hover { background: var(--chip); text-decoration: none; }
@@ -320,8 +321,8 @@
      The class vocabulary the pages share with the app (.chip, .card,
      .markdown, …) is NOT restated here — it comes from
      pages-full.css, so the pages render the app's own treatment. */
-  :where(#gs-page, #view) h1 { font-size: var(--fs-h4); font-weight: 700; line-height: 1.2; margin: 0 0 var(--sp-1); }
-  :where(#gs-page) h2 { font-size: var(--fs-h2); line-height: 1.25; margin: var(--sp-1) 0 var(--sp-2); }
+  :where(#gs-page, #view) h1 { font-size: var(--fs-h4); font-weight: 700; line-height: var(--lh-text); margin: 0 0 var(--sp-1); }
+  :where(#gs-page) h2 { font-size: var(--fs-h2); line-height: var(--lh-title); margin: var(--sp-1) 0 var(--sp-2); }
   :where(#gs-page) p { margin: var(--sp-4) 0; }
   :where(#gs-page) .card p:first-child { margin-top: var(--sp-2); }
   :where(#gs-page) .card p:last-child { margin-bottom: 0; }

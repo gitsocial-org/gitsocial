@@ -303,3 +303,76 @@ func TestSitePagesSheetOrder(t *testing.T) {
 		}
 	}
 }
+
+// siteLineHeightValue finds the value of each line-height declaration, siteFontShorthand the value of each font shorthand, and siteLineHeightToken each definition of a line height token.
+var (
+	siteLineHeightValue = regexp.MustCompile(`(?i)line-height\s*:\s*([^;}]+)`)
+	siteFontShorthand   = regexp.MustCompile(`(?i)[\s;{]font\s*:\s*([^;}]+)`)
+	siteLineHeightToken = regexp.MustCompile(`--(?:lh-[a-z]+|title-line)\s*:\s*([^;}]+)`)
+)
+
+// siteLineHeightValues are the values that a line-height declaration of the sheets can have: a token, the line of a glyph beside card text, and 0 or 1 to take the line space away.
+var siteLineHeightValues = map[string]bool{
+	"var(--lh-text)": true, "var(--lh-title)": true, "var(--lh-rows)": true, "var(--title-line)": true,
+	"calc(var(--fs-md) * var(--lh-text))": true, "0": true, "1": true,
+}
+
+// siteLineHeights returns each line height of a sheet outside the three tokens: a declaration with another value, a font shorthand that does not end its size with /var(--lh-text), and a token definition other than the one set of the root.
+func siteLineHeights(css string) []string {
+	var found []string
+	for _, m := range siteLineHeightValue.FindAllStringSubmatch(css, -1) {
+		if value := strings.TrimSpace(m[1]); !siteLineHeightValues[value] {
+			found = append(found, "line-height: "+value)
+		}
+	}
+	for _, m := range siteFontShorthand.FindAllStringSubmatch(css, -1) {
+		if !strings.Contains(m[1], "/var(--lh-text) ") {
+			found = append(found, "font: "+strings.TrimSpace(m[1]))
+		}
+	}
+	definitions := map[string]bool{"1.25": true, "1.1": true, "1.5": true, "calc(var(--fs-h4) * var(--lh-text))": true}
+	for _, m := range siteLineHeightToken.FindAllStringSubmatch(css, -1) {
+		value := strings.TrimSpace(m[1])
+		if !definitions[value] {
+			found = append(found, "a token of "+value)
+		}
+		delete(definitions, value)
+	}
+	return found
+}
+
+// TestSitePagesLineHeights: the two sheets have three line heights, --lh-text, --lh-title and --lh-rows, each defined one time; a rule has a number of its own only to take the line space away (0, 1).
+func TestSitePagesLineHeights(t *testing.T) {
+	sheets := sitePagesTestReadCSS(t, "pages-core.css") + sitePagesTestReadCSS(t, "pages-full.css")
+	for _, value := range siteLineHeights(sheets) {
+		t.Errorf("%s is no line height of the sheets; use var(--lh-text), var(--lh-title) or var(--lh-rows)", value)
+	}
+	if !strings.Contains(sheets, "--lh-text: 1.25; --lh-title: 1.1; --lh-rows: 1.5;") || !strings.Contains(sheets, "--title-line: calc(var(--fs-h4) * var(--lh-text));") {
+		t.Error("the sheets do not set --lh-text: 1.25, --lh-title: 1.1, --lh-rows: 1.5 and the title line from --lh-text")
+	}
+	places := siteLineHeightValue.FindAllStringSubmatchIndex(sheets, -1)
+	if len(places) < 30 {
+		t.Fatalf("the sheets have %d line-height declarations, want 30 or more", len(places))
+	}
+	for _, place := range places {
+		if old := sheets[:place[2]] + "1.45" + sheets[place[3]:]; len(siteLineHeights(old)) != 1 {
+			t.Errorf("the gate does not find a number at %q", sheets[place[0]:place[1]])
+		}
+	}
+	refused := []string{
+		".x { line-height : 1.4; }", ".x { LINE-HEIGHT: 1.4; }", ".x { line-height:1.4 }", ".x { line-height: 140%; }", ".x { line-height: 22px; }",
+		".x { line-height: calc(var(--lh-text) * 1.3); }", ".x { line-height: var(--lh-text, 1.4); }", ".x { line-height: 1.1; }", ".x { line-height: 1.15; }",
+		".x { font: 1rem/1.2 x; }", ".x { font: 1rem/normal x; }", ".x { font: 1rem/var(--lh-other) x; }", ".x { font: 1rem x; }",
+		".x { --lh-text: 1.45; }", ".x { --lh-card: 1.25; }", ":root { --title-line: calc(var(--fs-h4) * 1.2); }",
+	}
+	for _, form := range refused {
+		if len(siteLineHeights(sheets+form)) != 1 {
+			t.Errorf("the gate does not find %q", form)
+		}
+	}
+	for _, kept := range []string{"@media (max-width: 720px) { .x { line-height: var(--lh-rows); } }", ".x { line-height: 1; font-family: var(--mono); }", ".x { font-size: 1rem; font-weight: 700; }"} {
+		if found := siteLineHeights(sheets + kept); len(found) != 0 {
+			t.Errorf("the gate refuses %q: %v", kept, found)
+		}
+	}
+}
