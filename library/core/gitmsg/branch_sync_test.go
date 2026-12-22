@@ -141,7 +141,7 @@ func TestPush_autoMergesDivergentExtensionBranch(t *testing.T) {
 	if _, err := git.CreateCommitOnBranch(cloneA, git.BranchCommit{Branch: "gitmsg/social", Message: "A: initial post", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("A initial commit: %v", err)
 	}
-	if _, err := PushWithProgress(cloneA, false, nil, "", false, false, false, nil); err != nil {
+	if _, err := PushWithProgress(cloneA, false, nil, "", false, false, false, nil, nil); err != nil {
 		t.Fatalf("A initial push: %v", err)
 	}
 
@@ -152,7 +152,7 @@ func TestPush_autoMergesDivergentExtensionBranch(t *testing.T) {
 	if _, err := git.CreateCommitOnBranch(cloneB, git.BranchCommit{Branch: "gitmsg/social", Message: "B: my reply", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("B commit: %v", err)
 	}
-	if _, err := PushWithProgress(cloneB, false, nil, "", false, false, false, nil); err != nil {
+	if _, err := PushWithProgress(cloneB, false, nil, "", false, false, false, nil, nil); err != nil {
 		t.Fatalf("B push: %v", err)
 	}
 
@@ -163,7 +163,7 @@ func TestPush_autoMergesDivergentExtensionBranch(t *testing.T) {
 
 	// Pre-fix, this push fails non-fast-forward and the user is stuck.
 	// Post-fix, PushBranchWithMerge auto-merges and the push succeeds.
-	result, err := PushWithProgress(cloneA, false, nil, "", false, false, false, nil)
+	result, err := PushWithProgress(cloneA, false, nil, "", false, false, false, nil, nil)
 	if err != nil {
 		t.Fatalf("A divergent push: %v", err)
 	}

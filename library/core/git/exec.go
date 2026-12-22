@@ -207,14 +207,8 @@ func argsForOutput(args []string) []string {
 // maintenance. Set on every transfer of a push run but the last, which runs it once.
 const DeferMaintenanceEnv = "GITSOCIAL_S3_DEFER_MAINTENANCE"
 
-// ExecGitTransferContext runs a transfer command (push/fetch) with the child's
-// stderr mirrored to w as it is written, so a remote helper's progress reaches
-// the user while the transfer runs instead of sitting in a buffer until it ends.
-// The stderr is still captured for the error path. A transfer is a real
-// subprocess by definition (there is a remote on the other end), so this does
-// not route through the swappable test executor; w nil behaves like ExecGit.
-// extraEnv entries ("KEY=value") are appended to the child's environment.
-func ExecGitTransferContext(ctx context.Context, workdir string, args []string, w io.Writer, extraEnv ...string) (*ExecResult, error) {
+// ExecGitTransferContext runs a transfer (push or fetch) as a real process and copies its stderr to errTo and its stdout to outTo while it runs; a nil writer gets no copy, and one writer for both must accept writes of two goroutines, as a file does.
+func ExecGitTransferContext(ctx context.Context, workdir string, args []string, errTo, outTo io.Writer, extraEnv ...string) (*ExecResult, error) {
 	start := time.Now()
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = workdir
@@ -223,8 +217,12 @@ func ExecGitTransferContext(ctx context.Context, workdir string, args []string, 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	if w != nil {
-		cmd.Stderr = io.MultiWriter(&stderr, w)
+	if errTo != nil {
+		cmd.Stderr = io.MultiWriter(&stderr, errTo)
+	}
+	// A pre-push hook writes to the stdout of git, so the copy shows what the hook prints while it runs.
+	if outTo != nil {
+		cmd.Stdout = io.MultiWriter(&stdout, outTo)
 	}
 
 	err := cmd.Run()

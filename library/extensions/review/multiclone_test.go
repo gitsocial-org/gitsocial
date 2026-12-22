@@ -235,7 +235,7 @@ func TestPush_mergedHeadRef(t *testing.T) {
 	if preview.Refs != 1 {
 		t.Errorf("preview counts %d state refs before the push, want 1, the merged ref", preview.Refs)
 	}
-	if _, err := gitmsg.PushWithProgress(alice, false, nil, "origin", false, false, false, nil); err != nil {
+	if _, err := gitmsg.PushWithProgress(alice, false, nil, "origin", false, false, false, nil, nil); err != nil {
 		t.Fatalf("Push: %v", err)
 	}
 	if got := fullRef(t, origin, ref); got != head {
@@ -257,7 +257,7 @@ func TestPush_mergedHeadRef(t *testing.T) {
 func TestFetch_mergedHeadRef(t *testing.T) {
 	setupTestDB(t)
 	origin, alice, ref, head := mergeInClone(t)
-	if _, err := gitmsg.PushWithProgress(alice, false, nil, "origin", false, false, false, nil); err != nil {
+	if _, err := gitmsg.PushWithProgress(alice, false, nil, "origin", false, false, false, nil, nil); err != nil {
 		t.Fatalf("Push: %v", err)
 	}
 

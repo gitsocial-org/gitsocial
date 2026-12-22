@@ -1023,7 +1023,7 @@ func TestPush_noBranches(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
 
-	result, err := PushWithProgress(dir, true, nil, "", false, false, false, nil)
+	result, err := PushWithProgress(dir, true, nil, "", false, false, false, nil, nil)
 	if err != nil {
 		t.Fatalf("PushWithProgress() error = %v", err)
 	}
@@ -1042,7 +1042,7 @@ func TestPush_noRemote(t *testing.T) {
 	// Create a gitmsg branch but no remote
 	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post", Signing: git.Unsigned})
 
-	_, err := PushWithProgress(dir, true, nil, "", false, false, false, nil)
+	_, err := PushWithProgress(dir, true, nil, "", false, false, false, nil, nil)
 	if err == nil {
 		t.Error("PushWithProgress() should error when no remote configured")
 	}
@@ -1071,7 +1071,7 @@ func TestPush_dryRun(t *testing.T) {
 	// Add more commits locally
 	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post 3", Signing: git.Unsigned})
 
-	result, err := PushWithProgress(dir, true, nil, "", false, false, false, nil)
+	result, err := PushWithProgress(dir, true, nil, "", false, false, false, nil, nil)
 	if err != nil {
 		t.Fatalf("PushWithProgress() dry run error = %v", err)
 	}
@@ -1104,7 +1104,7 @@ func TestPush_dryRunWithUnpushedRefs(t *testing.T) {
 	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post 2", Signing: git.Unsigned})
 	git.CreateCommitOnBranch(dir, git.BranchCommit{Branch: "gitmsg/social", Message: "post 3", Signing: git.Unsigned})
 
-	result, err := PushWithProgress(dir, true, nil, "", false, false, false, nil)
+	result, err := PushWithProgress(dir, true, nil, "", false, false, false, nil, nil)
 	if err != nil {
 		t.Fatalf("PushWithProgress() dry run error = %v", err)
 	}
@@ -1188,7 +1188,7 @@ func TestPush_withRefs(t *testing.T) {
 	fullResult, _ := git.ExecGit(dir, []string{"rev-parse", head})
 	git.WriteRef(dir, "refs/gitmsg/social/config", fullResult.Stdout)
 
-	result, err := PushWithProgress(dir, true, nil, "", false, false, false, nil)
+	result, err := PushWithProgress(dir, true, nil, "", false, false, false, nil, nil)
 	if err != nil {
 		t.Fatalf("PushWithProgress() error = %v", err)
 	}
@@ -1223,7 +1223,7 @@ func TestPush_actualPush(t *testing.T) {
 	git.WriteRef(dir, "refs/gitmsg/social/config", fullResult.Stdout)
 
 	// Actual push (not dry run)
-	result, err := PushWithProgress(dir, false, nil, "", false, false, false, nil)
+	result, err := PushWithProgress(dir, false, nil, "", false, false, false, nil, nil)
 	if err != nil {
 		t.Fatalf("PushWithProgress() error = %v", err)
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"sort"
@@ -21,10 +22,11 @@ import (
 // history); 15 minutes matches the clone path's allowance.
 const pushTimeout = 15 * time.Minute
 
-// transfer holds what one transfer tells git and the helper: more defers the bucket maintenance, noSite stops the site hook, and env adds environment entries.
+// transfer holds what one transfer tells git and the helper: more defers the bucket maintenance, noSite stops the site hook, env adds environment entries, and hookOut gets the stdout of git, which holds what a pre-push hook prints.
 type transfer struct {
 	more, noSite bool
 	env          []string
+	hookOut      io.Writer
 }
 
 // execGitTransfer runs a network-transfer git command (push/fetch) under
@@ -36,7 +38,7 @@ func execGitTransfer(workdir string, args []string, t transfer) (*git.ExecResult
 	// writes, post-push maintenance), and a bucket push spends minutes there. Pass
 	// our stderr through so that work is visible as it happens rather than being
 	// captured and dropped on success. The pushes themselves run --quiet so what
-	// comes through is the helper's progress and any real failure, not git's
+	// comes through is the helper's progress, the stderr of a hook and any real failure, not git's
 	// per-ref listing: a repo with one state ref per fork would otherwise print
 	// hundreds of "[new reference]" lines over the top of it.
 	extra := slices.Clone(t.env)
@@ -48,7 +50,7 @@ func execGitTransfer(workdir string, args []string, t transfer) (*git.ExecResult
 	if t.noSite {
 		args = append([]string{"-c", "gitsocial.pushSite=false"}, args...)
 	}
-	return git.ExecGitTransferContext(ctx, workdir, args, os.Stderr, extra...)
+	return git.ExecGitTransferContext(ctx, workdir, args, os.Stderr, t.hookOut, extra...)
 }
 
 type PushResult struct {
@@ -181,8 +183,8 @@ func extraAllBranches(workdir string, codeBranches map[string]int) []string {
 // directly, so this callback stays coarse on purpose.
 type PushBranchProgress func(branch string, done, total int)
 
-// PushWithProgress pushes the code branches, the extension branches, the gitmsg refs and the tags to remote ("" is git.PushRemote), and reports each branch to onBranch.
-func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, remote string, allBranches, force, noSite bool, onBranch PushBranchProgress) (*PushResult, error) {
+// PushWithProgress pushes the code branches, the extension branches, the gitmsg refs and the tags to remote ("" is git.PushRemote), reports each branch to onBranch, and copies what a pre-push hook prints to hookOut, nil for none.
+func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, remote string, allBranches, force, noSite bool, onBranch PushBranchProgress, hookOut io.Writer) (*PushResult, error) {
 	if remote == "" {
 		remote = git.PushRemote(workdir)
 	}
@@ -209,7 +211,7 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 		lastSure = total
 	}
 	done := 0
-	next := func() transfer { return transfer{more: done < lastSure, noSite: noSite} }
+	next := func() transfer { return transfer{more: done < lastSure, noSite: noSite, hookOut: hookOut} }
 	step := func(branch string) {
 		done++
 		if onBranch != nil {
@@ -333,6 +335,8 @@ func pushTags(workdir, remote string, dryRun, force bool, t transfer) (int, erro
 	if force {
 		args = append(args, "--force")
 	}
+	// The caller reads this stdout, so the terminal gets none of it.
+	t.hookOut = nil
 	out, err := execGitTransfer(workdir, args, t)
 	if err != nil {
 		return 0, fmt.Errorf("push tags: %w", err)

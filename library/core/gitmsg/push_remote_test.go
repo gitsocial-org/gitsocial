@@ -66,7 +66,7 @@ func TestPush_explicitRemoteWins(t *testing.T) {
 		t.Fatalf("write nested state ref: %v", err)
 	}
 
-	result, err := PushWithProgress(work, false, nil, "backup", false, false, false, nil)
+	result, err := PushWithProgress(work, false, nil, "backup", false, false, false, nil, nil)
 	if err != nil {
 		t.Fatalf("PushWithProgress(backup): %v", err)
 	}

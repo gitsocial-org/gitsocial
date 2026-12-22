@@ -119,6 +119,7 @@ Examples:
 				Full:        full,
 				CacheDir:    cfg.CacheDir,
 				NoCheck:     noCheck,
+				HookOutput:  cmd.ErrOrStderr(),
 			}
 			results, err := client.PushAll(ws, remotes, opts, onRemote, onBranch, siteProgress)
 			siteDone()

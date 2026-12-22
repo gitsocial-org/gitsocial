@@ -88,6 +88,8 @@ gitsocial push --dry-run       # print the plan, send nothing
 gitsocial push --site-only     # rebuild the site from the refs in the bucket, send none
 ```
 
+A pre-push hook of the repository runs in each `git push` of the command. The CLI shows what the hook prints on stderr while it runs, also with `--json`; for the push of the tags it shows only what the hook writes to its stderr (`TestPush_showsThePrePushHook`, `TestExecGitTransferContext_showsTheOutputOfAHook`). The TUI and the other commands that push show only the stderr of a hook.
+
 With `--json`, a push to one remote prints its result as an object, and a push to more remotes prints an array. A remote that refuses the push has no result, so a failed push to one remote prints `[]`; an s3 remote is the exception, because its site step runs after the failure, and its result has `push` null and the `site` of that step; its error is one `gitsocial: push failed for <remote>: <error>` line on stderr, with exit code 1.
 
 ### gitsocial serve

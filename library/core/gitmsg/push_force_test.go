@@ -18,7 +18,7 @@ func rewriteExtBranch(t *testing.T, work string) string {
 	if _, err := git.CreateCommitOnBranch(work, git.BranchCommit{Branch: "gitmsg/social", Message: "second", Signing: git.Unsigned}); err != nil {
 		t.Fatalf("second commit: %v", err)
 	}
-	if _, err := PushWithProgress(work, false, nil, "origin", false, false, false, nil); err != nil {
+	if _, err := PushWithProgress(work, false, nil, "origin", false, false, false, nil, nil); err != nil {
 		t.Fatalf("first push: %v", err)
 	}
 	if _, err := git.ExecGit(work, []string{"update-ref", "refs/heads/gitmsg/social", first}); err != nil {
@@ -34,7 +34,7 @@ func rewriteExtBranch(t *testing.T, work string) string {
 func TestPush_forceWritesNoMerge(t *testing.T) {
 	work, remote := setupWorkWithRemote(t)
 	rewritten := rewriteExtBranch(t, work)
-	if _, err := PushWithProgress(work, false, nil, "origin", false, true, false, nil); err != nil {
+	if _, err := PushWithProgress(work, false, nil, "origin", false, true, false, nil, nil); err != nil {
 		t.Fatalf("forced push: %v", err)
 	}
 	if tip := remoteRef(t, remote, "refs/heads/gitmsg/social"); tip != rewritten {
@@ -53,13 +53,13 @@ func TestPush_nonFastForwardStillRefused(t *testing.T) {
 	if _, err := git.ExecGit(work, []string{"commit", "--amend", "--allow-empty", "-m", "amended"}); err != nil {
 		t.Fatalf("amend: %v", err)
 	}
-	if _, err := PushWithProgress(work, false, map[string]int{"main": 1}, "origin", false, false, false, nil); err == nil {
+	if _, err := PushWithProgress(work, false, map[string]int{"main": 1}, "origin", false, false, false, nil, nil); err == nil {
 		t.Fatal("push of a rewritten branch without force succeeded, want a refusal")
 	}
 	if tip := remoteRef(t, remote, "refs/heads/main"); tip != pushed {
 		t.Errorf("remote main = %q after a refused push, want %s", tip, pushed)
 	}
-	if _, err := PushWithProgress(work, false, map[string]int{"main": 1}, "origin", false, true, false, nil); err != nil {
+	if _, err := PushWithProgress(work, false, map[string]int{"main": 1}, "origin", false, true, false, nil, nil); err != nil {
 		t.Fatalf("forced push: %v", err)
 	}
 	if tip := remoteRef(t, remote, "refs/heads/main"); tip != localRef(t, work, "refs/heads/main") {

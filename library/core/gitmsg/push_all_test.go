@@ -98,7 +98,7 @@ func TestPush_allPushesExtraBranches(t *testing.T) {
 	// in git), then a normal push (no --all-branches, no code branches) must NOT publish
 	// the WIP branches.
 	git.ExecGit(work, []string{"push", "origin", "main"})
-	if _, err := PushWithProgress(work, false, nil, "origin", false, false, false, nil); err != nil {
+	if _, err := PushWithProgress(work, false, nil, "origin", false, false, false, nil, nil); err != nil {
 		t.Fatalf("normal push: %v", err)
 	}
 	if tip := remoteRef(t, remote, "refs/heads/wip/experiment"); tip != "" {
@@ -106,7 +106,7 @@ func TestPush_allPushesExtraBranches(t *testing.T) {
 	}
 
 	// --all-branches publishes every local branch.
-	result, err := PushWithProgress(work, false, nil, "origin", true, false, false, nil)
+	result, err := PushWithProgress(work, false, nil, "origin", true, false, false, nil, nil)
 	if err != nil {
 		t.Fatalf("--all-branches push: %v", err)
 	}
