@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"io"
 	"log/slog"
@@ -232,10 +233,14 @@ func printClones(out io.Writer, members, forks fetch.Stats) {
 	}
 }
 
-// printForkErrors prints one error line on stderr for each fork that the fetch could not read.
+// printForkErrors prints one error line on stderr for the forks that the fetch could not read: the fork and its error for one, the count, the first by name and the repair for more.
 func printForkErrors(cmd *cobra.Command, forks fetch.Stats) {
-	for _, e := range forks.Errors {
-		PrintError(cmd, fmt.Sprintf("fork %s: %s", e.Repository, e.Error))
+	switch {
+	case len(forks.Errors) == 1:
+		PrintError(cmd, fmt.Sprintf("fork %s: %s", forks.Errors[0].Repository, forks.Errors[0].Error))
+	case len(forks.Errors) > 1:
+		first := slices.MinFunc(forks.Errors, func(a, b fetch.Error) int { return cmp.Compare(a.Repository, b.Repository) })
+		PrintError(cmd, fmt.Sprintf("cannot fetch %d forks, the first is %s: %s: remove a deleted fork with gitsocial fork remove <url>", len(forks.Errors), first.Repository, first.Error))
 	}
 }
 

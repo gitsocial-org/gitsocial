@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
+	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
@@ -92,6 +95,38 @@ func TestFetch_forkErrorIsOneLine(t *testing.T) {
 	decodeCLIJSON(t, jsonOut, &got)
 	if len(got.Forks.Errors) != 1 || strings.Contains(got.Forks.Errors[0].Error, "\n") || !strings.Contains(got.Forks.Errors[0].Error, "Could not read from remote repository") {
 		t.Errorf("--json Forks.Errors = %+v, want one error of one line", got.Forks.Errors)
+	}
+}
+
+// TestFetch_manyForkErrorsAreOneLine: two forks that cannot be fetched give one error line with their count and the repair, and the exit code stays 0.
+func TestFetch_manyForkErrorsAreOneLine(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real git")
+	}
+	dir, cacheDir, _ := forkFetchWorkspace(t)
+	mustRunCLI(t, dir, cacheDir, "fork", "add", filepath.Join(t.TempDir(), "absent"))
+	for _, args := range [][]string{{"fetch"}, {"social", "fetch"}} {
+		out, errOut, code := runInProcess(t, dir, cacheDir, args...)
+		var lines []string
+		for _, line := range strings.Split(errOut, "\n") {
+			if strings.HasPrefix(line, "error: ") {
+				lines = append(lines, line)
+			}
+		}
+		if code != 0 || len(lines) != 1 || !strings.Contains(lines[0], " 2 forks") || !strings.Contains(lines[0], "gitsocial fork remove") {
+			t.Errorf("%v exit = %d\nstdout: %s\nerror lines: %q\nwant exit 0 and one error line for the two forks", args, code, out, lines)
+		}
+	}
+}
+
+// TestPrintForkErrors_firstByName: the line of two or more fork errors names the first fork by name, in each order of the errors.
+func TestPrintForkErrors_firstByName(t *testing.T) {
+	cmd := &cobra.Command{}
+	var errOut strings.Builder
+	cmd.SetErr(&errOut)
+	printForkErrors(cmd, fetch.Stats{Errors: []fetch.Error{{Repository: "example.test/b/fork", Error: "second"}, {Repository: "example.test/a/fork", Error: "first"}}})
+	if want := "error: cannot fetch 2 forks, the first is example.test/a/fork: first: "; !strings.HasPrefix(errOut.String(), want) {
+		t.Errorf("printForkErrors = %q, want the prefix %q", errOut.String(), want)
 	}
 }
 
