@@ -191,7 +191,7 @@ scripts/site-test.sh                                              # the full bat
 scripts/site-test.sh --unit                                       # the unit suites only; the gate runs them
 go test -tags sitetest -timeout 30m ./library/core/site/      # the same from go test; skipped without node
 bin/locals3 -root <dir>                                           # serve a pushed site locally, see S3.md
-GS_STYLES_UPDATE=1 node library/core/site/sitetest/verify_styles.js   # recapture the style baselines
+GS_STYLES_UPDATE=1 scripts/site-test.sh                           # recapture the style baselines
 go test -tags sitetest -run TestSiteShapeGoldens ./library/core/site/ -update   # regenerate the goldens
 ```
 
