@@ -113,9 +113,11 @@ gitsocial serve --fetch=false        # push on ref changes only, no fetch
 | tracking refs | `refs/remotes/gitsocial-serve/*` and `refs/gitsocial/tracking/gitsocial-serve/*`, deleted on exit and written again from the bucket at the next start |
 | pictures | the avatar store of the `origin` URL, which `gitsocial import avatars` fills ([import](#import)) |
 
+The bucket address is `s3://<host>/gitsocial/<name>`, with the name of the directory of the workspace as `<name>`. A name that the address cannot hold, with a `#`, a `?`, a `%` or a control character, stops `serve` before it starts with `error: the directory name "<name>" cannot be a bucket prefix: rename the directory` and exit code 1; a name with a space is served at its escaped address (`TestServe_refusesADirectoryNameThatIsNoPrefix`, `TestServe_directoryNameWithASpace`). The serving line shows the name with no escape.
+
 Known limits:
+- A directory name that ends with a space gives no site at the served address, because the root of the workspace is read with no space at its end.
 - When no credentials are stored for the loopback host, `serve` sets `GITSOCIAL_S3_ACCESS_KEY` and `GITSOCIAL_S3_SECRET_KEY` to local keys in the environment of the process, because they have priority over the file ([credentials](S3.md#credentials)). In a `serve` process, a request to another S3 endpoint, such as the fetch of a followed repository on a bucket, is then signed with the local keys and can be refused.
-- The bucket address is `s3://<host>/gitsocial/<name>`, with the name of the directory of the workspace as `<name>`, so a name that an `s3://` address cannot hold gives no site at the served address: a space, a `#`, which ends the address, a `?`, which starts parameters (`s3 URLs take no parameters`), and a `%` (`s3 URLs take no percent escapes`).
 
 ### gitsocial mirror
 

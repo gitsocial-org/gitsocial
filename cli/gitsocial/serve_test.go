@@ -329,6 +329,46 @@ func TestServe_portInUse(t *testing.T) {
 	}
 }
 
+// TestServe_refusesADirectoryNameThatIsNoPrefix: a directory name that the bucket address cannot hold ends serve before it listens, and the rule accepts the names that work.
+func TestServe_refusesADirectoryNameThatIsNoPrefix(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	for _, name := range []string{"a#b", "a%b", "a?b", "a\tb"} {
+		dir := filepath.Join(t.TempDir(), name)
+		runGit(t, filepath.Dir(dir), "init", "-b", "main", dir)
+		err := runServe(context.Background(), &Config{WorkDir: dir, CacheDir: t.TempDir()}, ln.Addr().String(), 0, io.Discard, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "cannot be a bucket prefix: rename the directory") {
+			t.Errorf("runServe in %q = %v, want the refusal of the directory name", name, err)
+		}
+	}
+	for _, name := range []string{"a.b", "a+b", "a~b", "a@b", "my repo", "é"} {
+		if !serveNameIsPrefix(name) {
+			t.Errorf("serveNameIsPrefix(%q) = false, want true", name)
+		}
+	}
+}
+
+// TestServe_directoryNameWithASpace: serve in a directory with a space serves the site base and the ref list at the escaped path that a browser sends.
+func TestServe_directoryNameWithASpace(t *testing.T) {
+	t.Parallel()
+	dir, cacheDir := serveRepo(t)
+	moved := filepath.Join(t.TempDir(), "my repo")
+	if err := os.Rename(dir, moved); err != nil {
+		t.Fatalf("rename the workspace: %v", err)
+	}
+	c := startServe(t, moved, cacheDir)
+	base := strings.Replace(c.url, "my repo", "my%20repo", 1)
+	if status, body := httpGet(t, base); status != 200 || !strings.Contains(body, "<title>gitsocial</title>") {
+		t.Errorf("GET %s = %d, want 200 with the app shell", base, status)
+	}
+	if status, body := httpGet(t, base+".gitsocial/refs.json"); status != 200 || !strings.Contains(body, "refs/heads/main") {
+		t.Errorf("GET %s.gitsocial/refs.json = %d %q, want 200 with the refs", base, status, body)
+	}
+}
+
 // TestServeWatch_Coalesces: one push runs at a time, and changes during a push give one more push after it.
 func TestServeWatch_Coalesces(t *testing.T) {
 	t.Parallel()

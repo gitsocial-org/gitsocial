@@ -97,6 +97,9 @@ func runServe(ctx context.Context, cfg *Config, addr string, fetchEvery time.Dur
 	if err != nil {
 		return fmt.Errorf("resolve the workspace root: %w", err)
 	}
+	if name := filepath.Base(root); !serveNameIsPrefix(name) {
+		return fmt.Errorf("the directory name %q cannot be a bucket prefix: rename the directory", name)
+	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return fmt.Errorf("listen on %s: choose another port with --addr: %w", addr, err)
@@ -131,6 +134,12 @@ func runServe(ctx context.Context, cfg *Config, addr string, fetchEvery time.Dur
 	watchRefs(ctx, serveInterval, last, func() string { return serveSnapshot(root, &fetches) }, push)
 	client.DeleteTrackingRefs(gitmsg.ReadWorkspace(root), serveRemote)
 	return nil
+}
+
+// serveNameIsPrefix reports whether a directory name is the exact prefix of the serve bucket address that holds it.
+func serveNameIsPrefix(name string) bool {
+	_, bucket, prefix, err := objstore.ParseS3URL("s3://127.0.0.1:1/" + serveBucket + "/" + name)
+	return err == nil && bucket == serveBucket && prefix == name+"/"
 }
 
 // writeServeURL writes the pid and the served base URL to path for the click target of a desktop message, and returns the function that removes the file while it holds this entry.
