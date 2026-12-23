@@ -145,7 +145,7 @@ func TestMatchWords_equalsTheIndex(t *testing.T) {
 		}
 	}
 	var signs []string
-	for r := rune(1); r < 128; r++ {
+	for r := rune(0); r < 128; r++ {
 		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
 			signs = append(signs, string(r))
 		}

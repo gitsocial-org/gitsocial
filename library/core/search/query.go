@@ -470,8 +470,9 @@ func ftsQuery(text string) string {
 		return text
 	}
 	quoted := make([]string, len(words))
+	escape := strings.NewReplacer(`"`, `""`, "\x00", " ")
 	for i, w := range words {
-		quoted[i] = `"` + strings.ReplaceAll(w, `"`, `""`) + `"*`
+		quoted[i] = `"` + escape.Replace(w) + `"*`
 	}
 	return strings.Join(quoted, " ")
 }
