@@ -73,7 +73,7 @@ func TestSignerKeys_sshEqualsGit(t *testing.T) {
 	if skErr != nil || caErr != nil {
 		t.Fatalf("make the keys: %v, %v", skErr, caErr)
 	}
-	sk := skSigner{skKey}
+	sk := skSigner{key: skKey}
 	cert := &ssh.Certificate{Key: edSigner.PublicKey(), CertType: ssh.UserCert, KeyId: "signer", ValidPrincipals: []string{"signer@example.com"}, ValidBefore: ssh.CertTimeInfinity}
 	if err := cert.SignCert(rand.Reader, newTestSigner(t, caKey, caErr)); err != nil {
 		t.Fatalf("SignCert: %v", err)

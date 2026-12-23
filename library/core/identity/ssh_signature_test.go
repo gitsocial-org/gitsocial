@@ -122,8 +122,11 @@ func newTestSigner(t *testing.T, key any, err error) ssh.Signer {
 	return signer
 }
 
-// skSigner signs as a security key of the type sk-ssh-ed25519@openssh.com with the application ssh:, the user presence flag and the counter 1.
-type skSigner struct{ key ed25519.PrivateKey }
+// skSigner signs as a security key of the type sk-ssh-ed25519@openssh.com with the application ssh: and the counter 1; noPresence leaves the user presence flag out, as a key made with no-touch-required does.
+type skSigner struct {
+	key        ed25519.PrivateKey
+	noPresence bool
+}
 
 // PublicKey returns the security key form of the ed25519 key.
 func (s skSigner) PublicKey() ssh.PublicKey {
@@ -149,6 +152,9 @@ func skSignedData(data []byte) ([]byte, []byte) {
 // Sign signs the hash of the application, the flags, the counter and the hash of the data, as a security key does.
 func (s skSigner) Sign(_ io.Reader, data []byte) (*ssh.Signature, error) {
 	signed, rest := skSignedData(data)
+	if s.noPresence {
+		signed[sha256.Size], rest[0] = 0, 0
+	}
 	return &ssh.Signature{Format: ssh.KeyAlgoSKED25519, Blob: ed25519.Sign(s.key, signed), Rest: rest}, nil
 }
 
@@ -319,7 +325,7 @@ func TestSSHSignerKey_goodSignature(t *testing.T) {
 		{"ECDSA P-521", newTestSigner(t, p521, p521Err), nil},
 		{"RSA with SHA-512", rsaSigner, nil},
 		{"RSA with SHA-256", rsaSigner, func(p *sshSigParts) { p.algorithm = ssh.KeyAlgoRSASHA256 }},
-		{"a software security key", skSigner{skKey}, nil},
+		{"a software security key", skSigner{key: skKey}, nil},
 		{"a software security key of ECDSA", skECDSASigner{skP256}, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -367,6 +373,21 @@ func TestSSHSignerKey_goodSignature(t *testing.T) {
 				t.Errorf("sshSignerKey() public key = %q, %v, want the type and the key of the .pub file %q", public, err, pub)
 			}
 		})
+	}
+}
+
+// TestSSHSignerKey_securityKeyNeedsUserPresence: a signature of a security key with no user presence flag gets no key from the check, and the same key with the flag gets one.
+func TestSSHSignerKey_securityKeyNeedsUserPresence(t *testing.T) {
+	payload := []byte("tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\n\nsigned\n")
+	_, skKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key, _, err := sshSignerKey(payload, signSSH(t, skSigner{key: skKey, noPresence: true}, payload, nil)); err == nil || key != "" {
+		t.Errorf("no user presence = %q, %v, want no key and an error", key, err)
+	}
+	if key, _, err := sshSignerKey(payload, signSSH(t, skSigner{key: skKey}, payload, nil)); err != nil || key == "" {
+		t.Errorf("user presence = %q, %v, want a key", key, err)
 	}
 }
 
