@@ -217,6 +217,20 @@ eq(GS.searchItemsFaceted("after:2026-03-01", searchExt).total, 2, "after: bound 
 // relevance: a subject match ranks above a body-only match
 const rel = GS.searchItemsFaceted("dark", searchExt);
 eq(rel.groups[0].items.map((i) => i.commit.short), ["aaaaaaaaaaaa", "bbbbbbbbbbbb"], "subject match ranked above body-only match");
+// the rank of each hit is computed one time, and the order is rank first, then the newest first, in the flat lane and in each group
+const rankExt = {
+  pm: [mk("c10000000000", 1, { type: "issue", state: "open" }, "Dark one"), mk("c20000000000", 5, { type: "issue", state: "open" }, "Bright\nsome dark text"), mk("c30000000000", 3, { type: "issue", state: "open" }, "Dark three")],
+  review: [mk("c40000000000", 4, { type: "pull-request", state: "open" }, "Dark pull request"), mk("c50000000000", 2, { type: "pull-request", state: "open" }, "Plain\nwith dark in the body")],
+  social: [mk("c60000000000", 6, { type: "post" }, "Dark post")], release: [], memo: [],
+};
+const matchWords = globalThis.GSR.matchWords;
+let rankCalls = 0;
+globalThis.GSR.matchWords = (terms, texts) => { if (texts.length === 1) rankCalls++; return matchWords(terms, texts); };
+const ranked = GS.searchItemsFaceted("dark", rankExt, null);
+globalThis.GSR.matchWords = matchWords;
+eq(ranked.flat.map((f) => f.item.commit.short), ["c60000000000", "c40000000000", "c30000000000", "c10000000000", "c20000000000", "c50000000000"], "the flat lane orders subject matches first, then body matches, each newest first");
+eq(ranked.groups.map((x) => x.items.map((i) => i.commit.short)), [["c30000000000", "c10000000000", "c20000000000"], ["c40000000000", "c50000000000"], ["c60000000000"]], "each group orders subject matches first, then body matches, each newest first");
+eq(rankCalls, 6, "the search ranks each of the six hits one time");
 // itemMatchesHash direct
 ok(GS.itemMatchesHash(searchExt.pm[0], ["abc1234"]) && !GS.itemMatchesHash(searchExt.pm[1], ["abc1234"]), "itemMatchesHash prefix-matches the full hash");
 

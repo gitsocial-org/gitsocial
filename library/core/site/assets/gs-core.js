@@ -4317,13 +4317,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       flat.push({ item: row.it, group: g });
     }
     // The flat lane is the default presentation: relevance rank first, then recency across all groups.
-    flat.sort((a, b) => (searchRelevance(b.item, terms, hashes) - searchRelevance(a.item, terms, hashes)) || newestFirst(a.item, b.item));
+    const rank = new Map(flat.map((f) => [f.item, searchRelevance(f.item, terms, hashes)]));
+    flat.sort((a, b) => (rank.get(b.item) - rank.get(a.item)) || newestFirst(a.item, b.item));
     const groups = [];
     // Within a group, rank by relevance, then recency.
     for (const spec of SEARCH_GROUPS) {
       const g = byExt.get(spec.ext);
       if (!g) continue;
-      g.items.sort((a, b) => (searchRelevance(b, terms, hashes) - searchRelevance(a, terms, hashes)) || newestFirst(a, b));
+      g.items.sort((a, b) => (rank.get(b) - rank.get(a)) || newestFirst(a, b));
       groups.push(g);
     }
     // Per-field counts over items passing terms + every OTHER active field.
