@@ -35,7 +35,7 @@ type Outcome struct {
 func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	edit, ok := proposalKey(proposalRef)
 	if !ok {
-		return result.Err[Outcome]("INVALID_REF", "proposal ref must be a fully-qualified commit ref")
+		return invalidRef()
 	}
 	ver, err := cache.GetCanonical(edit)
 	if err != nil {
@@ -348,6 +348,11 @@ func outcome[T any](res result.Result[T], ext, canonicalRef string) Result[Outco
 		return result.ErrFrom[Outcome](res.Error)
 	}
 	return result.Ok(Outcome{Ext: ext, CanonicalRef: canonicalRef})
+}
+
+// invalidRef returns the error of a proposal reference that names no proposal.
+func invalidRef() Result[Outcome] {
+	return result.Err[Outcome]("INVALID_REF", "proposal ref must be <url>#commit:<hash> with 12 or more lowercase hex characters in the hash")
 }
 
 // noDelta returns the error a proposal with no acceptable change takes.

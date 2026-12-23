@@ -118,7 +118,7 @@ func TestProposal_errorOfTheLibrary(t *testing.T) {
 	}
 	refuses("ref is not an edit of any canonical", "proposal", "accept", issue)
 	refuses("ref is not a cross-repo proposal", "proposal", "decline", issue)
-	refuses("proposal ref must be a fully-qualified commit ref", "proposal", "accept", "abcdef123456")
+	refuses("proposal ref must be <url>#commit:<hash> with 12 or more lowercase hex characters in the hash", "proposal", "accept", "abcdef123456")
 	refuses("this proposal has already been declined", "proposal", "decline", proposal)
 	mustRunCLI(t, dir, cacheDir, "proposal", "accept", proposal)
 	refuses("this proposal has already been accepted", "proposal", "accept", proposal)

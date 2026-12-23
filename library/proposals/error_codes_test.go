@@ -60,6 +60,18 @@ func TestApply_lookupFailed(t *testing.T) {
 	}
 }
 
+// TestProposal_shortHashIsInvalidRef asserts INVALID_REF with a text that names the 12 lowercase hex characters for a full reference with a short hash or an uppercase hash.
+func TestProposal_shortHashIsInvalidRef(t *testing.T) {
+	setupCache(t)
+	for _, ref := range []string{"https://example.test/alice/fork#commit:abcdef12345@gitmsg/pm", "https://example.test/alice/fork#commit:ABCDEF123456@gitmsg/pm"} {
+		for name, out := range map[string]Result[Outcome]{"Accept": Accept(gitmsg.Workspace{}, ref), "Decline": Decline(gitmsg.Workspace{}, ref)} {
+			if out.Success || out.Error.Code != "INVALID_REF" || !strings.Contains(out.Error.Message, "12 or more lowercase hex") {
+				t.Errorf("%s(%q) = %+v, want INVALID_REF with a text that names 12 lowercase hex characters", name, ref, out.Error)
+			}
+		}
+	}
+}
+
 // TestApply_notAProposal asserts NOT_A_PROPOSAL for a canonical and for a same-repo edit.
 func TestApply_notAProposal(t *testing.T) {
 	setupCache(t)

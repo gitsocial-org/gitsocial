@@ -16,7 +16,7 @@ import (
 func Decline(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	edit, ok := proposalKey(proposalRef)
 	if !ok {
-		return result.Err[Outcome]("INVALID_REF", "proposal ref must be a fully-qualified commit ref")
+		return invalidRef()
 	}
 	ver, err := cache.GetCanonical(edit)
 	if err != nil {
