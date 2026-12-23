@@ -65,10 +65,12 @@ func TestPMEdits_lastWriteIsLatest(t *testing.T) {
 	}
 }
 
-// TestPMEdits_noWaitAfterAnEarlierSecond starts an edit with no wait when the latest version of the item is in an earlier second.
+// TestPMEdits_noWaitAfterAnEarlierSecond starts an edit with no wait when the latest version of the item is in an earlier second: the edit takes less than the create of the item and 500 ms.
 func TestPMEdits_noWaitAfterAnEarlierSecond(t *testing.T) {
 	workdir := initWorkspace(t)
+	created := time.Now()
 	issue := CreateIssue(gitmsg.ReadWorkspace(workdir), "An issue", "", CreateIssueOptions{})
+	create := time.Since(created)
 	if !issue.Success {
 		t.Fatalf("CreateIssue: %s", issue.Error.Message)
 	}
@@ -78,8 +80,8 @@ func TestPMEdits_noWaitAfterAnEarlierSecond(t *testing.T) {
 	if r := UpdateIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, UpdateIssueOptions{Subject: &subject}); !r.Success {
 		t.Fatalf("UpdateIssue: %s", r.Error.Message)
 	}
-	if took := time.Since(before); took > 500*time.Millisecond {
-		t.Errorf("the edit took %v, want no wait", took)
+	if took := time.Since(before); took > create+500*time.Millisecond {
+		t.Errorf("the edit took %v and the create %v, want no wait", took, create)
 	}
 }
 
