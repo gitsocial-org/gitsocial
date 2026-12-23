@@ -318,7 +318,7 @@ func RemoteIsEmpty(workdir, remote string) bool {
 	return refs == ""
 }
 
-// pushTags pushes each local tag to remote with --porcelain and returns how many were new or moved, "=" lines not counted; a remote with no URL is a no-op.
+// pushTags pushes each local tag to remote with --porcelain and returns how many were new or moved, counting only porcelain ref lines; a remote with no URL is a no-op.
 func pushTags(workdir, remote string, dryRun, force bool, t transfer) (int, error) {
 	if git.PushURL(workdir, remote) == "" {
 		return 0, nil
@@ -343,10 +343,11 @@ func pushTags(workdir, remote string, dryRun, force bool, t transfer) (int, erro
 	}
 	count := 0
 	for _, line := range strings.Split(out.Stdout, "\n") {
-		if strings.HasPrefix(line, "=") || strings.HasPrefix(line, "!") {
+		if len(line) < 2 || line[1] != '\t' || line[0] == '=' || line[0] == '!' {
 			continue
 		}
-		if strings.Contains(line, "refs/tags/") {
+		fields := strings.SplitN(line[2:], "\t", 2)
+		if _, to, ok := strings.Cut(fields[0], ":"); ok && len(fields) == 2 && strings.HasPrefix(to, "refs/tags/") {
 			count++
 		}
 	}
