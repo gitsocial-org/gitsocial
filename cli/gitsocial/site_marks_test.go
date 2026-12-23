@@ -359,7 +359,7 @@ func (f *checkForge) FetchCommitVerification(context.Context, string, string, st
 	return f.answer()
 }
 
-// inProcessBucket makes a publishing bucket of the test whose workspace has its origin on the host of the forge, and sets the environment of the bucket in the test process, with no alias of the helper, so an in-process push may only run the site step.
+// inProcessBucket makes a publishing bucket of the test whose workspace has its origin on the host of the forge, and sets the environment of the bucket in the test process, where the helper of a test process fails, so an in-process push may only run the site step.
 func inProcessBucket(t *testing.T, f *checkForge) (string, string, *s3Fixture, []string) {
 	t.Helper()
 	t.Setenv("GITSOCIAL_PERSONAL_REPO", filepath.Join(t.TempDir(), "personal"))

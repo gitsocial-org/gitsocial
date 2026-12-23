@@ -3,6 +3,7 @@ package git
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -99,6 +100,24 @@ func TestGitEnv_noAgentUnderTest(t *testing.T) {
 	for _, underTest := range []bool{false, true} {
 		if got := slices.Contains(gitEnv(environ, underTest), "SSH_AUTH_SOCK=/tmp/agent.sock"); got == underTest {
 			t.Errorf("underTest=%v: the environment has SSH_AUTH_SOCK = %v", underTest, got)
+		}
+	}
+}
+
+// TestGitEnv_noHelperOfATestBinary: under go test the s3 helper alias is a command that fails and no entry names the test binary, which runs its suite and speaks no helper protocol; the product has the alias of its binary.
+func TestGitEnv_noHelperOfATestBinary(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, underTest := range []bool{false, true} {
+		env := gitEnv([]string{"HOME=/home/u"}, underTest)
+		namesBinary := slices.ContainsFunc(env, func(entry string) bool { return strings.Contains(entry, exe) })
+		if namesBinary == underTest {
+			t.Errorf("underTest=%v: an entry names the binary = %v", underTest, namesBinary)
+		}
+		if got := slices.Contains(env, "GIT_CONFIG_VALUE_0=!false"); got != underTest {
+			t.Errorf("underTest=%v: the helper alias is a command that fails = %v", underTest, got)
 		}
 	}
 }

@@ -30,7 +30,7 @@ var gitRedirectEnv = []string{
 	"GIT_NAMESPACE=",
 }
 
-// gitEnv returns the environment of a child git: environ with no redirect variable and no prompt, under go test no global or system config and no SSH agent, then the entries of the call and the s3 helper alias.
+// gitEnv returns the environment of a child git: environ with no redirect variable and no prompt, then the entries of the call and the s3 helper alias; under go test no global or system config, no SSH agent and a helper alias that fails.
 func gitEnv(environ []string, underTest bool, extra ...string) []string {
 	env := make([]string, 0, len(environ)+len(extra)+4)
 	for _, entry := range environ {
@@ -43,6 +43,8 @@ func gitEnv(environ []string, underTest bool, extra ...string) []string {
 	if underTest {
 		env = slices.DeleteFunc(env, func(entry string) bool { return strings.HasPrefix(entry, "SSH_AUTH_SOCK=") })
 		env = append(env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+		// A test binary as the helper runs its suite, so a test process gets a helper that fails.
+		return AppendConfigEnv(append(env, extra...), [2]string{"alias.remote-s3", "!false"})
 	}
 	return envWithS3HelperAlias(append(env, extra...))
 }
