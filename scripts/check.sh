@@ -95,7 +95,8 @@ else
 	rm -f "$GITSOCIAL_COVERDIR"/cov*
 	# The cover flags fill the argument list, so name the packages here.
 	[ ${#TEST_ARGS[@]} -gt 0 ] || TEST_ARGS=(./...)
-	"$root/scripts/test.sh" "${TEST_ARGS[@]}" -coverpkg=./... -coverprofile="$coverdir/coverage.out" || die "go test"
+	# -count=1: a cached test starts no child process, so it writes no child coverage data.
+	"$root/scripts/test.sh" "${TEST_ARGS[@]}" -count=1 -coverpkg=./... -coverprofile="$coverdir/coverage.out" || die "go test"
 	"$root/scripts/coverage.sh" --merge "$coverdir/coverage.out" || die "coverage merge"
 fi
 

@@ -6,7 +6,7 @@ GitSocial tests run through the gate, `scripts/check.sh`, in two tiers, and thro
 
 ## Tiers
 
-`scripts/check.sh` is the gate, in two tiers. `--quick` runs every test except the guarded ones; the pre-push hook runs it on every push that carries code, and skips a push of `gitmsg/*` data alone. Without `--quick`, the gate sets `GITSOCIAL_TEST_FULL=1` so the guarded tests also run, then writes the coverage profile and checks the floors. Run the full tier before merging to `main` and at release.
+`scripts/check.sh` is the gate, in two tiers. `--quick` runs every test except the guarded ones; the pre-push hook runs it on every push that carries code, and skips a push of `gitmsg/*` data alone. Without `--quick`, the gate sets `GITSOCIAL_TEST_FULL=1` so the guarded tests also run, then writes the coverage profile and checks the floors. The full tier runs each test again with `-count=1` and takes no result from the test cache, so each run writes the coverage data of the child processes. Run the full tier before merging to `main` and at release.
 
 | Tier | Command | Runs |
 |---|---|---|
@@ -43,7 +43,7 @@ The full tier runs seven stages, the quick tier the first six.
 | 1 | `scripts/import-graph.sh --check` | an upward import edge missing from `scripts/import-baseline.txt`, a package over 15,000 non-test lines, or a `core` package importing one at or above its tier |
 | 2 | `go vet -tags bench ./...` | a vet finding |
 | 3 | `golangci-lint run --build-tags bench ./...` | a lint finding |
-| 4 | `scripts/test.sh ./...` | a failing test; the full tier adds `-coverpkg=./...` and writes the profile |
+| 4 | `scripts/test.sh ./...` | a failing test; the full tier adds `-count=1` and `-coverpkg=./...` and writes the profile |
 | 5 | `scripts/site-test.sh --unit` | a failing `unit_*` suite of the site app, or no `node` on the PATH; the suites need no fixture, no server and no Chrome |
 | 6 | `scripts/coverage.sh --check` | a package more than 2.0 points under `scripts/coverage-baseline.txt`; the full tier only |
 
@@ -196,7 +196,7 @@ The fixture build needs neither node nor Chrome. It reruns when the site assets,
 
 `scripts/coverage.sh` measures statement-weighted coverage under `-coverpkg=./...`, so a package with no test files of its own still counts. The integration tests of one package also add coverage to the code that they run in other packages. The full tier writes the profile that the floors read; a bare run, one with no arguments, writes the full report.
 
-The CLI tests build their binary with `go build -cover` when `GITSOCIAL_COVERDIR` names a directory, and every child process inherits `GOCOVERDIR`. The coverage of the push verbs, the `TestS3Helper_*` suite and the thin-bucket tests then includes the code that their child processes run, including the s3 remote helper that git starts. `scripts/coverage.sh --merge` converts that data with `go tool covdata textfmt` and appends it to the profile, before the table and the floors are computed from it. The converted `children.out` is kept: a run whose test results come from the test cache uses it again, and a block that the profile does not carry is dropped.
+The CLI tests build their binary with `go build -cover` when `GITSOCIAL_COVERDIR` names a directory, and every child process inherits `GOCOVERDIR`. The coverage of the push verbs, the `TestS3Helper_*` suite and the thin-bucket tests then includes the code that their child processes run, including the s3 remote helper that git starts. `scripts/coverage.sh --merge` converts that data with `go tool covdata textfmt` and appends it to the profile, before the table and the floors are computed from it. The converted `children.out` is kept: a bare `scripts/coverage.sh` run whose test results come from the test cache uses it again, and a block that the profile does not carry is dropped.
 
 ```bash
 scripts/coverage.sh                            # run the suite and write the report
