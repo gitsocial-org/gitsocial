@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 )
@@ -43,5 +44,36 @@ func TestImportAvatars_noRemote(t *testing.T) {
 	storeDir := site.AvatarStoreDir(cacheDir, protocol.NormalizeURL("https://github.com/test/cli-repo.git"))
 	if got, err := os.ReadFile(filepath.Join(storeDir, site.AvatarKey("ada@example.com"))); err != nil || !bytes.Equal(got, body) {
 		t.Errorf("store picture = %d bytes, %v", len(got), err)
+	}
+}
+
+// TestImportAvatars_setFileOfAnotherHost: a set calls no forge, so a URL argument or an origin on a host that is not GitHub stores the picture in the store of that address.
+func TestImportAvatars_setFileOfAnotherHost(t *testing.T) {
+	t.Parallel()
+	path, body := avatarTestPNG(t)
+	for _, tt := range []struct{ origin, argument string }{
+		{"", "https://example.test/owner/repo"},
+		{"git@host.example.test:owner/repo.git", ""},
+	} {
+		dir, cacheDir := initCLITestRepo(t), t.TempDir()
+		args := []string{"import", "avatars", "--set-email", "ada@example.com", "--set-file", path}
+		address := tt.argument
+		if tt.origin != "" {
+			runGit(t, dir, "remote", "set-url", "origin", tt.origin)
+			address = string(gitmsg.ReadWorkspace(dir).Address)
+		} else {
+			args = append(args, tt.argument)
+		}
+		stdout, stderr, code := runCLI(t, dir, cacheDir, args...)
+		if code != 0 {
+			t.Fatalf("import avatars of %s: exit %d\n%s", address, code, stderr)
+		}
+		if !strings.Contains(stdout, "Stored 1 picture") {
+			t.Errorf("output of %s = %q, want the stored count", address, stdout)
+		}
+		storeDir := site.AvatarStoreDir(cacheDir, protocol.NormalizeURL(address))
+		if got, err := os.ReadFile(filepath.Join(storeDir, site.AvatarKey("ada@example.com"))); err != nil || !bytes.Equal(got, body) {
+			t.Errorf("store picture of %s = %d bytes, %v", address, len(got), err)
+		}
 	}
 }

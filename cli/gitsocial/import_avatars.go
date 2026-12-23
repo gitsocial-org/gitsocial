@@ -34,7 +34,7 @@ func newImportAvatarsCmd() *cobra.Command {
 		}
 		repoURL := protocol.NormalizeURL(rawURL)
 		repoInfo := protocol.ParseRepo(string(repoURL))
-		if repoInfo == nil || protocol.DetectHost(string(repoURL)) != protocol.HostGitHub {
+		if setEmail == "" && (repoInfo == nil || protocol.DetectHost(string(repoURL)) != protocol.HostGitHub) {
 			return fmt.Errorf("%s is not a GitHub repository: pass a github.com URL", protocol.WithoutUserInformation(rawURL))
 		}
 		var remoteArgs []string
@@ -60,7 +60,6 @@ func newImportAvatarsCmd() *cobra.Command {
 				return err
 			}
 		}
-		slug := repoInfo.Owner + "/" + repoInfo.Repo
 		opts := importpkg.AvatarOptions{
 			RepoURL:   repoURL,
 			RemoteURL: remoteURL,
@@ -71,7 +70,7 @@ func newImportAvatarsCmd() *cobra.Command {
 			SetFile:   setFile,
 			Source:    "github",
 			Resolve: func(email string, originURLs []string, sha string) (string, error) {
-				return ghimport.AvatarURL(slug, email, originURLs, sha)
+				return ghimport.AvatarURL(repoInfo.Owner+"/"+repoInfo.Repo, email, originURLs, sha)
 			},
 			NoCall: func(email string) bool {
 				_, ok := ghimport.ParseNoreply(email)
@@ -117,6 +116,9 @@ next push to an s3 remote publishes it. Re-running skips an author whose
 picture the store or the bucket holds, and for 30 days an author with no
 picture. A noreply address costs no API call; any other author costs one
 gh api call. At the rate limit the run stops; run it again later.
+
+--set-email with --set-file stores one local picture. It calls no forge,
+so the repository can be on any host.
 
 The run writes:
   <cache>/imports/<repo>.avatars/<key>  one picture per author email
