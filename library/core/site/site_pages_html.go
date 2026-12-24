@@ -1891,8 +1891,18 @@ func sitePageSidebar(base, current string, files bool) []sitePageNavGroup {
 	return groups
 }
 
-// siteXMLEscaper escapes text and attribute content for the sitemap and feed XML.
+// siteXMLEscaper escapes text and attribute content for the sitemap and feed XML; only siteXMLText calls it.
 var siteXMLEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&apos;")
+
+// siteXMLText removes invalid UTF-8 and each character that XML 1.0 forbids, then escapes the text for the sitemap and feed XML.
+func siteXMLText(s string) string {
+	return siteXMLEscaper.Replace(strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\n' || r == '\r' || (r >= 0x20 && r <= 0xD7FF) || (r >= 0xE000 && r <= 0xFFFD) || (r >= 0x10000 && r <= 0x10FFFF) {
+			return r
+		}
+		return -1
+	}, strings.ToValidUTF8(s, "")))
+}
 
 // siteSitemapEntry is one sitemap URL: location, last activity, and the creation sort key.
 type siteSitemapEntry struct {
@@ -1974,7 +1984,7 @@ func renderSiteURLSet(entries []siteSitemapEntry) []byte {
 	var b strings.Builder
 	b.WriteString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n")
 	for _, e := range entries {
-		b.WriteString("<url><loc>" + siteXMLEscaper.Replace(e.loc) + "</loc>")
+		b.WriteString("<url><loc>" + siteXMLText(e.loc) + "</loc>")
 		if e.lastmod != "" {
 			b.WriteString("<lastmod>" + e.lastmod + "</lastmod>")
 		}
@@ -1989,7 +1999,7 @@ func renderSiteSitemapIndex(parts []siteSitemapEntry) []byte {
 	var b strings.Builder
 	b.WriteString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n")
 	for _, p := range parts {
-		b.WriteString("<sitemap><loc>" + siteXMLEscaper.Replace(p.loc) + "</loc>")
+		b.WriteString("<sitemap><loc>" + siteXMLText(p.loc) + "</loc>")
 		if p.lastmod != "" {
 			b.WriteString("<lastmod>" + p.lastmod + "</lastmod>")
 		}
@@ -2094,7 +2104,7 @@ func siteFeedContentHTML(it *sitePageItem) string {
 			if i > 0 {
 				b.WriteString("<br>")
 			}
-			b.WriteString(siteXMLEscaper.Replace(line))
+			b.WriteString(siteXMLText(line))
 		}
 		b.WriteString("</p>")
 	}
@@ -2109,7 +2119,7 @@ func buildSiteFeedEntries(items []*sitePageItem, site sitePageSite) []siteFeedEn
 	entries := make([]siteFeedEntry, 0, len(items))
 	for _, it := range items {
 		subject, _ := protocol.SplitSubjectBody(pageItemBody(it))
-		if subject = siteSubjectText(subject); subject == "" {
+		if subject = siteSubjectText(subject); strings.TrimSpace(siteXMLText(subject)) == "" {
 			subject = sitePageTypeLabel(pageItemType(it))
 		}
 		name, _ := pageDisplayAuthor(it.Msg)
@@ -2137,7 +2147,7 @@ type siteFeedHead struct {
 
 // renderSiteFeed renders one Atom 1.0 feed document; <updated> is the newest entry's activity, not the wall clock.
 func renderSiteFeed(entries []siteFeedEntry, head siteFeedHead) []byte {
-	esc := siteXMLEscaper.Replace
+	esc := siteXMLText
 	rfc3339 := func(ts int64) string { return time.Unix(ts, 0).UTC().Format(time.RFC3339) }
 	var newest int64
 	for _, e := range entries {
