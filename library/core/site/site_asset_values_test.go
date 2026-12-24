@@ -39,7 +39,7 @@ func siteAssetRegexp(t *testing.T, asset, name string) string {
 // TestSiteAssetValues_equalTheGoSource: each constant of the app that copies a Go value has the value of its Go source, and isLFSPointer gives the result of git.IsLFSPointer on the fixture rows that unit_parity.js also reads.
 func TestSiteAssetValues_equalTheGoSource(t *testing.T) {
 	for _, c := range []struct{ js, jsValue, goName, goValue string }{
-		{"HEX_RE in gs-app.js", siteAssetRegexp(t, "gs-app.js", "HEX_RE"), "siteHexRe", siteHexRe.String()},
+		{"HEX_RE in gs-core.js", siteAssetRegexp(t, "gs-core.js", "HEX_RE"), "siteHexRe", siteHexRe.String()},
 		{"SITE_FAVICON_KEY_RE in gs-core.js", siteAssetRegexp(t, "gs-core.js", "SITE_FAVICON_KEY_RE"), "siteImageKeyRe", siteImageKeyRe.String()},
 		{"COMMITS_PAGE_SIZE in gs-core.js", siteAssetConst(t, "gs-core.js", "COMMITS_PAGE_SIZE"), "sitePagesListSize", strconv.Itoa(sitePagesListSize)},
 	} {

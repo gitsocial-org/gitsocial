@@ -6,7 +6,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
 (function () {
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
-  const { COMMIT_VIEW, LIST_EMPTY, deriveBase, ownBase, findForkPull, findRefItem, repoTitle, loadExtItemsAll, loadExtItemsWindow, laneType, newestFirst, hydrateItems, loadForkPulls, loadInteractionCounts, loadFilePages, countsFor, manifestFor, loadSiteCustomization, siteFaviconHref, loadTimelineWindow, completeTimeline, mdSlug, newContext, objectStore, parseRoute, readRefMode, routeTitle, PR_STATES, analyticsView, autoScrollListView, boardView, branchLogView, branchesView, commitsView, compareView, highlightsSettled, loadAvatarManifest, setAvatarKeys, loadMarkChecks, setSiteChecks, setGrammarBase, setRefContext, graphView, codeView, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, issuesBody, milestonesBody, sprintsBody, itemDetail, listDetailView, listsView, memoCard, pagedListView, prCard, releaseCard, renderList, revokeObjectUrls, searchIconEl, searchView, spinner, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, applyIssuesView, beginPlace, placeRows, showPlace, keepPlace, wirePlace, notifyPanel, notifyState, notifyStorage, readNotifyEmail, loadNotifyItems, notifyRun, pickNotifyItems, notifyMessages, showNotifications } = NS;
+  const { COMMIT_VIEW, LIST_EMPTY, deriveBase, ownBase, findForkPull, findRefItem, repoTitle, loadExtItemsAll, loadExtItemsWindow, laneType, newestFirst, hydrateItems, loadForkPulls, loadInteractionCounts, loadFilePages, countsFor, manifestFor, loadSiteCustomization, HEX_RE, siteFaviconHref, loadTimelineWindow, completeTimeline, mdSlug, newContext, objectStore, parseRoute, readRefMode, routeTitle, PR_STATES, analyticsView, autoScrollListView, boardView, branchLogView, branchesView, commitsView, compareView, highlightsSettled, loadAvatarManifest, setAvatarKeys, loadMarkChecks, setSiteChecks, setGrammarBase, setRefContext, graphView, codeView, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, issuesBody, milestonesBody, sprintsBody, itemDetail, listDetailView, listsView, memoCard, pagedListView, prCard, releaseCard, renderList, revokeObjectUrls, searchIconEl, searchView, spinner, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, applyIssuesView, beginPlace, placeRows, showPlace, keepPlace, wirePlace, notifyPanel, notifyState, notifyStorage, readNotifyEmail, loadNotifyItems, notifyRun, pickNotifyItems, notifyMessages, showNotifications } = NS;
 
   // pendingTreeFocus defers focusing the file-tree search until after a Code
   // route renders (when the magnifier is clicked from a non-code view).
@@ -412,11 +412,6 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
     if (parseRoute(location.hash).type === "search") { if (focusSearchInput) focusSearchInput(); return; }
     location.hash = "#/search";
   }
-
-  // HEX_RE mirrors the writer's strict accent validation (site_customization.go):
-  // an accent must be #rgb/#rrggbb. A favicon is checked by siteFaviconHref
-  // (gs-core.js); an invalid value is ignored so a bad config never breaks the page.
-  const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
   // siteName is the site title the header shows and each route title ends with.
   let siteName = "";

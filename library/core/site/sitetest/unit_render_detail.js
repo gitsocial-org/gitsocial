@@ -655,6 +655,10 @@ async function main() {
   ok(text(config).indexOf("Repository configuration") !== -1, "the repository configuration section renders", text(config));
   eq(findClass(config, "config-ext-head").map(textOf), ["social", "pm", "review", "release", "memo"], "every extension gets a config card");
   eq(findClass(config, "meta").map(textOf).filter((t) => t === "defaults").length, 5, "an extension with no pushed config reads as defaults");
+  const accentCtx = Object.assign(GS.newContext("http://seeded/"), { siteCustomization: { accent: "red;background:url(https://example.test/x)", accentDark: "#0a7" } });
+  const siteSection = findClass((await GS.configView(accentCtx))[0], "config-section").find((s) => text(s).indexOf("Site") === 0);
+  const styled = (node, out) => { out = out || []; for (const c of (node && node._children) || []) { if (c && c.nodeType === 1) { if (c.hasAttribute("style")) out.push(c.getAttribute("style")); styled(c, out); } } return out; };
+  eq([styled(siteSection), text(siteSection).indexOf("red;background:url(https://example.test/x)") !== -1], [["background:#0a7"], true], "an accent that is no hex color shows as text with no style, and a hex color gets its swatch");
   const tokenForkCtx = Object.assign(GS.newContext("http://seeded/"), { manifest: Promise.resolve({ "refs/gitmsg/core/forks/111111111111": sha("fa") }) });
   tokenForkCtx.objects.set(sha("fa"), { type: "commit", body: enc.encode("tree " + sha("a1") + "\nauthor Ada <ada@example.com> 1750000000 +0000\n\nhttps://user:tok@example.com/team/fork.git\n") });
   const forkPage = (await GS.configView(tokenForkCtx))[0];
