@@ -21,12 +21,19 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // HYDRATE_CONCURRENCY bounds the body-hydration fan-out; higher than CONCURRENCY, since hydration is a flat list of small reads.
   const HYDRATE_CONCURRENCY = 16;
 
-  // deriveBase returns the absolute directory the repo is served from: the ?base=/?repo= override, then window.__gsBase, then the page's own directory.
+  // deriveBase returns the absolute directory the repo is served from: the ?base=/?repo= override, else ownBase.
   function deriveBase(loc) {
     const params = new URLSearchParams(loc.search || "");
     const override = params.get("base") || params.get("repo");
     if (override) return override.endsWith("/") ? override : override + "/";
-    if (root.__gsBase) return root.__gsBase;
+    return ownBase(loc);
+  }
+
+  // ownBase returns the base with no override: window.__gsBase when it has the origin of the page, else the page's own directory.
+  function ownBase(loc) {
+    let sameOrigin = false;
+    try { sameOrigin = typeof root.__gsBase === "string" && !!root.__gsBase && new URL(root.__gsBase, (loc.origin || "") + (loc.pathname || "/")).origin === loc.origin; } catch { sameOrigin = false; }
+    if (sameOrigin) return root.__gsBase;
     const path = loc.pathname || "/";
     const dir = path.slice(0, path.lastIndexOf("/") + 1);
     return (loc.origin || "") + dir;
@@ -5003,7 +5010,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   function iconColorClass(key) { return ICON_COLOR[key] || ""; }
 
   const core = { loadNotifyItems,
-    deriveBase, repoTitle, fetchBytes, fetchText, fetchRange, inflate, parseLooseObject, objectKey,
+    deriveBase, ownBase, repoTitle, fetchBytes, fetchText, fetchRange, inflate, parseLooseObject, objectKey,
     getObject, getContentObject, getStateObject, getPackedObject, objectStore, STORE_BYTE_BUDGET, STORE_COUNT_BUDGET, STORE_OBJECT_MAX, packNames, bucketIsPacked, packMapShard, packKey, registerForkPack, packIdxOpen, packIdxLookup, packIdxFind, applyDelta, parseCommit, cleanContent, parseGitmsg, resolveRef, resolveHead,
     walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, findRefItem, prSide, mergedHeads, resolveItems, newestFirst, resolveEntry, adoptedOf,
     commitCheck, forgeCheck, setSiteChecks, siteCheck, markChecks, loadMarkChecks, utcDay,

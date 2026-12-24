@@ -362,6 +362,7 @@ Commits pages:
 Page entry:
 
 - A page hands the app its route in `<meta name="gs-route">` and its base in `data-base` on `#gs-page`. `gs-upgrade.js` loads the shell from that base.
+- A `?base=` or `?repo=` parameter changes the base that the app reads the data from, and not the place of the highlighter: `prism.js` and each grammar load from a shell directory of the origin of the page, below the base of `ownBase` in `gs-core.js`. That base is the base of a generated page when it has the origin of the page, else the directory of the page. With no parameter, the two bases are the same (`unit_grammar_base.js`).
 - The page's head script sets the stored theme before the body is parsed and marks `<html>` with `gs-boot`, which hides the page during boot; the front page is not hidden. The script states the theme key and the two route tests inline (`sitePagesBootScript`), because it runs before each asset.
 - Every step of the app start is reversible: a shell asset that fails or hangs, a throw during boot, or a route that does not settle restores the served page and its URL.
 - A `location.hash` that names a route has priority over the page's own route; a bare anchor stays on the page.

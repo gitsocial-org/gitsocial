@@ -15,10 +15,8 @@
      frame-ancestors/report-uri are omitted (ignored in a meta CSP).
      script-src carries 'unsafe-eval' for one sink: the lazy highlighter
      loader (gs-render.js ensurePrism/evalGrammar) runs vendored prism.js and its
-     grammar components, fetched from the bucket, via new Function — a <script
-     src> load would break the cross-bucket override (script-src has no https:),
-     while connect-src allows the fetch. Bucket contents are the trust boundary
-     regardless. -->
+     grammar components, fetched from the shell directory of the page, with
+     new Function. A ?base=/?repo= override does not change that directory. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>gitsocial</title>
 <!-- Favicon: the gitsocial mark (same path as the sidebar/footer logo) inlined as

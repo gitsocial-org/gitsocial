@@ -365,7 +365,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   };
 
   let grammarBase = "";
-  // setGrammarBase records the bucket base URL grammar files load from; "" disables the loader.
+  // setGrammarBase records the shell directory that prism.js and the grammars load from; "" disables the loader.
   function setGrammarBase(base) { grammarBase = base || ""; }
 
   // grammarState caches one load Promise per grammar name.
@@ -400,7 +400,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
           // Set before evaluation: prism-core reads Prism.manual as it initializes.
           window.Prism.manual = true;
         }
-        // Evaluated rather than appended as a script tag: the CSP allows connect-src https: but not script-src https:.
+        // Evaluated rather than appended as a script tag.
         // eslint-disable-next-line no-new-func
         new Function(src)();
         // Bash colors any word on its fixed command lists, arguments too, so `config credentials set` lit `set`.

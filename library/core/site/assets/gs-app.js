@@ -6,7 +6,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
 (function () {
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
-  const { COMMIT_VIEW, LIST_EMPTY, deriveBase, findForkPull, findRefItem, repoTitle, loadExtItemsAll, loadExtItemsWindow, laneType, newestFirst, hydrateItems, loadForkPulls, loadInteractionCounts, loadFilePages, countsFor, manifestFor, loadSiteCustomization, siteFaviconHref, loadTimelineWindow, completeTimeline, mdSlug, newContext, objectStore, parseRoute, readRefMode, routeTitle, PR_STATES, analyticsView, autoScrollListView, boardView, branchLogView, branchesView, commitsView, compareView, highlightsSettled, loadAvatarManifest, setAvatarKeys, loadMarkChecks, setSiteChecks, setGrammarBase, setRefContext, graphView, codeView, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, issuesBody, milestonesBody, sprintsBody, itemDetail, listDetailView, listsView, memoCard, pagedListView, prCard, releaseCard, renderList, revokeObjectUrls, searchIconEl, searchView, spinner, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, applyIssuesView, beginPlace, placeRows, showPlace, keepPlace, wirePlace, notifyPanel, notifyState, notifyStorage, readNotifyEmail, loadNotifyItems, notifyRun, pickNotifyItems, notifyMessages, showNotifications } = NS;
+  const { COMMIT_VIEW, LIST_EMPTY, deriveBase, ownBase, findForkPull, findRefItem, repoTitle, loadExtItemsAll, loadExtItemsWindow, laneType, newestFirst, hydrateItems, loadForkPulls, loadInteractionCounts, loadFilePages, countsFor, manifestFor, loadSiteCustomization, siteFaviconHref, loadTimelineWindow, completeTimeline, mdSlug, newContext, objectStore, parseRoute, readRefMode, routeTitle, PR_STATES, analyticsView, autoScrollListView, boardView, branchLogView, branchesView, commitsView, compareView, highlightsSettled, loadAvatarManifest, setAvatarKeys, loadMarkChecks, setSiteChecks, setGrammarBase, setRefContext, graphView, codeView, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, issuesBody, milestonesBody, sprintsBody, itemDetail, listDetailView, listsView, memoCard, pagedListView, prCard, releaseCard, renderList, revokeObjectUrls, searchIconEl, searchView, spinner, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, applyIssuesView, beginPlace, placeRows, showPlace, keepPlace, wirePlace, notifyPanel, notifyState, notifyStorage, readNotifyEmail, loadNotifyItems, notifyRun, pickNotifyItems, notifyMessages, showNotifications } = NS;
 
   // pendingTreeFocus defers focusing the file-tree search until after a Code
   // route renders (when the magnifier is clicked from a non-code view).
@@ -124,10 +124,8 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
     if (ctx.abort) ctx.abort.abort();
     ctx.abort = typeof AbortController !== "undefined" ? new AbortController() : null;
     ctx.signal = ctx.abort ? ctx.abort.signal : undefined;
-    // Point the grammar loader at this session's bucket base (idempotent), so a
-    // caller that drives route() directly (headless tests) still lazy-loads
-    // grammars from the right place without going through init().
-    if (ctx && ctx.base) setGrammarBase(ctx.base + (window.GS_SHELL || ""));
+    // Point the grammar loader at the shell of the page, so a caller that drives route() directly also lazy-loads grammars.
+    if (ctx && ctx.base) setGrammarBase(ownBase(location) + (window.GS_SHELL || ""));
     setRefContext(ctx);
     // Capture the hash NOW: on an upgraded page, gs-upgrade's syncURL rewrites
     // the URL to a clean (hashless) page URL right after this handler's
@@ -648,9 +646,8 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
     // The page upgrade cleans the URL after this script loads, so the first route takes the hash it seeded now.
     const entryHash = location.hash;
     const ctx = newContext(deriveBase(location));
-    // Grammar files are fetched relative to the bucket base, so tell the render
-    // layer where the site is served from before any code block is highlighted.
-    setGrammarBase(ctx.base + (window.GS_SHELL || ""));
+    // The highlighter loads only from the shell of the page, also with a ?base= override.
+    setGrammarBase(ownBase(location) + (window.GS_SHELL || ""));
     const name = repoTitle(ctx.base);
     // The header names the browsed project by its served directory; a pushed site customization overrides it.
     setDocTitle(name);

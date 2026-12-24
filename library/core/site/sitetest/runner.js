@@ -27,6 +27,7 @@ const DEFAULT = [
   "unit_render_markdown.js",
   "unit_render_cards.js",
   "unit_render_code.js",
+  "unit_grammar_base.js",
   "unit_render_detail.js",
   "unit_parity.js",
   "unit_object_store.js",
