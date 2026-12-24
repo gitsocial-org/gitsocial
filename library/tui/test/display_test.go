@@ -150,3 +150,22 @@ func TestPRDetail_detailReader(t *testing.T) {
 	}
 	assertRendersItem(t, h, tuicore.LocReviewPRDetail(merged.Data[0].ID), "Merged by")
 }
+
+// TestDisplay_carriageReturnOfAnAuthor: an author name with a carriage return shows in the frame with no carriage return.
+func TestDisplay_carriageReturnOfAnAuthor(t *testing.T) {
+	f := SetupFixture(t)
+	configureIdentityPanic(f.Workdir, "Mallory\rForged row", "mallory@example.test")
+	h := New(t, f.Workdir, f.CacheDir)
+	h.SetNavigationSync(true)
+	h.Navigate("/settings")
+	const content = "A post of Mallory"
+	commitOutsidePost(t, f.Workdir, content)
+	h.Navigate("/social/timeline")
+	out := h.Rendered()
+	assertContains(t, out, content)
+	if strings.Contains(out, "\r") {
+		t.Errorf("timeline frame holds a carriage return:\n%q", out)
+	}
+	assertContains(t, out, "Mallory")
+	assertContains(t, out, "Forged row")
+}

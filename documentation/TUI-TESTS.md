@@ -119,6 +119,7 @@ The cache is filled with `client.SyncWorkspace`, workspace first and fork second
 |---|---|---|
 | `smoke_test.go` | `TestSmoke/AllKeysAllViews`, `GlobalShortcuts`, `UnregisteredKeysIgnored` | each view with the keys of its context and one key that nothing binds, then each global shortcut once, on the first view that binds it (86 subtests), with no panic; full tier only |
 | `display_test.go` | `TestDisplay/*`: Timeline, Search, MyRepository, Board, IssuesList, Milestones, Sprints, PRList, ReleasesList, Notifications, Memos, ProjectMemos, MemoDetail, MemoHistory, MemoInherits, Forks, Settings, Site, Cache, Help | seeded content appears on each view |
+| `display_test.go` | `TestDisplay_carriageReturnOfAnAuthor` | an author name with a carriage return shows in the timeline frame with no carriage return, on an isolated fixture |
 | `golden_test.go` | `TestGolden/{timeline,board,issues,milestones,sprints,pr_list,releases,settings,help,memo_personal,memo_session,memo_session_items,memo_inherited,memo_inherits}_120x40` | ANSI-stripped renders against `testdata/*.golden`, each frame also 120 columns wide and 40 lines; the memo goldens have one memo per tier and the inherited source |
 | `golden_test.go` | `TestGolden/LayoutProperties` | each route fits the width and the height at 120x40, 80x24 and 200x60; full tier only |
 | `golden_test.go` | `TestGoldenWidth_rejectsNavOneColumnTooWide` | a navigation row one column too wide fails the check |

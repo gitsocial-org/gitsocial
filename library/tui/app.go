@@ -1668,7 +1668,8 @@ func (m Model) View() tea.View {
 			} else {
 				output = hostView
 			}
-			output = zone.Scan(output)
+			// Remove each carriage return of a value from the frame.
+			output = zone.Scan(strings.ReplaceAll(output, "\r", ""))
 			m.vc.navView = navView
 			m.vc.hostView = hostView
 			m.vc.output = output
