@@ -2,6 +2,7 @@
 package tuicore
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -286,5 +287,124 @@ func TestMarkMentions_urlStaysWhole(t *testing.T) {
 	marked := MarkMentions(subject, Bold, "bob", anchors)
 	if len(anchors.Zones()) != 1 || !strings.Contains(marked, "https://forge.example/@x@y.org/repo") {
 		t.Errorf("marked = %q with %d zones, want one zone and the url whole", marked, len(anchors.Zones()))
+	}
+}
+
+// tuiHyperlinkRe matches the open and the close of a hyperlink that the TUI itself writes for a url of a body.
+var tuiHyperlinkRe = regexp.MustCompile(`\x1b\[38;5;\d+;4m\x1b\]8;;[^\x07]*\x07|\x1b\]8;;\x07\x1b\[39;24m`)
+
+// TestRenderMarkdown_bodyWithAnEscapeSequence: a control character or a numeric reference to one in a body does not stop the render and does not reach the frame.
+func TestRenderMarkdown_bodyWithAnEscapeSequence(t *testing.T) {
+	cases := []struct{ name, body, want string }{
+		{"osc8", "Intro\n\n\x1b]8;;mailto:mallory@example.test\x07text\x1b]8;;\x07\n\nmore", "text"},
+		{"hexReference", "a &#x1b;]8;;https://evil.test&#x7;click here", "here"},
+		{"decimalReference", "Intro\n\n&#27;]8;;http://x.test&#7;text&#27;]8;;&#7;\n\nmore", "text"},
+		{"referenceInInlineCode", "Intro\n\n`&#27;]8;;http://x.test&#7;text&#27;]8;;&#7;`\n\nmore", "text"},
+		{"carriageReturnAndBackspace", "plain &#13;over &#8;&#8;", "over"},
+		{"sgrReference", "&#27;[31mred", "red"},
+		{"upperHexAndZeros", "Intro\n\n&#X0001B;]8;;http://x.test&#x07;text\n\nmore", "text"},
+		{"octalOfGoldmark", "Intro\n\n&#033;]8;;http://x.test&#007;text\n\nmore", "text"},
+		{"c1Reference", "a &#155;31mred", "red"},
+		{"joinAfterTheCharacterFilter", "Intro\n\n&#2\x1b7;]8;;http://x.test&#\x077;text\n\nmore", "text"},
+		{"joinAfterAReference", "Intro\n\n&#&#27;27;]8;;http://x.test&#&#7;7;text\n\nmore", "text"},
+	}
+	for _, c := range cases {
+		renders := map[string]func() string{
+			"RenderMarkdownWithAnchors": func() string { return RenderMarkdownWithAnchors(c.body, 80, NewAnchorCollector("t", -1)) },
+			"RenderMarkdown":            func() string { return RenderMarkdown(c.body, 80) },
+			"RenderCard": func() string {
+				card := Card{Header: CardHeader{Title: "Mallory"}, Content: CardContent{Text: c.body}}
+				return RenderCard(card, CardOptions{Width: 80, WrapWidth: 79, MaxLines: -1, Markdown: true, Bold: true})
+			},
+		}
+		for name, render := range renders {
+			t.Run(c.name+"/"+name, func(t *testing.T) {
+				var out string
+				func() {
+					defer func() {
+						if r := recover(); r != nil {
+							t.Fatalf("render panicked: %v", r)
+						}
+					}()
+					out = render()
+				}()
+				ownLinks := tuiHyperlinkRe.ReplaceAllString(out, "")
+				for _, bad := range []string{"\x1b]", "\x07", "\r", "\b", "\x1b[31mred", "\u009b"} {
+					if strings.Contains(ownLinks, bad) {
+						t.Errorf("render = %q, want no %q of the body", out, bad)
+					}
+				}
+				if !strings.Contains(out, c.want) {
+					t.Errorf("render = %q, want %q of the body", out, c.want)
+				}
+			})
+		}
+	}
+}
+
+// TestWithoutControlReferences_keepsLineFeedAndTab: a reference to a control goes in each form that goldmark reads, and a reference to a line feed or a tab stays.
+func TestWithoutControlReferences_keepsLineFeedAndTab(t *testing.T) {
+	cases := map[string]string{
+		"a&#27;b":             "ab",
+		"a&#x1b;b&#X1B;c":     "abc",
+		"a&#0000027;b":        "ab",
+		"a&#00000027;b":       "a&#00000027;b",
+		"a&#033;b":            "ab",
+		"a&#x0000001b;b":      "ab",
+		"a&#127;b&#x9f;c":     "abc",
+		"a&#&#27;27;b":        "ab",
+		"a&#10;b&#9;c&#x0a;":  "a&#10;b&#9;c&#x0a;",
+		"a&#27b &#160; &amp;": "a&#27b &#160; &amp;",
+	}
+	for in, want := range cases {
+		if got := withoutControlReferences(in); got != want {
+			t.Errorf("withoutControlReferences(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestCachedGlamourRender_panicIsAnError: a panic of the renderer gives an error and no cached row.
+func TestCachedGlamourRender_panicIsAnError(t *testing.T) {
+	out, err := cachedGlamourRender(nil, 'p', "body of the panic test")
+	if err == nil {
+		t.Fatalf("cachedGlamourRender with a nil renderer = %q, want an error", out)
+	}
+	if _, cached := currentTheme.glamourCache["pbody of the panic test"]; cached {
+		t.Error("the failed render is in the cache")
+	}
+}
+
+// TestExtractContentLinks_controlInsideAToken: a body with a control inside a mention, a ref or a url lists each link that its render marks, with and without Markdown.
+func TestExtractContentLinks_controlInsideAToken(t *testing.T) {
+	bodies := []string{
+		"ask @alice@exa\x07mple.test about #commit:abc\x1bdef123456",
+		"see https://exa\x1bmple.test/a\x07b",
+		"ask @alice@exa&#27;mple.test",
+	}
+	for _, body := range bodies {
+		links := ExtractContentLinks(body, "", "")
+		renders := map[string]func(*AnchorCollector){
+			"RenderMarkdownWithAnchors": func(a *AnchorCollector) { RenderMarkdownWithAnchors(body, 80, a) },
+			"RenderCardMarkdown": func(a *AnchorCollector) {
+				RenderCard(Card{Content: CardContent{Text: body}}, CardOptions{Width: 80, WrapWidth: 79, MaxLines: -1, Markdown: true, Anchors: a})
+			},
+			"RenderCardPlain": func(a *AnchorCollector) {
+				RenderCard(Card{Content: CardContent{Text: body}}, CardOptions{Width: 80, WrapWidth: 79, MaxLines: -1, Anchors: a})
+			},
+		}
+		for name, render := range renders {
+			anchors := NewAnchorCollector("t", -1)
+			render(anchors)
+			zones := anchors.Zones()
+			if len(zones) == 0 || len(zones) != len(links) {
+				t.Errorf("%s(%q) marks %d links and ExtractContentLinks lists %d, want equal and not 0", name, body, len(zones), len(links))
+				continue
+			}
+			for i, zone := range zones {
+				if zone.Location.Key() != links[i].Location.Key() {
+					t.Errorf("%s(%q): mark %d = %+v, link %d = %+v, want the same location", name, body, i, zone.Location, i, links[i].Location)
+				}
+			}
+		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -38,16 +39,23 @@ var (
 	htmlImgAltRe = regexp.MustCompile(`alt=["']([^"']+)["']`)
 	// Email styling
 	emailStyle = lipgloss.NewStyle().Foreground(accentEmail)
+	// Matches a numeric character reference in the forms that goldmark decodes
+	numericRefRe = regexp.MustCompile(`&#(?:[xX]([0-9a-fA-F]+)|([0-9]{1,7}));`)
 )
 
 // cachedGlamourRender calls renderer.Render with caching. variant identifies the renderer ("n" or "m").
-func cachedGlamourRender(renderer *glamour.TermRenderer, variant byte, input string) (string, error) {
+func cachedGlamourRender(renderer *glamour.TermRenderer, variant byte, input string) (rendered string, err error) {
 	key := string(variant) + input
 	cache := currentTheme.glamourCache
 	if cached, ok := cache[key]; ok {
 		return cached, nil
 	}
-	rendered, err := renderer.Render(input)
+	defer func() {
+		if r := recover(); r != nil {
+			rendered, err = "", fmt.Errorf("render markdown: %v", r)
+		}
+	}()
+	rendered, err = renderer.Render(input)
 	if err != nil {
 		return "", err
 	}
@@ -318,8 +326,8 @@ func restoreMentions(content string, mentions []string, anchors *AnchorCollector
 }
 
 // ExtractContentLinks lists the links of a body in the order its render marks them: images, markdown links, urls and refs, mentions; a relative path resolves against the repository when one is given.
-func ExtractContentLinks(text string, repoURL protocol.RepoID, branch string) []CardLink {
-	_, tokens := extractBodyTokens(text)
+func ExtractContentLinks(body string, repoURL protocol.RepoID, branch string) []CardLink {
+	_, tokens := extractBodyTokens(safeBody(body))
 	links := make([]CardLink, 0, len(tokens.images)+len(tokens.links)+len(tokens.urls)+len(tokens.mentions))
 	for _, img := range tokens.images {
 		label := "IMAGE"
@@ -588,21 +596,25 @@ func renderGlamour(renderer *glamour.TermRenderer, variant byte, text string, wr
 }
 
 // RenderMarkdown renders text with markdown formatting, math, email colorization, and word wrapping.
-func RenderMarkdown(text string, wrapWidth int) string {
-	return renderGlamour(currentTheme.markdown, 'n', text, wrapWidth, false, bodyTokens{}, nil)
+func RenderMarkdown(body string, wrapWidth int) string {
+	return renderGlamour(currentTheme.markdown, 'n', safeBody(body), wrapWidth, false, bodyTokens{}, nil)
 }
 
 // RenderMarkdownWithAnchors renders markdown text with its links, refs and mentions zone-marked, in the order of ExtractContentLinks.
-func RenderMarkdownWithAnchors(text string, wrapWidth int, anchors *AnchorCollector) string {
-	text, tokens := extractBodyTokens(text)
-	return renderGlamour(currentTheme.markdown, 'n', text, wrapWidth, false, tokens, anchors)
+func RenderMarkdownWithAnchors(body string, wrapWidth int, anchors *AnchorCollector) string {
+	body, tokens := extractBodyTokens(safeBody(body))
+	return renderGlamour(currentTheme.markdown, 'n', body, wrapWidth, false, tokens, anchors)
 }
 
 // renderContent renders the card content with optional truncation
 func renderContent(content CardContent, selectionBar string, iconPad string, opts CardOptions) string {
 	var str strings.Builder
 
-	text := strings.TrimSpace(content.Text)
+	body := content.Text
+	if !opts.Raw {
+		body = safeBody(body)
+	}
+	text := strings.TrimSpace(body)
 
 	// The tokens come out before glamour, which would mangle them, and go back in as marked links
 	var tokens bodyTokens
@@ -681,6 +693,48 @@ func renderContent(content CardContent, selectionBar string, iconPad string, opt
 	}
 
 	return str.String()
+}
+
+// safeBody returns a body with no control character and no numeric reference to one, other than a line feed and a tab: the text that each body render and ExtractContentLinks read.
+func safeBody(body string) string {
+	return withoutControlReferences(text.WithoutControls(body))
+}
+
+// withoutControlReferences removes each numeric reference that goldmark decodes to a control character other than a line feed and a tab, again until none is left.
+func withoutControlReferences(s string) string {
+	for {
+		out := numericRefRe.ReplaceAllStringFunc(s, func(ref string) string {
+			if isControl(numericRefRune(ref)) {
+				return ""
+			}
+			return ref
+		})
+		if out == s {
+			return out
+		}
+		s = out
+	}
+}
+
+// numericRefRune returns the rune that goldmark gives a numeric reference: a decimal reference is read with base 0, so a leading zero reads as octal.
+func numericRefRune(ref string) rune {
+	m := numericRefRe.FindStringSubmatch(ref)
+	var v uint64
+	if m[1] != "" {
+		v, _ = strconv.ParseUint(m[1], 16, 32)
+	} else {
+		v, _ = strconv.ParseUint(m[2], 0, 32)
+	}
+	r := rune(v)
+	if r == 0 || !utf8.ValidRune(r) {
+		return utf8.RuneError
+	}
+	return r
+}
+
+// isControl reports whether r is a C0 control, DEL or a C1 control other than a line feed and a tab.
+func isControl(r rune) bool {
+	return r != '\n' && r != '\t' && unicode.Is(unicode.Cc, r)
 }
 
 // escapeEmailAutolinks escapes <email@domain> patterns to prevent CommonMark autolink parsing.
