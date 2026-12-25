@@ -1665,8 +1665,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   const SANITIZE_DROP = new Set(["script", "style", "iframe", "object", "embed", "link", "meta", "noscript", "template", "svg", "math", "form", "input", "button", "textarea", "select", "title", "head", "base", "frame", "frameset", "applet"]);
   const SANITIZE_ATTRS = new Set(["align", "alt", "title", "width", "height", "src", "href", "open"]);
 
-  // hrefOk accepts absolute web, mailto, in-page and root-relative hrefs.
-  function hrefOk(v) { return /^(https?:|mailto:|#|\/)/i.test(v || ""); }
+  // hrefOk accepts absolute web, mailto, in-page and root-relative hrefs; a / followed by / or \ names another host.
+  function hrefOk(v) { return /^(https?:|mailto:|#|\/(?![\/\\\t\n\r]))/i.test(v || ""); }
 
   // relativeTarget resolves a bare-relative href to its repo path, its fragment slug and its in-site file route, or null.
   function relativeTarget(raw, mdctx) {
@@ -1685,12 +1685,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   function targetPageHref(t, mdctx) {
     const page = filePageHref(mdctx.ctx, t.path, mdctx.branch);
     return page ? page + (t.slug ? "#md-" + t.slug : "") : null;
-  }
-
-  // relativeHref resolves a bare-relative href to the page of its document, a section as #md-<slug>, else to its in-site file route.
-  function relativeHref(raw, mdctx) {
-    const t = relativeTarget(raw, mdctx);
-    return t ? (targetPageHref(t, mdctx) || t.route) : "";
   }
 
   // setLinkHref sets an anchor's href from a markdown href; a page URL keeps its file route in data-route for an in-app click.
@@ -5235,6 +5229,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   }
 
 
-  Object.assign(NS, { shareURL, LIST_HEADINGS, LIST_EMPTY, routeTitle, headingRow, DIFF_FILE_CAP, PR_DIFF_NOTICE, isGeneratedFile, REF_LINK_RE, MENTION_RE, notificationText, safeLine, newItemPhrase, notifyPanel, notifyState, notifyStorage, readNotifyEmail, notifyRun, pickNotifyItems, notifyMessages, showNotifications, RELEASE_DETAIL_SKIP, trailerRows, FORK_DIFF_NOTICE, forkDiffSection, diffSection, diffStatusLabel, hunkHeadText, prDiffNotice, listHeading, analyticsView, mdSlug, authorEl, embeddedQuotes, missingParentQuote, authorAvatar, setAvatarKeys, avatarInitials, avatarHue, AVATAR_HUES, countHead, autoScrollListView, boardView, boardBody, branchLogView, branchesView, commitsView, compareView, enrichDetail, ensureGrammar, ensurePrism, feedbackCard, feedbackFileRef, highlightsSettled, setGrammarBase, setRefContext, chipEl, highlightTo, langForPath, langForFence, graphView, headTagLink, codeSidebarTarget, codeView, commitCard, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, icon, iconEl, issuesBody, milestonesBody, sprintsBody, MILESTONE_STATES, SPRINT_STATES, itemDetail, listDetailView, listMemberRow, listsView, memoCard, metaRow, mountTree, openFullscreen, pagedListView, prCard, PR_STATES, releaseCard, renderInline, renderList, renderMarkdown, relativeHref, renderCommitBody, revokeObjectUrls, sanitizeInert, searchIconEl, searchResultCard, searchView, setView, spinner, subjectBody, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, navFeaturesOff, listLink, applyIssuesView, readPlaces, writePlace, placeOf, placeY, beginPlace, placeRows, showPlace, keepPlace, wirePlace });
+  Object.assign(NS, { shareURL, LIST_HEADINGS, LIST_EMPTY, routeTitle, headingRow, DIFF_FILE_CAP, PR_DIFF_NOTICE, isGeneratedFile, REF_LINK_RE, MENTION_RE, notificationText, safeLine, newItemPhrase, notifyPanel, notifyState, notifyStorage, readNotifyEmail, notifyRun, pickNotifyItems, notifyMessages, showNotifications, RELEASE_DETAIL_SKIP, trailerRows, FORK_DIFF_NOTICE, forkDiffSection, diffSection, diffStatusLabel, hunkHeadText, prDiffNotice, listHeading, analyticsView, mdSlug, authorEl, embeddedQuotes, missingParentQuote, authorAvatar, setAvatarKeys, avatarInitials, avatarHue, AVATAR_HUES, countHead, autoScrollListView, boardView, boardBody, branchLogView, branchesView, commitsView, compareView, enrichDetail, ensureGrammar, ensurePrism, feedbackCard, feedbackFileRef, highlightsSettled, setGrammarBase, setRefContext, chipEl, highlightTo, langForPath, langForFence, graphView, headTagLink, codeSidebarTarget, codeView, commitCard, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, icon, iconEl, issuesBody, milestonesBody, sprintsBody, MILESTONE_STATES, SPRINT_STATES, itemDetail, listDetailView, listMemberRow, listsView, memoCard, metaRow, mountTree, openFullscreen, pagedListView, prCard, PR_STATES, releaseCard, renderInline, renderList, renderMarkdown, renderCommitBody, revokeObjectUrls, sanitizeInert, searchIconEl, searchResultCard, searchView, setView, spinner, subjectBody, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, navFeaturesOff, listLink, applyIssuesView, readPlaces, writePlace, placeOf, placeY, beginPlace, placeRows, showPlace, keepPlace, wirePlace });
   if (typeof module !== "undefined" && module.exports) module.exports = NS;
 })();

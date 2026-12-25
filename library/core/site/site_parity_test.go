@@ -2002,7 +2002,7 @@ func TestParityCountChips(t *testing.T) {
 	}
 }
 
-// TestParityMarkdownLinks asserts siteMDHref gives a relative link the href the app's relativeHref gives, against the fixture unit_parity.js also asserts.
+// TestParityMarkdownLinks asserts siteMDHref gives a link the href that the markdown render of the app gives, against the fixture unit_parity.js also asserts.
 func TestParityMarkdownLinks(t *testing.T) {
 	l := loadParityFixtures(t).MarkdownLinks
 	if len(l.Cases) == 0 {

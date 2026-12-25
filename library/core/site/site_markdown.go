@@ -113,7 +113,7 @@ var (
 	siteMDInTagRE     = regexp.MustCompile(`^<(/?)([a-zA-Z][a-zA-Z0-9]*)((?:\s[^<>]*)?)(/?)>`)
 	siteMDBareURLRE   = regexp.MustCompile(`^https?://[^\s<>)]+`)
 	siteMDSchemeRE    = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]*:`)
-	siteMDHrefOKRE    = regexp.MustCompile(`(?i)^(https?:|mailto:|#|/)`)
+	siteMDHrefOKRE    = regexp.MustCompile(`(?i)^(https?:|mailto:|#|/([^/\\\t\n\r]|$))`)
 	siteMDAdmonRE     = regexp.MustCompile(`^:::(note|tip|info|warning|danger|caution)(?:\s+(.*))?$`)
 	siteMDSlugDropRE  = regexp.MustCompile(`[^\w\s-]`)
 	siteMDSlugSpaceRE = regexp.MustCompile(`\s+`)
@@ -756,7 +756,8 @@ func siteMDHref(raw string, ctx siteMarkdownContext) string {
 	if siteMDHrefOKRE.MatchString(raw) {
 		return raw
 	}
-	if ctx.AppBase == "" || ctx.Branch == "" || siteMDSchemeRE.MatchString(raw) || strings.HasPrefix(raw, "//") {
+	// A root path that siteMDHrefOKRE refuses starts with // or /\ and names another host.
+	if ctx.AppBase == "" || ctx.Branch == "" || siteMDSchemeRE.MatchString(raw) || strings.HasPrefix(raw, "/") {
 		return ""
 	}
 	path, frag, _ := strings.Cut(raw, "#")
