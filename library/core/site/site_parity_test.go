@@ -14,6 +14,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"html"
 	"maps"
 	"os"
 	"os/exec"
@@ -414,6 +415,7 @@ type parityFixtures struct {
 	RouteTitles    []parityRouteTitleCase                `json:"routeTitles"`
 	TreeIcons      []parityTreeIconCase                  `json:"treeIcons"`
 	MarkdownLinks  parityMarkdownLinks                   `json:"markdownLinks"`
+	MarkdownImages []parityMarkdownImageCase             `json:"markdownImages"`
 	TypeGlyphs     []struct{ Type, State, Glyph string } `json:"typeGlyphs"`
 	LFSPointers    []struct {
 		Name, Text string
@@ -501,6 +503,13 @@ type parityMarkdownLinks struct {
 		Raw    string `json:"raw"`
 		Expect string `json:"expect"`
 	} `json:"cases"`
+}
+
+// parityMarkdownImageCase is one markdown body and the src and referrerpolicy of each image that has one of the two.
+type parityMarkdownImageCase struct {
+	Name   string   `json:"name"`
+	Source string   `json:"source"`
+	Expect []string `json:"expect"`
 }
 
 // parityTreeIconCase is one root entry and the icon key and hue class both renderers give it.
@@ -2022,6 +2031,34 @@ func TestParityMarkdownLinks(t *testing.T) {
 			}
 			if got := siteMDHref(c.Raw, ctx); got != want {
 				t.Errorf("siteMDHref(%q) = %q, want %q", c.Raw, got, want)
+			}
+		})
+	}
+}
+
+// TestParityMarkdownImages asserts the page gives each image of a markdown body the src and the referrerpolicy that the app gives, against the fixture unit_parity.js also asserts.
+func TestParityMarkdownImages(t *testing.T) {
+	cases := loadParityFixtures(t).MarkdownImages
+	if len(cases) == 0 {
+		t.Fatal("no markdown image cases in parity fixtures")
+	}
+	img := regexp.MustCompile(`<img\b[^>]*>`)
+	attr := func(tag, name string) string {
+		if m := regexp.MustCompile(`\s` + name + `="([^"]*)"`).FindStringSubmatch(tag); m != nil {
+			return html.UnescapeString(m[1])
+		}
+		return ""
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			got := []string{}
+			for _, tag := range img.FindAllString(renderSiteMarkdown(c.Source, siteMarkdownContext{}), -1) {
+				if src, policy := attr(tag, "src"), attr(tag, "referrerpolicy"); src != "" || policy != "" {
+					got = append(got, src+"|"+policy)
+				}
+			}
+			if !slices.Equal(got, c.Expect) {
+				t.Errorf("got %q, want %q", got, c.Expect)
 			}
 		})
 	}

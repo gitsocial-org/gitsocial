@@ -436,6 +436,12 @@ console.log("=== parity invariant: the href of a markdown link ===");
   }
 }
 
+console.log("=== parity invariant: the src and the referrer policy of a markdown image ===");
+for (const c of FIX.markdownImages) {
+  const imgs = global.__shim.findTag(GS.renderMarkdown(c.source), "img").filter((n) => n.getAttribute("src") || n.getAttribute("referrerpolicy"));
+  eq(imgs.map((n) => (n.getAttribute("src") || "") + "|" + (n.getAttribute("referrerpolicy") || "")).join(","), c.expect.join(","), c.name);
+}
+
 console.log("=== parity invariant: notification text ===");
 for (const c of FIX.notificationTexts) {
   const got = GS.notificationText(c.type, c.actor, c.repo, c.subject, c.excerpt, c.phrase, c.glyph);

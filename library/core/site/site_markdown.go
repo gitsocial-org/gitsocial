@@ -787,7 +787,7 @@ func siteMDHref(raw string, ctx siteMarkdownContext) string {
 	return ref
 }
 
-// siteMDImageHTML renders an image: an absolute https src becomes a real lazy-loaded <img>, and anything else degrades to its alt text.
+// siteMDImageHTML renders an image: an absolute https src becomes a real lazy-loaded <img> that sends no referrer, and anything else degrades to its alt text.
 func siteMDImageHTML(src, alt, extraAttrs string) string {
 	if !strings.HasPrefix(strings.ToLower(src), "https://") {
 		return html.EscapeString(alt)
@@ -796,7 +796,7 @@ func siteMDImageHTML(src, alt, extraAttrs string) string {
 	if alt != "" {
 		out += ` alt="` + html.EscapeString(alt) + `"`
 	}
-	return out + extraAttrs + ` loading="lazy">`
+	return out + extraAttrs + ` loading="lazy" referrerpolicy="no-referrer">`
 }
 
 // ---- Raw HTML: lex, then rebuild against the allowlist ----

@@ -1697,11 +1697,11 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     if (page) a.setAttribute("data-route", t.route);
   }
 
-  // applyImgSrc keeps an absolute https src, defers a relative path to resolveImages, and drops every other scheme.
+  // applyImgSrc keeps an absolute https src with no referrer, defers a relative path to resolveImages, and drops every other scheme.
   function applyImgSrc(img, rawSrc, alt, mdctx) {
     if (alt) img.setAttribute("alt", alt);
     if (!rawSrc) return;
-    if (/^https:\/\//i.test(rawSrc)) { img.setAttribute("src", rawSrc); return; }
+    if (/^https:\/\//i.test(rawSrc)) { img.setAttribute("src", rawSrc); img.setAttribute("referrerpolicy", "no-referrer"); return; }
     if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(rawSrc) || rawSrc.startsWith("//")) return;
     if (mdctx && mdctx.ctx) {
       img.setAttribute("data-gs-src", rawSrc);
