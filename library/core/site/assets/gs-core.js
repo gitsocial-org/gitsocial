@@ -21,19 +21,23 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // HYDRATE_CONCURRENCY bounds the body-hydration fan-out; higher than CONCURRENCY, since hydration is a flat list of small reads.
   const HYDRATE_CONCURRENCY = 16;
 
-  // deriveBase returns the absolute directory the repo is served from: the ?base=/?repo= override, else ownBase.
+  // deriveBase returns the directory the repo is served from: a ?base=/?repo= override of the origin of the page, else ownBase; resolveBase in gs-upgrade.js has the same rule.
   function deriveBase(loc) {
     const params = new URLSearchParams(loc.search || "");
     const override = params.get("base") || params.get("repo");
-    if (override) return override.endsWith("/") ? override : override + "/";
+    const base = override && !override.endsWith("/") ? override + "/" : override;
+    if (onPageOrigin(base, loc)) return base;
     return ownBase(loc);
+  }
+
+  // onPageOrigin reports whether a value resolves, against the address of the page, to the origin of the page.
+  function onPageOrigin(value, loc) {
+    try { return typeof value === "string" && !!value && new URL(value, (loc.origin || "") + (loc.pathname || "/")).origin === loc.origin; } catch { return false; }
   }
 
   // ownBase returns the base with no override: window.__gsBase when it has the origin of the page, else the page's own directory.
   function ownBase(loc) {
-    let sameOrigin = false;
-    try { sameOrigin = typeof root.__gsBase === "string" && !!root.__gsBase && new URL(root.__gsBase, (loc.origin || "") + (loc.pathname || "/")).origin === loc.origin; } catch { sameOrigin = false; }
-    if (sameOrigin) return root.__gsBase;
+    if (onPageOrigin(root.__gsBase, loc)) return root.__gsBase;
     const path = loc.pathname || "/";
     const dir = path.slice(0, path.lastIndexOf("/") + 1);
     return (loc.origin || "") + dir;

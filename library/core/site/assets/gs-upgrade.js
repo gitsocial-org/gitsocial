@@ -39,13 +39,15 @@
     return (m && m.getAttribute("content")) || "";
   }
 
-  // resolveBase returns the absolute artifact base: the ?base=/?repo= override, else the mount's data-base resolved against the page URL.
+  // resolveBase returns the artifact base: a ?base=/?repo= override of the origin of the page, else the mount's data-base resolved against the page URL; deriveBase in gs-core.js has the same rule.
   function resolveBase() {
     try {
-      const params = new URLSearchParams(window.location.search || "");
+      const loc = window.location;
+      const params = new URLSearchParams(loc.search || "");
       const override = params.get("base") || params.get("repo");
-      if (override) return override.endsWith("/") ? override : override + "/";
-    } catch (e) { /* malformed query — fall through to data-base */ }
+      const base = override && !override.endsWith("/") ? override + "/" : override;
+      if (base && new URL(base, (loc.origin || "") + (loc.pathname || "/")).origin === loc.origin) return base;
+    } catch (e) { /* a malformed query or override falls through to data-base */ }
     const mount = document.getElementById("gs-page");
     const rel = (mount && mount.getAttribute("data-base")) || "./";
     let abs = new URL(rel, window.location.href).href;
@@ -550,7 +552,7 @@
   // Under CommonJS the file is a pure library for the sitetest boot suite: it exports these helpers and does not auto-boot.
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      pageURLForHash: pageURLForHash, hashForPath: hashForPath,
+      resolveBase: resolveBase, pageURLForHash: pageURLForHash, hashForPath: hashForPath,
       entryURLForHash: entryURLForHash, overrideQuery: overrideQuery,
       routeAnchor: routeAnchor, entryFor: entryFor,
       syncURL: syncURL, wireNav: wireNav, wireFilePages: wireFilePages, wireItemPages: wireItemPages, boot: boot,

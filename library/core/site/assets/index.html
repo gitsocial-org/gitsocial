@@ -9,8 +9,8 @@
      the inline <style> and <script> blocks below; img-src allows https: (the
      sanitizer's absolute-badge parity) plus blob:/data: (in-bucket image object
      URLs); media-src allows blob: for inline <video> playback of in-bucket video
-     object URLs (the file view's mp4/webm blobs); connect-src allows https: so
-     the ?base=/?repo= cross-bucket override keeps working.
+     object URLs (the file view's mp4/webm blobs); connect-src allows https:,
+     and the app ignores a ?base=/?repo= override of another origin.
      object-src/base-uri/form-action are locked down.
      frame-ancestors/report-uri are omitted (ignored in a meta CSP).
      script-src carries 'unsafe-eval' for one sink: the lazy highlighter
