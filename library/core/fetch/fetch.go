@@ -24,7 +24,10 @@ type Stats struct {
 	Repositories int
 	Items        int
 	Errors       []Error
-	Clones       map[protocol.RepoID]string // the clone directory of each repository whose rows a workspace of the cache writes
+	Clones       map[protocol.RepoID]string         // the clone directory of each repository whose rows a workspace of the cache writes
+	Waiting      map[protocol.RepoID]cache.NoAnswer // the fact of each remote that the pass did not ask
+	Answered     []protocol.RepoID                  `json:"-"` // each remote whose fetch succeeded
+	Unanswered   map[protocol.RepoID]string         `json:"-"` // the error of each remote whose transfer failed
 }
 
 // Error records a per-repository fetch failure.
@@ -37,6 +40,7 @@ type Error struct {
 type Options struct {
 	Parallel         int
 	FetchAllBranches bool
+	NoWait           bool // asks also a remote that did not answer before
 	OnProgress       func(repoURL protocol.RepoID, processed, total int)
 	WorkspaceSyncs   []WorkspaceSyncFunc // the workspace sync of each extension; with none, the caller's sync ingests the workspace
 }
@@ -108,6 +112,7 @@ func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHo
 			}
 			runHooks(ws, hooks, ws.Dir, originURL, "*")
 			stats.Repositories++
+			stats.Answered = append(stats.Answered, originURL)
 		}
 	}
 
@@ -133,6 +138,7 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 	ws, originURL, wsStats := SyncWorkspaceOrigin(ws, opts, hooks)
 	stats.Items += wsStats.Items
 	stats.Repositories += wsStats.Repositories
+	stats.Answered = wsStats.Answered
 
 	repos = DedupeRepos(repos)
 
@@ -144,6 +150,7 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, opts.Parallel)
+	facts := readNoAnswers()
 
 	// One worker fetches each store, so two members of one identity do not make or fetch its store together.
 	for _, group := range groupByIdentity(repos) {
@@ -156,6 +163,13 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 		go func(group []RepoInfo) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			if repoURL := group[0].URL; !opts.NoWait && memberWaits(ws, cacheDir, repoURL, facts) {
+				log.Debug("wait for a remote that does not answer", "repo", repoURL)
+				mu.Lock()
+				stats.Waiting = withEntry(stats.Waiting, repoURL, facts[repoURL])
+				mu.Unlock()
+				return
+			}
 			for _, r := range group {
 				// Every repo here comes from a list, so it takes the followed path.
 				count, cloneDir, err := fetchRepository(ws, cacheDir, r.URL, r.Address, true, r.Branch, true, "", "", processors, hooks)
@@ -166,14 +180,15 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 				switch {
 				case err != nil:
 					log.Warn("fetch failed", "repo", r.URL, "error", err)
-					stats.Errors = append(stats.Errors, repositoryError(r.URL, err))
+					stats = addError(stats, r.URL, err)
 				case cloneDir != "":
-					stats.Clones = addClone(stats.Clones, r.URL, cloneDir)
+					stats.Clones = withEntry(stats.Clones, r.URL, cloneDir)
 				default:
 					log.Debug("fetched repo", "repo", r.URL, "items", count)
 					stats.Repositories++
+					stats = addAnswered(stats, r.URL, facts)
 				}
-				processed := stats.Repositories + len(stats.Errors) + len(stats.Clones)
+				processed := stats.Repositories + len(stats.Errors) + len(stats.Clones) + len(stats.Waiting)
 				mu.Unlock()
 
 				if opts.OnProgress != nil {
@@ -199,15 +214,6 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 
 	log.Info("fetch complete", "repos", stats.Repositories, "items", stats.Items, "errors", len(stats.Errors), "duration_ms", time.Since(start).Milliseconds())
 	return ws, result.Ok(stats)
-}
-
-// addClone records the clone directory of a repository in a map of clones, and makes the map when it is nil.
-func addClone(clones map[protocol.RepoID]string, repoURL protocol.RepoID, cloneDir string) map[protocol.RepoID]string {
-	if clones == nil {
-		clones = map[protocol.RepoID]string{}
-	}
-	clones[repoURL] = cloneDir
-	return clones
 }
 
 // StoreDir returns the directory that holds the objects of an identity: its clone when a workspace of the cache writes its rows, else its store.
@@ -238,9 +244,10 @@ func FetchRepository(ws gitmsg.Workspace, cacheDir string, address protocol.Addr
 		return result.ErrWithDetails[Stats]("FETCH_ERROR", "fetch repository", err)
 	}
 	if cloneDir != "" {
-		return result.Ok(Stats{Clones: addClone(nil, repoURL, cloneDir)})
+		return result.Ok(Stats{Clones: withEntry(nil, repoURL, cloneDir)})
 	}
 
+	clearNoAnswer(repoURL)
 	return result.Ok(Stats{
 		Repositories: 1,
 		Items:        count,
@@ -259,7 +266,7 @@ func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir string, address protocol
 		return result.ErrWithDetails[Stats]("FETCH_ERROR", "fetch repository", err)
 	}
 	if cloneDir != "" {
-		return result.Ok(Stats{Clones: addClone(nil, repoURL, cloneDir)})
+		return result.Ok(Stats{Clones: withEntry(nil, repoURL, cloneDir)})
 	}
 
 	return result.Ok(Stats{
@@ -319,7 +326,7 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 				// A transport that refuses a shallow request, such as dumb http, still gives the new commits to a plain fetch.
 				log.Warn("unshallow fetch failed, fetching the new commits only", "url", repoURL, "error", err)
 				if err := storage.FetchRepository(storageDir, branch, nil); err != nil {
-					fetchErr = fmt.Errorf("fetch shallow store: %w: %w", errNoAnswer, err)
+					fetchErr = fmt.Errorf("fetch shallow store: %w: %w", errNoAnswer, transferError{err})
 				}
 			}
 			if shallow, err = storage.IsShallow(storageDir); err != nil {
@@ -328,12 +335,12 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 		case !meta.HasCommits:
 			// A plain fetch keeps a complete store complete, so the stale mark reads the full history.
 			if err := storage.FetchRepository(storageDir, branch, nil); err != nil {
-				fetchErr = fmt.Errorf("fetch full: %w", err)
+				fetchErr = fmt.Errorf("fetch full: %w", transferError{err})
 			}
 		default:
 			// A plain fetch of a complete store brings only the new objects, and the store stays complete.
 			if err := storage.FetchRepository(storageDir, branch, nil); err != nil {
-				fetchErr = fmt.Errorf("fetch: %w: %w", errNoAnswer, err)
+				fetchErr = fmt.Errorf("fetch: %w: %w", errNoAnswer, transferError{err})
 			}
 			since = sinceWithOverlap(meta.NewestCommitTime)
 		}

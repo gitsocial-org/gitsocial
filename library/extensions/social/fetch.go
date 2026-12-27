@@ -20,6 +20,7 @@ type FetchOptions struct {
 	ListID           string
 	Parallel         int
 	FetchAllBranches bool
+	NoWait           bool // asks also a remote that did not answer before
 	ExtraProcessors  []fetch.CommitProcessor
 	ExtraHooks       []fetch.PostFetchHook
 	WorkspaceSyncs   []fetch.WorkspaceSyncFunc
@@ -60,6 +61,7 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) (gitmsg.Wor
 	coreOpts := &fetch.Options{
 		Parallel:         opts.Parallel,
 		FetchAllBranches: opts.FetchAllBranches,
+		NoWait:           opts.NoWait,
 		OnProgress:       opts.OnProgress,
 		WorkspaceSyncs:   opts.WorkspaceSyncs,
 	}

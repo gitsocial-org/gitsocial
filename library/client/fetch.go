@@ -2,6 +2,9 @@
 package client
 
 import (
+	"maps"
+	"slices"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -20,6 +23,7 @@ type FetchOptions struct {
 	ListID           string
 	Parallel         int
 	FetchAllBranches bool
+	NoWait           bool // asks also a remote that did not answer before
 	OnProgress       func(repoURL protocol.RepoID, processed, total int)
 }
 
@@ -29,12 +33,14 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts FetchOptions) (gitmsg.Work
 		ListID:           opts.ListID,
 		Parallel:         opts.Parallel,
 		FetchAllBranches: opts.FetchAllBranches,
+		NoWait:           opts.NoWait,
 		ExtraProcessors:  extraProcessors(),
 		ExtraHooks:       review.PostFetchHooks(),
 		WorkspaceSyncs:   WorkspaceSyncs(),
 		OnProgress:       opts.OnProgress,
 	})
 	forkStats := FetchForks(ws, cacheDir)
+	recordNoAnswers(ws, result.Data, forkStats)
 	if err := SyncWorkspace(ws); err != nil {
 		log.Debug("workspace sync failed", "error", err)
 	}
@@ -42,6 +48,25 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts FetchOptions) (gitmsg.Work
 		log.Debug("memo tier sync failed", "error", err)
 	}
 	return ws, result, forkStats
+}
+
+// recordNoAnswers records each remote whose transfer failed in the member pass or the fork pass of one fetch and that answered in neither; with no answer of any remote it records none, because the network of the machine can be down.
+func recordNoAnswers(ws gitmsg.Workspace, members, forks fetch.Stats) {
+	answered := slices.Concat(members.Answered, forks.Answered)
+	if len(answered) == 0 {
+		return
+	}
+	failed := map[protocol.RepoID]string{}
+	maps.Copy(failed, forks.Unanswered)
+	maps.Copy(failed, members.Unanswered)
+	for repoURL, errorText := range failed {
+		if slices.Contains(answered, repoURL) {
+			continue
+		}
+		if err := cache.RecordNoAnswer(repoURL, errorText, ws.Now); err != nil {
+			log.Warn("record a remote that does not answer", "repo", repoURL, "error", err)
+		}
+	}
 }
 
 // FetchRepository fetches one repository's history from its address with every processor and hook.

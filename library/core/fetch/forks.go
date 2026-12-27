@@ -91,7 +91,7 @@ func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []protocol.RepoID
 				stats.Errors = append(stats.Errors, repositoryError(url, fetchErr))
 				missingObject = missingObject || storage.IsMissingObjectError(fetchErr)
 			case cloneDir != "":
-				stats.Clones = addClone(stats.Clones, url, cloneDir)
+				stats.Clones = withEntry(stats.Clones, url, cloneDir)
 			default:
 				stats.Items += count
 			}
