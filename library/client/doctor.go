@@ -3,10 +3,14 @@ package client
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
@@ -34,6 +38,9 @@ func Doctor(ws gitmsg.Workspace, cacheDir string) []DoctorCheck {
 		checkUser(ws),
 		checkSigning(ws),
 		checkConfig(ws),
+		checkCredentials(ws),
+		checkPushRemote(ws),
+		checkCache(cacheDir),
 	)
 }
 
@@ -87,6 +94,80 @@ func checkConfig(ws gitmsg.Workspace) []DoctorCheck {
 		return problems
 	}
 	return []DoctorCheck{{Check: "config", Status: DoctorOK, Result: "initialized: " + namesOrNone(initialized) + "; not initialized: " + namesOrNone(absent) + "; personal repository: " + personal}}
+}
+
+// checkCredentials reports each remote with an s3 push URL and no key pair, and a credentials file or an s3 address that cannot be read.
+func checkCredentials(ws gitmsg.Workspace) []DoctorCheck {
+	remotes, err := git.ListRemotes(ws.Dir)
+	if err != nil {
+		return []DoctorCheck{{Check: "credentials", Status: DoctorError, Result: errorLine(err)}}
+	}
+	remotes = slices.DeleteFunc(remotes, func(r git.Remote) bool { return !strings.HasPrefix(r.PushURL, "s3://") })
+	if len(remotes) == 0 {
+		return []DoctorCheck{{Check: "credentials", Status: DoctorOK, Result: "no s3 remote"}}
+	}
+	pushed, _ := git.ResolvePushRemotes(ws.Dir)
+	names := make([]string, 0, len(remotes))
+	var problems []DoctorCheck
+	var fileErr error
+	for _, r := range remotes {
+		names = append(names, r.Name)
+		host, _, _, err := objstore.ParseS3URL(r.PushURL)
+		if err != nil {
+			problems = append(problems, DoctorCheck{Check: "credentials", Subject: r.Name, Status: DoctorError, Result: errorLine(err)})
+			continue
+		}
+		if fileErr != nil || objstore.HasCredentials(host) {
+			continue
+		}
+		if _, fileErr = objstore.ReadCredentialsFile(); fileErr != nil {
+			problems = append(problems, DoctorCheck{Check: "credentials", Subject: "credentials.json", Status: DoctorError, Result: errorLine(fileErr)})
+			continue
+		}
+		problem := DoctorCheck{Check: "credentials", Subject: r.Name, Status: DoctorWarning, Result: "no key pair for " + host + ": a push to " + r.Name + " fails", Repair: "gitsocial config credentials set " + r.Name}
+		if slices.Contains(pushed, r.Name) {
+			problem.Status, problem.Result = DoctorError, "no key pair for "+host+": gitsocial push fails"
+		}
+		problems = append(problems, problem)
+	}
+	if len(problems) > 0 {
+		return problems
+	}
+	return []DoctorCheck{{Check: "credentials", Status: DoctorOK, Result: "a key pair for each s3 remote: " + strings.Join(names, ", ")}}
+}
+
+// checkPushRemote reports the remotes of a default push, and a choice of them that the user did not make.
+func checkPushRemote(ws gitmsg.Workspace) []DoctorCheck {
+	if remotes, err := git.ListRemotes(ws.Dir); err == nil && len(remotes) == 0 {
+		return []DoctorCheck{{Check: "push-remote", Status: DoctorOK, Result: "no remote"}}
+	}
+	names, resolution := git.ResolvePushRemotes(ws.Dir)
+	check := DoctorCheck{Check: "push-remote", Status: DoctorOK, Result: strings.Join(names, " ")}
+	problem := map[git.PushResolution]string{
+		git.PushStale:     "gitsocial.pushRemote names no remote of this repository",
+		git.PushAmbiguous: "more than one s3 remote and no default",
+	}[resolution]
+	if problem != "" {
+		check.Status, check.Result, check.Repair = DoctorWarning, problem+": a push goes to "+check.Result, "gitsocial remote default <name>"
+	}
+	return []DoctorCheck{check}
+}
+
+// checkCache reports the place, the size and the counts of the cache.
+func checkCache(cacheDir string) []DoctorCheck {
+	stats, err := cache.GetStatsLite(cacheDir)
+	if err != nil {
+		return []DoctorCheck{{Check: "cache", Status: DoctorWarning, Result: errorLine(err)}}
+	}
+	return []DoctorCheck{{Check: "cache", Status: DoctorOK, Result: fmt.Sprintf("%s, %s, %s, %s", stats.Location, cache.FormatBytes(stats.DbSizeBytes), counted(stats.Items, "item", "items"), counted(stats.Repositories, "repository", "repositories"))}}
+}
+
+// counted returns a count with its noun.
+func counted(n int, one, more string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, more)
 }
 
 // namesOrNone joins names with a comma, or gives none for no name.

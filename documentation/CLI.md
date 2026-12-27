@@ -71,7 +71,11 @@ Each check gives one line, `<mark> <check>: <result>`. A check of more than one 
     repair: git config user.email <email>
 ✓ signing: skipped, no user.email
 ✓ config: initialized: social, pm; not initialized: core, review, release, memo; personal repository: yes
-1 error, 0 warnings
+! credentials: archive: no key pair for s3.example.com: a push to archive fails
+    repair: gitsocial config credentials set archive
+✓ push-remote: origin
+✓ cache: /home/ada/.cache/gitsocial, 4.2MB, 1200 items, 3 repositories
+1 error, 1 warning
 ```
 
 | Check | Reads | Problem |
@@ -79,6 +83,11 @@ Each check gives one line, `<mark> <check>: <result>`. A check of more than one 
 | `user` | `user.email` of the git config | error: no email |
 | `signing` | `commit.gpgsign`, and a test signature when it is on | error: the test signature fails, with the text of git; skipped with no `user.email` |
 | `config` | the config refs of `core`, `social`, `pm`, `review`, `release` and `memo`, and the config of the personal repository | error: a ref that cannot be read, with the subject `<extension>` or `personal`; the repair is in [config](#gitsocial-config) |
+| `credentials` | the key pair for the host of each remote whose push URL is an s3 URL | error: a remote of a default `gitsocial push` has no key pair, a host has no key pair and `credentials.json` cannot be read, or an s3 URL is not valid; warning: another such remote has no key pair |
+| `push-remote` | the remotes of a default `gitsocial push` | warning: `gitsocial.pushRemote` names no remote, or there is more than one s3 remote and no default |
+| `cache` | the location, the size of `cache.db`, the items and the cached repositories | none: a count that cannot be read is 0 |
+
+A `credentials.json` that other users can read gives no entry, and its one line goes to stderr.
 
 | Status | Mark | Exit code |
 |---|---|---|
@@ -102,6 +111,11 @@ With `--json`, the document is `{"checks": [...]}`, with the entries in the orde
 | Each check gives one entry or more, also with no problem, in the order of the table | `TestDoctor_eachCheckHasALine` |
 | The signing check writes its test signature only when `commit.gpgsign` is on and `user.email` is set | `TestDoctor_userAndSigning`, `TestDoctor_signingNeedsTheUser` |
 | A config ref that cannot be read is an error that names the ref, and a ref that does not exist is `not initialized` and no problem | `TestDoctor_configCheck` |
+| A remote with an s3 push URL and no key pair is an error when a default `gitsocial push` reaches it, else a warning; a remote whose push URL is not s3 gives no entry | `TestDoctor_credentialsSeverity`, `TestDoctor_credentialsOnlyOfThePushURL` |
+| `credentials.json` that cannot be read is an error only when a host has no key pair of the environment | `TestDoctor_credentialsSeverity`, `TestDoctor_credentialsOfTheEnvironment` |
+| `config credentials` reads the host of a remote from its s3 push URL, else from its fetch URL, with one read of the remotes | `TestCredentialHost` |
+| The remotes of a default push are named, a stale or ambiguous default is a warning, and a repository with no remote is `no remote` | `TestDoctor_pushRemote` |
+| The cache check gives the location, the size and the counts | `TestDoctor_cache` |
 | The exit code is 1 with an error and 0 with only `ok` and warnings, also with `--json` | `TestDoctorCmd_exitCode`, `TestPrintDoctor_lines` |
 
 Known limits:
@@ -110,6 +124,7 @@ Known limits:
 - A cache that cannot be opened stops `doctor` before its first check, with the error line of each other command; for a damaged file, delete the cache directory.
 - `doctor` of a newer binary makes an older cache new, as each command does, and then shows no remote that does not answer until a fetch learns it again.
 - The signing check can take the git timeout, 30 seconds or `fetch.timeout`, and one second more, and a hardware key or a graphical pinentry can ask for an action.
+- With a key pair in the environment, `credentials` passes for each host, also when `credentials.json` cannot be read; a wrong key pair passes also, because `doctor` sends no request.
 
 ### gitsocial fetch
 

@@ -192,7 +192,7 @@ func TestDoctor_eachCheckHasALine(t *testing.T) {
 			t.Errorf("entry of a workspace with no problem = %+v, want an ok result alone", c)
 		}
 	}
-	if want := []string{"user", "signing", "config"}; !slices.Equal(names, want) {
+	if want := []string{"user", "signing", "config", "credentials", "push-remote", "cache"}; !slices.Equal(names, want) {
 		t.Errorf("checks = %v, want %v", names, want)
 	}
 }
@@ -254,5 +254,125 @@ func TestDoctor_configCheck(t *testing.T) {
 		if got[i].Status != DoctorError || !strings.HasPrefix(got[i].Result, ref+" holds no JSON object: ") || got[i].Repair != "" {
 			t.Errorf("entry %d = %+v, want an error that names %s", i, got[i], ref)
 		}
+	}
+}
+
+// TestDoctor_credentialsSeverity: an s3 remote with no key pair is an error when a default push reaches it and a warning when not, by the host of its push URL; a remote whose push URL is not s3 gives no entry, also with an s3 fetch URL and as the push remote; an address that ParseS3URL refuses and a credentials file that does not parse are errors, and the file gives one entry in place of those of the hosts with no key pair.
+func TestDoctor_credentialsSeverity(t *testing.T) {
+	dir, cacheDir := doctorWorkspace(t)
+	entry := func(subject, status, result, repair string) DoctorCheck {
+		return DoctorCheck{Check: "credentials", Subject: subject, Status: status, Result: result, Repair: repair}
+	}
+	path := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "gitsocial", "credentials.json")
+	damageFile := func() {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustGitIn(t, dir, "remote", "add", "forge", "https://forge.example.test/o/r")
+	damageFile()
+	wantChecks(t, "no s3 remote", doctorChecks(dir, cacheDir, "credentials"), entry("", DoctorOK, "no s3 remote", ""))
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	mustGitIn(t, dir, "remote", "add", "bucket", "https://bucket.example.test")
+	mustGitIn(t, dir, "remote", "set-url", "--push", "bucket", "s3://push.example.test/b/r")
+	mustGitIn(t, dir, "remote", "add", "reader", "s3://fetch.example.test/b/r")
+	mustGitIn(t, dir, "remote", "set-url", "--push", "reader", "https://forge.example.test/o/r")
+	mustGitIn(t, dir, "remote", "add", "second", "s3://second.example.test/b/r")
+	mustGitIn(t, dir, "config", "gitsocial.pushRemote", "bucket")
+	noKeys := []DoctorCheck{
+		entry("bucket", DoctorError, "no key pair for push.example.test: gitsocial push fails", "gitsocial config credentials set bucket"),
+		entry("second", DoctorWarning, "no key pair for second.example.test: a push to second fails", "gitsocial config credentials set second"),
+	}
+	wantChecks(t, "no key pair", doctorChecks(dir, cacheDir, "credentials"), noKeys...)
+	pair := objstore.Credential{AccessKey: "a", SecretKey: "s"}
+	if err := objstore.WriteCredentialsFile(map[string]objstore.Credential{"push.example.test": pair}); err != nil {
+		t.Fatal(err)
+	}
+	wantChecks(t, "one key pair", doctorChecks(dir, cacheDir, "credentials"), noKeys[1])
+	if err := objstore.WriteCredentialsFile(map[string]objstore.Credential{"push.example.test": pair, "second.example.test": pair}); err != nil {
+		t.Fatal(err)
+	}
+	wantChecks(t, "each key pair", doctorChecks(dir, cacheDir, "credentials"), entry("", DoctorOK, "a key pair for each s3 remote: bucket, second", ""))
+	mustGitIn(t, dir, "remote", "add", "wrong", "s3://user:token@wrong.example.test/b?region=x")
+	wantChecks(t, "a refused address", doctorChecks(dir, cacheDir, "credentials"), entry("wrong", DoctorError, "s3 URLs take no parameters: s3://wrong.example.test/b?region=x", ""))
+	damageFile()
+	got := doctorChecks(dir, cacheDir, "credentials")
+	if len(got) != 2 || got[0].Subject != "credentials.json" || got[0].Status != DoctorError || !strings.HasPrefix(got[0].Result, "parse "+path+": ") || got[0].Repair != "" || got[1].Subject != "wrong" {
+		t.Errorf("a file that does not parse = %+v, want one error of credentials.json and the refused address", got)
+	}
+}
+
+// TestDoctor_credentialsOnlyOfThePushURL: a push remote with an s3 fetch URL and a local push URL needs no key pair.
+func TestDoctor_credentialsOnlyOfThePushURL(t *testing.T) {
+	dir, cacheDir := doctorWorkspace(t)
+	mustGitIn(t, dir, "remote", "add", "reader", "s3://fetch.example.test/b/r")
+	mustGitIn(t, dir, "remote", "set-url", "--push", "reader", bareWithCommit(t))
+	mustGitIn(t, dir, "config", "gitsocial.pushRemote", "reader")
+	wantChecks(t, "a local push URL", doctorChecks(dir, cacheDir, "credentials"), DoctorCheck{Check: "credentials", Status: DoctorOK, Result: "no s3 remote"})
+}
+
+// TestDoctor_credentialsOfTheEnvironment: a key pair in the environment is a key pair for each s3 remote, also with a credentials file that does not parse.
+func TestDoctor_credentialsOfTheEnvironment(t *testing.T) {
+	dir, cacheDir := doctorWorkspace(t)
+	mustGitIn(t, dir, "remote", "add", "bucket", "s3://bucket.example.test/b/r")
+	t.Setenv("GITSOCIAL_S3_ACCESS_KEY", "a")
+	t.Setenv("GITSOCIAL_S3_SECRET_KEY", "s")
+	want := DoctorCheck{Check: "credentials", Status: DoctorOK, Result: "a key pair for each s3 remote: bucket"}
+	wantChecks(t, "a pair of the environment", doctorChecks(dir, cacheDir, "credentials"), want)
+	path := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "gitsocial", "credentials.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wantChecks(t, "a pair of the environment and a damaged file", doctorChecks(dir, cacheDir, "credentials"), want)
+}
+
+// TestDoctor_pushRemote: the push-remote check names the remotes of a default push, and is a warning with the repair for a configured name that is no remote and for two s3 remotes with no default; with no remote it is ok for each push state.
+func TestDoctor_pushRemote(t *testing.T) {
+	dir, cacheDir := doctorWorkspace(t)
+	entry := func(status, result, repair string) DoctorCheck {
+		return DoctorCheck{Check: "push-remote", Status: status, Result: result, Repair: repair}
+	}
+	const repair = "gitsocial remote default <name>"
+	wantChecks(t, "no remote", doctorChecks(dir, cacheDir, "push-remote"), entry(DoctorOK, "no remote", ""))
+	mustGitIn(t, dir, "config", "gitsocial.pushRemote", "gone")
+	wantChecks(t, "no remote and a stale name", doctorChecks(dir, cacheDir, "push-remote"), entry(DoctorOK, "no remote", ""))
+	mustGitIn(t, dir, "config", "--unset-all", "gitsocial.pushRemote")
+	mustGitIn(t, dir, "remote", "add", "origin", "https://forge.example.test/o/r")
+	wantChecks(t, "origin", doctorChecks(dir, cacheDir, "push-remote"), entry(DoctorOK, "origin", ""))
+	mustGitIn(t, dir, "config", "gitsocial.pushRemote", "gone")
+	wantChecks(t, "stale", doctorChecks(dir, cacheDir, "push-remote"), entry(DoctorWarning, "gitsocial.pushRemote names no remote of this repository: a push goes to origin", repair))
+	mustGitIn(t, dir, "config", "--unset-all", "gitsocial.pushRemote")
+	mustGitIn(t, dir, "remote", "add", "second", "s3://second.example.test/b/r")
+	mustGitIn(t, dir, "remote", "add", "first", "s3://first.example.test/b/r")
+	wantChecks(t, "ambiguous", doctorChecks(dir, cacheDir, "push-remote"), entry(DoctorWarning, "more than one s3 remote and no default: a push goes to first", repair))
+	if err := git.SetConfiguredPushRemotes(dir, []string{"second", "first"}); err != nil {
+		t.Fatal(err)
+	}
+	wantChecks(t, "configured", doctorChecks(dir, cacheDir, "push-remote"), entry(DoctorOK, "second first", ""))
+}
+
+// TestDoctor_cache: the cache check gives the location, the size of cache.db, the items and the repositories.
+func TestDoctor_cache(t *testing.T) {
+	dir, cacheDir := doctorWorkspace(t)
+	if err := cache.InsertCommits([]cache.Commit{{Hash: "aaaaaaaaaaaa", RepoURL: "https://member.example.test/o/r", Branch: "main", AuthorEmail: "ada@example.com", Message: "text", Timestamp: listTestTime}}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(cacheDir, "cache.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, counts := range []string{"1 item, 1 repository", "1 item, 2 repositories"} {
+		if err := os.MkdirAll(filepath.Join(cacheDir, "repositories", fmt.Sprint(i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		wantChecks(t, "cache", doctorChecks(dir, cacheDir, "cache"), DoctorCheck{Check: "cache", Status: DoctorOK, Result: cacheDir + ", " + cache.FormatBytes(info.Size()) + ", " + counts})
 	}
 }

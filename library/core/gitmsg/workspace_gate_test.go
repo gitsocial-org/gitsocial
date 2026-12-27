@@ -236,6 +236,9 @@ func readerAllowed() map[string]string {
 		"library/extensions/review.findRemoteForURL git.ListRemotes":  "the name of the git remote of a URL that is not the origin",
 		"library/extensions/social.RepositoryAddress git.ListRemotes": "the URL of the git remote of an identity that is not the origin or a fork",
 		"library/client.AllRemotes git.ListRemotes":                   "the name of each git remote, the targets of a push to all",
+		"library/client.CredentialHost git.ListRemotes":               "the URLs of the remote that a user names",
+		"library/client.checkCredentials git.ListRemotes":             "each remote with an s3 push URL, whose host needs a key pair",
+		"library/client.checkPushRemote git.ListRemotes":              "whether the repository has a remote",
 		"cli/gitsocial.findMatchingS3Remote git.ListRemotes":          "the git remote of an s3 identity that the mirror gives",
 		"cli/gitsocial.pickFreeRemoteName git.ListRemotes":            "the names of the git remotes, so that a new remote gets a free name",
 	}

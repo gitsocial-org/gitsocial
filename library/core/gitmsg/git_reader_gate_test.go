@@ -90,7 +90,6 @@ func TestLibrary_oneRemoteReader(t *testing.T) {
 func TestLibrary_fetchURLReaders(t *testing.T) {
 	want := []string{
 		"cli/gitsocial/clone.go:ensureWorkspaceS3Alias RemoteURL",
-		"cli/gitsocial/credentials.go:resolveCredentialHost RemoteURL",
 		"cli/gitsocial/mirror.go:findMatchingS3Remote ListRemotes",
 		"cli/gitsocial/mirror.go:pickFreeRemoteName ListRemotes",
 		"cli/gitsocial/mirror.go:s3PushRemotes RemoteURL",
@@ -99,6 +98,9 @@ func TestLibrary_fetchURLReaders(t *testing.T) {
 		"cli/gitsocial/remote.go:newRemoteDefaultCmd RemoteURL",
 		"cli/gitsocial/review.go:printUpstreamHint RemoteURL",
 		"cli/gitsocial/status.go:getRemoteURL RemoteURL",
+		"library/client/credential_host.go:CredentialHost ListRemotes",
+		"library/client/doctor.go:checkCredentials ListRemotes",
+		"library/client/doctor.go:checkPushRemote ListRemotes",
 		"library/client/push.go:AllRemotes ListRemotes",
 		"library/core/site/site_workspace_config.go:SetRemoteSiteOverride RemoteURL",
 		"library/extensions/memo/sessions.go:hasRemote RemoteURL",

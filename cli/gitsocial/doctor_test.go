@@ -30,8 +30,14 @@ func TestDoctorCmd_exitCode(t *testing.T) {
 		statuses := map[string]bool{}
 		for _, c := range report.Checks {
 			statuses[c.Status] = true
-			if !strings.Contains(out, c.Result) {
-				t.Errorf("%s: the text output has no %q\n%s", label, c.Result, out)
+			want := c.Check + ": " + c.Result
+			if c.Check == "cache" { // the size can grow between two runs
+				want = c.Check + ": " + cacheDir
+			} else if c.Subject != "" {
+				want = c.Check + ": " + c.Subject + ": " + c.Result
+			}
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: the text output has no %q\n%s", label, want, out)
 			}
 		}
 		if code != wantCode || errOut != "" || jsonDocuments(t, jsonOut) != 1 || len(statuses) != len(wantStatuses) {
@@ -44,6 +50,9 @@ func TestDoctorCmd_exitCode(t *testing.T) {
 		}
 	}
 	check("no problem", ExitSuccess, "No problems found", client.DoctorOK)
+	runGit(t, dir, "config", "gitsocial.pushRemote", "gone")
+	check("a warning", ExitSuccess, "0 errors, 1 warning", client.DoctorOK, client.DoctorWarning)
+	runGit(t, dir, "config", "--unset", "gitsocial.pushRemote")
 	mustRunCLI(t, dir, cacheDir, "pm", "init")
 	damageConfig(t, dir, "pm")
 	check("an error", ExitError, "1 error, 0 warnings", client.DoctorOK, client.DoctorError)

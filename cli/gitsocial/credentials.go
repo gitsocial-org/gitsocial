@@ -11,7 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 )
 
@@ -40,32 +40,6 @@ keys to:
 	return cmd
 }
 
-// resolveCredentialHost maps a remote name, s3:// URL, or bare endpoint host to
-// the credentials-file key (the endpoint host of an s3 push URL, else of the fetch URL).
-func resolveCredentialHost(workdir, arg string) (string, error) {
-	target := arg
-	if pushURL := git.PushURL(workdir, arg); strings.HasPrefix(pushURL, "s3://") {
-		target = pushURL
-	} else if url := git.RemoteURL(workdir, arg); url != "" {
-		target = url
-	}
-	if strings.HasPrefix(target, "s3://") {
-		host, _, _, err := objstore.ParseS3URL(target)
-		if err != nil {
-			return "", fmt.Errorf("resolve endpoint host: %w", err)
-		}
-		return host, nil
-	}
-	if target != arg {
-		return "", fmt.Errorf("remote %q is %s, not an s3 remote", arg, target)
-	}
-	host := strings.ToLower(strings.TrimSpace(arg))
-	if host == "" || strings.ContainsAny(host, "/ ") {
-		return "", fmt.Errorf("not a remote name or endpoint host: %q", arg)
-	}
-	return host, nil
-}
-
 // maskKey shortens a key for listing: first 4 chars plus an ellipsis.
 func maskKey(key string) string {
 	if len(key) <= 4 {
@@ -92,7 +66,7 @@ The file is written with 0600 permissions.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			host, err := resolveCredentialHost(cfg.WorkDir, args[0])
+			host, err := client.CredentialHost(cfg.Workspace, args[0])
 			if err != nil {
 				PrintError(cmd, err.Error())
 				return exit(ExitError)
@@ -184,7 +158,7 @@ a bare endpoint host, the key that set stores.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			host, err := resolveCredentialHost(cfg.WorkDir, args[0])
+			host, err := client.CredentialHost(cfg.Workspace, args[0])
 			if err != nil {
 				PrintError(cmd, err.Error())
 				return exit(ExitError)
