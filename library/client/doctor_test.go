@@ -21,6 +21,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
+	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
@@ -192,7 +193,7 @@ func TestDoctor_eachCheckHasALine(t *testing.T) {
 			t.Errorf("entry of a workspace with no problem = %+v, want an ok result alone", c)
 		}
 	}
-	if want := []string{"user", "signing", "config", "credentials", "push-remote", "cache"}; !slices.Equal(names, want) {
+	if want := []string{"user", "signing", "config", "credentials", "push-remote", "cache", "remotes"}; !slices.Equal(names, want) {
 		t.Errorf("checks = %v, want %v", names, want)
 	}
 }
@@ -375,4 +376,53 @@ func TestDoctor_cache(t *testing.T) {
 		}
 		wantChecks(t, "cache", doctorChecks(dir, cacheDir, "cache"), DoctorCheck{Check: "cache", Status: DoctorOK, Result: cacheDir + ", " + cache.FormatBytes(info.Size()) + ", " + counts})
 	}
+}
+
+// TestDoctor_remotesOnlyOfRegistrations: a fact gives a warning only for a registered fork or a member of a live list, in the order of the identities, with its kinds and the command that removes each; with no such fact the check counts the unique identities, and a failed read of the facts or of the lists is a warning.
+func TestDoctor_remotesOnlyOfRegistrations(t *testing.T) {
+	dir, cacheDir := doctorWorkspace(t)
+	since := time.Date(2026, 1, 2, 23, 30, 0, 0, time.UTC)
+	record := func(address, text string, times ...time.Time) {
+		for _, at := range times {
+			if err := cache.RecordNoAnswer(protocol.NormalizeURL(address), text, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	registered := func(result string) DoctorCheck {
+		return DoctorCheck{Check: "remotes", Status: DoctorOK, Result: result}
+	}
+	wait := func(address, result, repair string) DoctorCheck {
+		return DoctorCheck{Check: "remotes", Subject: string(protocol.NormalizeURL(address)), Status: DoctorWarning, Result: result, Repair: "gitsocial fetch --no-wait asks it again; " + repair}
+	}
+	const both, inherit, gone, other = "https://a.example.test/o/both", "https://b.example.test/o/inherit", "https://c.example.test/o/gone", "https://d.example.test/o/other"
+	record(gone, "gone", since)
+	wantChecks(t, "no registration", doctorChecks(dir, cacheDir, "remotes"), registered("0 forks, 0 list members"))
+	if err := gitmsg.AddFork(dir, both); err != nil {
+		t.Fatal(err)
+	}
+	follow(t, dir, "team", both, "main")
+	wantChecks(t, "one registration of both kinds", doctorChecks(dir, cacheDir, "remotes"), registered("1 fork, 1 list member"))
+	follow(t, dir, "reading", both, "main")
+	follow(t, dir, "reading", other, "main")
+	follow(t, dir, memo.InheritsListID, inherit, "main")
+	wantChecks(t, "no fact of a registration", doctorChecks(dir, cacheDir, "remotes"), registered("1 fork, 3 list members"))
+	record(inherit, "gone", since)
+	record(both, "fetch https://user:token@a.example.test/o/both\nno route", since.In(time.FixedZone("east", 14*60*60)), since.Add(time.Hour))
+	ws := gitmsg.ReadWorkspace(dir)
+	ws.ForkAddresses = map[protocol.RepoID]protocol.Address{protocol.NormalizeURL(both): "https://user:token@a.example.test/o/both"}
+	got := slices.DeleteFunc(Doctor(ws, cacheDir), func(c DoctorCheck) bool { return c.Check != "remotes" })
+	wantChecks(t, "two facts", got,
+		wait(both, "no answer since 2026-01-02, 2 tries, fork, list reading, list team: fetch https://a.example.test/o/both; no route", "gitsocial fork remove "+both+"; gitsocial social list remove reading "+both+"; gitsocial social list remove team "+both),
+		wait(inherit, "no answer since 2026-01-02, 1 try, list memo-inherits: gone", "gitsocial memo inherit remove "+inherit))
+	failed := func(label string, value gitmsg.Workspace, want string) {
+		t.Helper()
+		got := slices.DeleteFunc(Doctor(value, cacheDir), func(c DoctorCheck) bool { return c.Check != "remotes" })
+		if len(got) != 1 || got[0].Status != DoctorWarning || got[0].Subject != "" || !strings.HasPrefix(got[0].Result, want) || strings.Contains(got[0].Result, "\n") || got[0].Repair != "" {
+			t.Errorf("a failed read of %s = %+v, want one warning that starts with %q", label, got, want)
+		}
+	}
+	failed("the lists", gitmsg.Workspace{Dir: filepath.Join(dir, "missing")}, "enumerate lists: ")
+	cache.Reset()
+	failed("the facts", ws, cache.ErrNotOpen.Error())
 }

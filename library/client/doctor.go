@@ -4,6 +4,7 @@ package client
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -14,6 +15,8 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
+	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
+	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
 // The status of a check.
@@ -41,6 +44,7 @@ func Doctor(ws gitmsg.Workspace, cacheDir string) []DoctorCheck {
 		checkCredentials(ws),
 		checkPushRemote(ws),
 		checkCache(cacheDir),
+		checkRemotes(ws),
 	)
 }
 
@@ -168,6 +172,55 @@ func counted(n int, one, more string) string {
 		return "1 " + one
 	}
 	return fmt.Sprintf("%d %s", n, more)
+}
+
+// checkRemotes reports each registered fork and list member whose remote does not answer, by the facts that the fetches wrote.
+func checkRemotes(ws gitmsg.Workspace) []DoctorCheck {
+	facts, err := cache.GetNoAnswers()
+	if err != nil {
+		return []DoctorCheck{{Check: "remotes", Status: DoctorWarning, Result: errorLine(err)}}
+	}
+	lists := social.GetLists(ws)
+	if !lists.Success {
+		return []DoctorCheck{{Check: "remotes", Status: DoctorWarning, Result: protocol.TextWithoutUserInformation(lists.Error.Text())}}
+	}
+	kinds, removals := map[protocol.RepoID][]string{}, map[protocol.RepoID][]string{}
+	add := func(id protocol.RepoID, kind, removal, stored string) {
+		kinds[id] = append(kinds[id], kind)
+		removals[id] = append(removals[id], removal+" "+protocol.WithoutUserInformation(stored))
+	}
+	for _, id := range ws.Forks {
+		add(id, "fork", "gitsocial fork remove", cmp.Or(string(ws.ForkAddresses[id]), string(id)))
+	}
+	forkCount := len(kinds)
+	members := map[protocol.RepoID]bool{}
+	for _, list := range lists.Data {
+		removal := "gitsocial social list remove " + list.ID
+		if list.ID == memo.InheritsListID {
+			removal = "gitsocial memo inherit remove"
+		}
+		for _, member := range list.Repositories {
+			id := protocol.ParseRepositoryID(member).Repository
+			members[id] = true
+			add(id, "list "+list.ID, removal, string(social.MemberAddress(member)))
+		}
+	}
+	var problems []DoctorCheck
+	for _, id := range slices.Sorted(maps.Keys(kinds)) {
+		fact, ok := facts[id]
+		if !ok {
+			continue
+		}
+		problems = append(problems, DoctorCheck{
+			Check: "remotes", Subject: string(id), Status: DoctorWarning,
+			Result: fmt.Sprintf("no answer since %s, %s, %s: %s", fact.Since.UTC().Format("2006-01-02"), counted(fact.Count, "try", "tries"), strings.Join(kinds[id], ", "), protocol.TextWithoutUserInformation(result.OneLine(fact.Error))),
+			Repair: "gitsocial fetch --no-wait asks it again; " + strings.Join(removals[id], "; "),
+		})
+	}
+	if len(problems) > 0 {
+		return problems
+	}
+	return []DoctorCheck{{Check: "remotes", Status: DoctorOK, Result: counted(forkCount, "fork", "forks") + ", " + counted(len(members), "list member", "list members")}}
 }
 
 // namesOrNone joins names with a comma, or gives none for no name.

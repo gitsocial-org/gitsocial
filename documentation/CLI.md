@@ -75,7 +75,9 @@ Each check gives one line, `<mark> <check>: <result>`. A check of more than one 
     repair: gitsocial config credentials set archive
 ✓ push-remote: origin
 ✓ cache: /home/ada/.cache/gitsocial, 4.2MB, 1200 items, 3 repositories
-1 error, 1 warning
+! remotes: https://example.com/ada/tools: no answer since 2026-01-02, 5 tries, fork: could not resolve host
+    repair: gitsocial fetch --no-wait asks it again; gitsocial fork remove https://example.com/ada/tools
+1 error, 2 warnings
 ```
 
 | Check | Reads | Problem |
@@ -86,6 +88,7 @@ Each check gives one line, `<mark> <check>: <result>`. A check of more than one 
 | `credentials` | the key pair for the host of each remote whose push URL is an s3 URL | error: a remote of a default `gitsocial push` has no key pair, a host has no key pair and `credentials.json` cannot be read, or an s3 URL is not valid; warning: another such remote has no key pair |
 | `push-remote` | the remotes of a default `gitsocial push` | warning: `gitsocial.pushRemote` names no remote, or there is more than one s3 remote and no default |
 | `cache` | the location, the size of `cache.db`, the items and the cached repositories | none: a count that cannot be read is 0 |
+| `remotes` | the registered forks, the members of the lists and the cached facts of the remotes that did not answer the last fetch | warning: a fork or a member does not answer, or the facts or the lists cannot be read |
 
 A `credentials.json` that other users can read gives no entry, and its one line goes to stderr.
 
@@ -116,6 +119,7 @@ With `--json`, the document is `{"checks": [...]}`, with the entries in the orde
 | `config credentials` reads the host of a remote from its s3 push URL, else from its fetch URL, with one read of the remotes | `TestCredentialHost` |
 | The remotes of a default push are named, a stale or ambiguous default is a warning, and a repository with no remote is `no remote` | `TestDoctor_pushRemote` |
 | The cache check gives the location, the size and the counts | `TestDoctor_cache` |
+| A remote that does not answer is named only while it is a registered fork or a list member, with the command that removes each registration | `TestDoctor_remotesOnlyOfRegistrations` |
 | The exit code is 1 with an error and 0 with only `ok` and warnings, also with `--json` | `TestDoctorCmd_exitCode`, `TestPrintDoctor_lines` |
 
 Known limits:
@@ -125,6 +129,7 @@ Known limits:
 - `doctor` of a newer binary makes an older cache new, as each command does, and then shows no remote that does not answer until a fetch learns it again.
 - The signing check can take the git timeout, 30 seconds or `fetch.timeout`, and one second more, and a hardware key or a graphical pinentry can ask for an action.
 - With a key pair in the environment, `credentials` passes for each host, also when `credentials.json` cannot be read; a wrong key pair passes also, because `doctor` sends no request.
+- A list whose refs cannot be read is not in `remotes`, as `social list` also does not show it.
 
 ### gitsocial fetch
 
@@ -146,8 +151,8 @@ A followed repository whose remote cannot be reached gives the line `  ✗ <iden
 A followed repository or a registered fork that does not answer is asked less often: each fetch asks it until its failures span 1 hour, so one failure starts no wait; then a fetch asks one time in 24 hours, and after 30 days one time in 7 days. An answer ends the wait, and a fetch in which no remote answers starts none. The repositories that were not asked give one line on stdout after the count, and the exit code stays 0:
 
 ```
-1 repository does not answer since 2026-01-02 and was not asked: gitsocial fetch --no-wait asks it
-3 repositories do not answer, the first since 2026-01-02, and were not asked: gitsocial fetch --no-wait asks them
+1 repository does not answer since 2026-01-02 and was not asked: gitsocial fetch --no-wait asks it, gitsocial doctor names it
+3 repositories do not answer, the first since 2026-01-02, and were not asked: gitsocial fetch --no-wait asks them, gitsocial doctor names them
 ```
 
 The date is the UTC date of the oldest first failure, and a followed repository that is also a fork counts one time. With `--json`, the key `Waiting` holds the identity of each followed repository that was not asked, with `since`, `last`, `count` and `error`, and `Forks.Waiting` the same for a fork. `--no-wait` asks each repository. `social fetch` has the same flag, line and keys. `fetch <url>` asks always. `serve`, `import` and `mirror` wait and print no line. In the TUI, the automatic fetch waits and a fetch that you start asks each repository.

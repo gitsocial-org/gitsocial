@@ -45,7 +45,7 @@ func TestFetchCmd_oneLineForWaitingRemotes(t *testing.T) {
 	since := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -5).Add(20 * time.Hour)
 	dir, cacheDir, absentID := waitingFetchWorkspace(t, since.In(east))
 	commands := [][]string{{"fetch"}, {"social", "fetch"}}
-	one := "\n1 repository does not answer since " + since.Format("2006-01-02") + " and was not asked: gitsocial fetch --no-wait asks it\n"
+	one := "\n1 repository does not answer since " + since.Format("2006-01-02") + " and was not asked: gitsocial fetch --no-wait asks it, gitsocial doctor names it\n"
 	for _, args := range commands {
 		out, errOut, code := runInProcess(t, dir, cacheDir, args...)
 		if code != 0 || strings.Count(out, one) != 1 || strings.Contains(out, "✗") || strings.Contains(out, "Failed:") || strings.Contains(errOut, "error: ") {
@@ -79,7 +79,7 @@ func TestFetchCmd_oneLineForWaitingRemotes(t *testing.T) {
 	mustRunCLI(t, dir, cacheDir, "fork", "add", second)
 	older := since.AddDate(0, 0, -3)
 	recordFacts(t, cacheDir, string(protocol.NormalizeURL(second)), older)
-	two := "\n2 repositories do not answer, the first since " + older.Format("2006-01-02") + ", and were not asked: gitsocial fetch --no-wait asks them\n"
+	two := "\n2 repositories do not answer, the first since " + older.Format("2006-01-02") + ", and were not asked: gitsocial fetch --no-wait asks them, gitsocial doctor names them\n"
 	for _, args := range commands {
 		if out, errOut, code := runInProcess(t, dir, cacheDir, args...); code != 0 || strings.Count(out, two) != 1 || strings.Contains(errOut, "error: ") {
 			t.Errorf("%v exit = %d\nstdout: %s\nstderr: %s\nwant the line %q", args, code, out, errOut, two)

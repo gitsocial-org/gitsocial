@@ -248,10 +248,10 @@ func printWaiting(out io.Writer, members, forks fetch.Stats) {
 	oldest := slices.MinFunc(slices.Collect(maps.Values(waiting)), func(a, b cache.NoAnswer) int { return a.Since.Compare(b.Since) })
 	since := oldest.Since.UTC().Format("2006-01-02")
 	if len(waiting) == 1 {
-		fmt.Fprintf(out, "1 repository does not answer since %s and was not asked: gitsocial fetch --no-wait asks it\n", since)
+		fmt.Fprintf(out, "1 repository does not answer since %s and was not asked: gitsocial fetch --no-wait asks it, gitsocial doctor names it\n", since)
 		return
 	}
-	fmt.Fprintf(out, "%d repositories do not answer, the first since %s, and were not asked: gitsocial fetch --no-wait asks them\n", len(waiting), since)
+	fmt.Fprintf(out, "%d repositories do not answer, the first since %s, and were not asked: gitsocial fetch --no-wait asks them, gitsocial doctor names them\n", len(waiting), since)
 }
 
 // printForkErrors prints one error line on stderr for the forks that the fetch could not read: the fork and its error for one, the count, the first by name and the repair for more.

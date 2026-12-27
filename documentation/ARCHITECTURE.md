@@ -444,7 +444,7 @@ A store has the partial clone filter `blob:none` only when its remote can apply 
 | The fetch of one repository asks a remote that waits, and its failure changes no fact | `TestFetchRepository_asksAWaitingRemote` |
 | `fetch --no-wait`, `social fetch --no-wait` and a fetch that the user starts in the TUI ask each remote; the automatic fetch of the TUI, `serve`, `import` and `mirror` wait | `TestFetchCmd_noWait`, `TestTUIFetch_manualAsksEachRemote` |
 | A remote that waits is no error: `fetch` and `social fetch` print one line on stdout for all of them, the keys `Waiting` and `Forks.Waiting` of the JSON hold their facts, and the TUI does not count them as errors | `TestFetchCmd_oneLineForWaitingRemotes`, `TestFetchCompleted_waitingIsNoError` |
-| A reader of the facts uses only those of the members and the forks that are registered; the fork view of the TUI shows `no answer` and the time of the first failure in the column of the last fetch | `TestNoAnswers_onlyOfRegistrations`, `TestForksView_noAnswer` |
+| A reader of the facts uses only those of the members and the forks that are registered; the fork view of the TUI shows `no answer` and the time of the first failure in the column of the last fetch, and `doctor` names each such member and fork | `TestNoAnswers_onlyOfRegistrations`, `TestForksView_noAnswer`, `TestDoctor_remotesOnlyOfRegistrations` |
 | The delete of a repository deletes its gate and its clone fact, and the delete of an old identity of the workspace deletes its clone fact, also when the cache holds only that fact | `TestDeleteRepository_deletesTheTips`, `TestDeleteOldIdentity_onlyTheCloneFact` |
 
 Known limits:
