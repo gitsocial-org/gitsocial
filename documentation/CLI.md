@@ -56,6 +56,61 @@ gitsocial status
 
 The social line `Items: <n> (<a> list, <b> workspace)` counts each social item of the cache, the items of the repositories of the lists of the workspace, and the items of the workspace.
 
+### gitsocial doctor
+
+Checks the setup of the repository and reports each problem, with the command that repairs it when there is one. It repairs nothing and uses no network.
+
+```
+gitsocial doctor
+```
+
+Each check gives one line, `<mark> <check>: <result>`. A check of more than one subject gives a line `<mark> <check>: <subject>: <result>` for each subject with a problem, and one line when it has none. A repair is on the line below its problem. The last line is `No problems found` or the counts, such as `1 error, 2 warnings`.
+
+```
+✗ user: no user.email
+    repair: git config user.email <email>
+✓ signing: skipped, no user.email
+✓ config: initialized: social, pm; not initialized: core, review, release, memo; personal repository: yes
+1 error, 0 warnings
+```
+
+| Check | Reads | Problem |
+|---|---|---|
+| `user` | `user.email` of the git config | error: no email |
+| `signing` | `commit.gpgsign`, and a test signature when it is on | error: the test signature fails, with the text of git; skipped with no `user.email` |
+| `config` | the config refs of `core`, `social`, `pm`, `review`, `release` and `memo`, and the config of the personal repository | error: a ref that cannot be read, with the subject `<extension>` or `personal`; the repair is in [config](#gitsocial-config) |
+
+| Status | Mark | Exit code |
+|---|---|---|
+| `ok` | `✓` | 0 |
+| `warning` | `!` | 0 |
+| `error` | `✗` | 1 |
+
+With `--json`, the document is `{"checks": [...]}`, with the entries in the order of the lines:
+
+| Key | Value |
+|---|---|
+| `check` | the name of the check |
+| `subject` | the subject of the problem, absent for an entry with none |
+| `status` | `ok`, `warning` or `error` |
+| `result` | the text of the result |
+| `repair` | the repair, absent for an entry with none |
+
+| Rule | Test |
+|---|---|
+| `client.Doctor` changes no ref, no cache row and no file other than the object of the test signature, which no ref names, and makes no git call of the executor seam with a remote address | `TestDoctor_changesNothing` |
+| Each check gives one entry or more, also with no problem, in the order of the table | `TestDoctor_eachCheckHasALine` |
+| The signing check writes its test signature only when `commit.gpgsign` is on and `user.email` is set | `TestDoctor_userAndSigning`, `TestDoctor_signingNeedsTheUser` |
+| A config ref that cannot be read is an error that names the ref, and a ref that does not exist is `not initialized` and no problem | `TestDoctor_configCheck` |
+| The exit code is 1 with an error and 0 with only `ok` and warnings, also with `--json` | `TestDoctorCmd_exitCode`, `TestPrintDoctor_lines` |
+
+Known limits:
+
+- Before `doctor`, the root hook can write, as before each command that needs a repository: the s3 alias in the git config of a repository with an s3 remote, the cache files at their first open, and the move of an old workspace identity.
+- A cache that cannot be opened stops `doctor` before its first check, with the error line of each other command; for a damaged file, delete the cache directory.
+- `doctor` of a newer binary makes an older cache new, as each command does, and then shows no remote that does not answer until a fetch learns it again.
+- The signing check can take the git timeout, 30 seconds or `fetch.timeout`, and one second more, and a hardware key or a graphical pinentry can ask for an action.
+
 ### gitsocial fetch
 
 Fetches followed repositories, registered forks and identity bindings, then reports unread notifications.
@@ -433,7 +488,7 @@ A command that needs a repository or the items is exit code 5 in another directo
 
 An unknown flag, a wrong count of arguments and an unknown command print `Error: <text>` and the usage of the command, with exit code 2. Each other error is one line, `error: <text>` on stderr, or `{"error": "<text>"}` on stdout with `--json`, and no usage. With `--json`, an error of cobra is `{"error": "<text>"}` on stdout, and the usage is on stderr. `--json` with `--help`, `--version`, a command group with no subcommand, or an unknown subcommand of a group prints the help text. A command that takes no argument refuses a word after it with exit code 2.
 
-With `--json`, stdout holds one JSON document. It is `{"error": "<text>"}` only when the command did nothing that stays; else it is the result of the command. An exit code that is not 0 gives its reason: in the `{"error"}` document, in an error key of the result, such as `Errors` of `fetch`, or in a `gitsocial:` line on stderr. When a step fails after other steps are done, each done step is one `gitsocial:` line on stderr before the `{"error"}` document, as in `remote add --default --site`. A warning or a hint that the text output prints is a `gitsocial:` line on stderr also with `--json`; a warning that the text output prints on stderr is the same line in both outputs.
+With `--json`, stdout holds one JSON document. It is `{"error": "<text>"}` only when the command did nothing that stays; else it is the result of the command. An exit code that is not 0 gives its reason: in the `{"error"}` document, in an error key of the result, such as `Errors` of `fetch`, in an entry of `doctor` with the status `error`, or in a `gitsocial:` line on stderr. When a step fails after other steps are done, each done step is one `gitsocial:` line on stderr before the `{"error"}` document, as in `remote add --default --site`. A warning or a hint that the text output prints is a `gitsocial:` line on stderr also with `--json`; a warning that the text output prints on stderr is the same line in both outputs.
 
 The library refuses a value of the call with the code `INVALID_ARGUMENT` when the form of the value alone is wrong, before it reads an item or runs git: a quote in a label of a new memo, an empty comment or quote, a list ID with a character that is not valid, an `expires/` label whose value is no date, a feedback comment with no location, or a `--from` or `--to` of `review pr diff` that is neither a version number nor a hash prefix of 7 or more characters ([REVIEW.md](REVIEW.md#versions)). This is exit code 2 in each extension. A reference with a form that is not valid keeps `INVALID_REF`. A refusal that reads the stored state, the owner or a git remote keeps its own code, such as `MERGE_INCOMPLETE` for `review pr edit` of a merged pull request with no `merge-base`, and `INVALID_VERSION`, exit code 1, for a version number of `review pr diff` above the count of the versions. Each other library error is exit code 1. Known limit: some older `INVALID_ARGUMENT` refusals come after a read, such as a quote in the label of a comment, an address with a `#` in `social list add` and `memo promote` to a tier that is not more durable, so a missing item or list gives its own code first.
 

@@ -198,16 +198,17 @@ func pieceNames() []string {
 // otherDirNames holds each name, in lower case, of a directory that is not the workspace, with its reason.
 func otherDirNames() map[string]string {
 	return map[string]string{
-		"storagedir": "the bare clone of a followed repository",
-		"forkdir":    "the bare clone of a registered fork",
-		"repodir":    "the repository of the URL that the caller gives next to it",
-		"diffdir":    "the workspace or the fork clone that holds the commits of a diff",
-		"gitdir":     "the git directory that git gives the remote helper",
-		"storedir":   "the avatar store of an imported repository in the cache directory",
-		"treedir":    "a directory path inside the git tree of a site page",
-		"sharddir":   "the bucket key prefix of a shard corpus of the site",
-		"clickdir":   "the directory of the click sockets of the running TUIs",
-		"clonedir":   "the common git directory of a workspace of the cache that holds the rows of a followed repository",
+		"storagedir":  "the bare clone of a followed repository",
+		"forkdir":     "the bare clone of a registered fork",
+		"repodir":     "the repository of the URL that the caller gives next to it",
+		"diffdir":     "the workspace or the fork clone that holds the commits of a diff",
+		"gitdir":      "the git directory that git gives the remote helper",
+		"storedir":    "the avatar store of an imported repository in the cache directory",
+		"treedir":     "a directory path inside the git tree of a site page",
+		"sharddir":    "the bucket key prefix of a shard corpus of the site",
+		"clickdir":    "the directory of the click sockets of the running TUIs",
+		"clonedir":    "the common git directory of a workspace of the cache that holds the rows of a followed repository",
+		"personaldir": "the personal bare repository of the user",
 	}
 }
 

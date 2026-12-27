@@ -181,7 +181,7 @@ func jsonGateRows(t *testing.T, dir string, ids map[string]string) [][]string {
 		{"social", "config", "set", "foo", "bar"}, {"social", "config", "get", "foo"},
 		{"social", "post", "P"}, {"social", "list", "create", "l2"}, {"social", "list", "add", "l2", other}, {"social", "list", "show", "l2"},
 		{"social", "list", "repo", other}, {"social", "list", "remove", "l2", other}, {"social", "list", "delete", "l2"},
-		{"status"}, {"log"}, {"explore"}, {"fetch"}, {"id", "entry"}, {"docs", "keybindings"}, {"fork", "list"}, {"settings", "list"},
+		{"status"}, {"doctor"}, {"log"}, {"explore"}, {"fetch"}, {"id", "entry"}, {"docs", "keybindings"}, {"fork", "list"}, {"settings", "list"},
 		{"config", "list"}, {"config", "site", "list"}, {"config", "credentials", "list"}, {"config", "credentials", "remove", "creds.example:9000"},
 		{"memo", "list"}, {"memo", "status"}, {"memo", "config", "list"}, {"memo", "inherit", "list"}, {"memo", "session", "list"},
 		{"memo", "project", "init"}, {"memo", "personal", "init"}, {"memo", "promote", ids["personalMemo"], "--to", "project"}, {"memo", "retract", ids["memo2"]},

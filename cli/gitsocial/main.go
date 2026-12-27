@@ -174,6 +174,7 @@ func buildRootCmd() *cobra.Command {
 	// Core commands
 	rootCmd.AddCommand(
 		newStatusCmd(),
+		newDoctorCmd(),
 		newCloneCmd(),
 		newFetchCmd(),
 		newPushCmd(),
