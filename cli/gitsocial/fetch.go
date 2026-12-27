@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/gitsocial-org/gitsocial/library/client"
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -27,7 +28,7 @@ import (
 func newFetchCmd() *cobra.Command {
 	var listID string
 	var parallel int
-	var allBranches bool
+	var allBranches, noWait bool
 
 	cmd := &cobra.Command{
 		Use:         "fetch [url]",
@@ -94,6 +95,7 @@ For extension-specific options, use the extension's fetch command directly:
 			ws, result, forkStats := runFullFetch(cmd, cfg, client.FetchOptions{
 				ListID:   listID,
 				Parallel: parallel,
+				NoWait:   noWait,
 			}, false, allBranches)
 			if !cfg.JSONOutput && forkStats.Items > 0 {
 				fmt.Fprintf(cmd.OutOrStdout(), "Fetched %d items from %d forks\n", forkStats.Items, forkStats.Repositories)
@@ -121,6 +123,7 @@ For extension-specific options, use the extension's fetch command directly:
 				if len(stats.Errors) > 0 {
 					fmt.Fprintf(cmd.OutOrStdout(), "Failed: %d repositories\n", len(stats.Errors))
 				}
+				printWaiting(cmd.OutOrStdout(), stats, forkStats)
 				printUnread(cmd.OutOrStdout(), client.Deliver(ws, cfg.CacheDir, "", true))
 			}
 			return nil
@@ -130,6 +133,7 @@ For extension-specific options, use the extension's fetch command directly:
 	cmd.Flags().StringVarP(&listID, "list", "l", "", "Fetch only the members of a list, by its name or its ID")
 	cmd.Flags().IntVarP(&parallel, "parallel", "p", 4, "Number of concurrent fetches")
 	cmd.Flags().BoolVar(&allBranches, "all-branches", false, "Track all upstream branches on the first fetch")
+	cmd.Flags().BoolVar(&noWait, "no-wait", false, "Ask each repository, also one that did not answer before")
 
 	return cmd
 }
@@ -231,6 +235,23 @@ func printClones(out io.Writer, members, forks fetch.Stats) {
 			fmt.Fprintf(out, "  = %s (read from the clone at %s as of its last sync)\n", id, stats.Clones[id])
 		}
 	}
+}
+
+// printWaiting prints one line for the members and the forks that wait, each identity one time: their count and the UTC date of the oldest first failure.
+func printWaiting(out io.Writer, members, forks fetch.Stats) {
+	waiting := map[protocol.RepoID]cache.NoAnswer{}
+	maps.Copy(waiting, members.Waiting)
+	maps.Copy(waiting, forks.Waiting)
+	if len(waiting) == 0 {
+		return
+	}
+	oldest := slices.MinFunc(slices.Collect(maps.Values(waiting)), func(a, b cache.NoAnswer) int { return a.Since.Compare(b.Since) })
+	since := oldest.Since.UTC().Format("2006-01-02")
+	if len(waiting) == 1 {
+		fmt.Fprintf(out, "1 repository does not answer since %s and was not asked: gitsocial fetch --no-wait asks it\n", since)
+		return
+	}
+	fmt.Fprintf(out, "%d repositories do not answer, the first since %s, and were not asked: gitsocial fetch --no-wait asks them\n", len(waiting), since)
 }
 
 // printForkErrors prints one error line on stderr for the forks that the fetch could not read: the fork and its error for one, the count, the first by name and the repair for more.

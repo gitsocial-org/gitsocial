@@ -64,6 +64,7 @@ Fetches followed repositories, registered forks and identity bindings, then repo
 gitsocial fetch                      # everything
 gitsocial fetch <url>                # one repository
 gitsocial fetch --list reading       # one list, by its name or its ID
+gitsocial fetch --no-wait            # also each repository that did not answer before
 ```
 
 `--list` of `fetch` and `social fetch` reads the list as `explore` and `social timeline` do: a list that the workspace does not have is exit code 1 with `list '<text>' not found`, or the JSON error with `--json`, and nothing is fetched.
@@ -71,6 +72,15 @@ gitsocial fetch --list reading       # one list, by its name or its ID
 The first fetch in a workspace asks whether to track the default branch only or every upstream branch. `--all-branches`, `--json` or a non-interactive stdin answer without asking. The answer is saved per workspace.
 
 A followed repository whose remote cannot be reached gives the line `  ✗ <identity> (<error>)` on stdout and `Failed: <n> repositories` after the count, and the exit code stays 0. Its items stay in the cache, its last fetch time does not change, and with `--json` the key `Errors` holds its identity and the error. `social fetch` gives the same lines. `fetch <url>` of such a repository prints `error: fetch repository: <error>` on stderr with exit code 1. A `--repo` list of `pm`, `review` or `release` whose remote does not answer prints `gitsocial: <identity> did not answer: the list is from the last fetch` on stderr, also with `--json`, and lists the items of the last fetch with exit code 0.
+
+A followed repository or a registered fork that does not answer is asked less often: each fetch asks it until its failures span 1 hour, so one failure starts no wait; then a fetch asks one time in 24 hours, and after 30 days one time in 7 days. An answer ends the wait, and a fetch in which no remote answers starts none. The repositories that were not asked give one line on stdout after the count, and the exit code stays 0:
+
+```
+1 repository does not answer since 2026-01-02 and was not asked: gitsocial fetch --no-wait asks it
+3 repositories do not answer, the first since 2026-01-02, and were not asked: gitsocial fetch --no-wait asks them
+```
+
+The date is the UTC date of the oldest first failure, and a followed repository that is also a fork counts one time. With `--json`, the key `Waiting` holds the identity of each followed repository that was not asked, with `since`, `last`, `count` and `error`, and `Forks.Waiting` the same for a fork. `--no-wait` asks each repository. `social fetch` has the same flag, line and keys. `fetch <url>` asks always. `serve`, `import` and `mirror` wait and print no line. In the TUI, the automatic fetch waits and a fetch that you start asks each repository.
 
 A followed repository or a registered fork that is a workspace of the same cache, a clone that ran a sync with this cache, is not fetched: its items come from that clone as of its last sync, with its unpushed commits. It gives the line `  = <identity> (read from the clone at <directory> as of its last sync)` on stdout, the exit code stays 0, and with `--json` the key `Clones` holds the identity and the common git directory of the clone, and `Forks.Clones` the same for a fork. `fetch <url>` of such a repository prints `= <url> (read from the clone at <directory> as of its last sync)` in place of the `✓` line, and `fetch <url>` of the own origin in the workspace fetches nothing and prints the `=` line with the git directory of the workspace. To get its newer commits, run `gitsocial fetch` in that clone. `social fetch` gives the same lines.
 

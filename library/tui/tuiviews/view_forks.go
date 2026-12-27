@@ -16,6 +16,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -103,11 +104,12 @@ func (v *ForksView) Refresh(_ *tuicore.State) tea.Cmd {
 	return loadForks(v.workdir)
 }
 
-// forkInfo is what the cache holds of a fork: its count of commits as text, the count for the sort and the last fetch.
+// forkInfo is what the cache holds of a fork: its count of commits as text, the count for the sort, the last fetch and the time since which its remote does not answer.
 type forkInfo struct {
 	commits   string
 	count     int
 	fetchedAt time.Time
+	goneSince time.Time
 }
 
 // forksLoadedMsg carries the registered forks and their cache rows.
@@ -120,9 +122,15 @@ type forksLoadedMsg struct {
 func loadForks(workdir string) tea.Cmd {
 	return func() tea.Msg {
 		forks := gitmsg.ReadWorkspace(workdir).Forks
+		facts, err := cache.GetNoAnswers()
+		if err != nil {
+			log.Warn("read the forks that do not answer", "error", err)
+		}
 		meta := make(map[protocol.RepoID]forkInfo, len(forks))
 		for _, f := range forks {
-			meta[f] = readForkInfo(f)
+			info := readForkInfo(f)
+			info.goneSince = facts[f].Since
+			meta[f] = info
 		}
 		return forksLoadedMsg{forks: forks, meta: meta}
 	}
@@ -699,10 +707,13 @@ func readForkInfo(forkURL protocol.RepoID) forkInfo {
 	return info
 }
 
-// forkMetaText returns the count of commits and the time of the last fetch of a fork as text.
+// forkMetaText returns the count of commits and the time of the last fetch of a fork as text, or for a fork that does not answer the time of its first failure.
 func forkMetaText(info forkInfo) (commits, fetched string) {
 	if info.commits == "" {
 		return "-", "-"
+	}
+	if !info.goneSince.IsZero() {
+		return info.commits, "no answer, " + tuicore.FormatTime(info.goneSince)
 	}
 	if info.fetchedAt.IsZero() {
 		return info.commits, "-"

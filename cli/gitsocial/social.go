@@ -772,6 +772,7 @@ func newSocialListRemoveCmd() *cobra.Command {
 func newSocialFetchCmd() *cobra.Command {
 	var listID string
 	var parallel int
+	var noWait bool
 
 	cmd := &cobra.Command{
 		Use:         "fetch [url]",
@@ -822,6 +823,7 @@ Examples:
 			opts := client.FetchOptions{
 				ListID:   listID,
 				Parallel: parallel,
+				NoWait:   noWait,
 			}
 
 			if !cfg.JSONOutput {
@@ -857,6 +859,7 @@ Examples:
 				if len(stats.Errors) > 0 {
 					fmt.Fprintf(cmd.OutOrStdout(), "Failed: %d repositories\n", len(stats.Errors))
 				}
+				printWaiting(cmd.OutOrStdout(), stats, forkStats)
 			}
 			return nil
 		},
@@ -864,6 +867,7 @@ Examples:
 
 	cmd.Flags().StringVarP(&listID, "list", "l", "", "Fetch only the members of a list, by its name or its ID")
 	cmd.Flags().IntVarP(&parallel, "parallel", "p", 4, "Number of concurrent fetches")
+	cmd.Flags().BoolVar(&noWait, "no-wait", false, "Ask each repository, also one that did not answer before")
 
 	return cmd
 }

@@ -1233,7 +1233,7 @@ func (m Model) Registry() *tuicore.Registry {
 	return m.registry
 }
 
-// startFetchWithMode begins fetching with the specified all-branches mode.
+// startFetchWithMode begins fetching with the specified all-branches mode; a fetch that the user starts asks also a remote that waits.
 func (m Model) startFetchWithMode(allBranches, auto bool) tea.Cmd {
 	return func() tea.Msg {
 		if err := cache.Open(m.cacheDir); err != nil {
@@ -1244,7 +1244,7 @@ func (m Model) startFetchWithMode(allBranches, auto bool) tea.Cmd {
 		// this fetch brought in across all sources (followed repos, forks, and
 		// the workspace re-sync) rather than just the social total.
 		before, _ := cache.CountCommitsByBranch()
-		ws, result, forkStats := client.Fetch(gitmsg.ReadWorkspace(m.workdir), m.cacheDir, client.FetchOptions{FetchAllBranches: allBranches})
+		ws, result, forkStats := client.Fetch(gitmsg.ReadWorkspace(m.workdir), m.cacheDir, client.FetchOptions{FetchAllBranches: allBranches, NoWait: !auto})
 		if !result.Success {
 			return tuisocial.FetchCompletedMsg{Err: fmt.Errorf("%s", result.Error.Text()), Auto: auto}
 		}
