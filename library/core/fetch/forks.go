@@ -25,38 +25,40 @@ const ForkDataRefPrefix = "refs/forks/"
 const ForkCodeRefPrefix = "refs/fork/"
 
 // FetchForks fetches all gitmsg branches from registered forks concurrently, and the code branches that heads names per fork,
-// processing commits through all registered extension processors.
-func FetchForks(ws gitmsg.Workspace, cacheDir string, processors []CommitProcessor, heads map[protocol.RepoID][]string) Stats {
-	addresses := ws.ForkAddresses
-	if len(addresses) == 0 {
+// processing commits through all registered extension processors; a fork that waits is not asked, and noWait asks each.
+func FetchForks(ws gitmsg.Workspace, cacheDir string, processors []CommitProcessor, heads map[protocol.RepoID][]string, noWait bool) Stats {
+	if len(ws.ForkAddresses) == 0 {
 		return Stats{}
 	}
-	forks := slices.Sorted(maps.Keys(addresses))
+	forks := slices.Sorted(maps.Keys(ws.ForkAddresses))
+	facts := readNoAnswers()
+	asked, waiting := splitWaiting(ws, forks, facts, noWait)
 	wsURL := ws.RepoURL
 	forkDir, err := storage.EnsureForkRepository(cacheDir, wsURL)
 	if err != nil {
-		return Stats{Repositories: len(forks), Errors: []Error{repositoryError(wsURL, err)}}
+		return Stats{Repositories: len(forks), Waiting: waiting, Errors: []Error{repositoryError(wsURL, err)}}
 	}
-	stats, missingObject := fetchForksInto(ws, forkDir, forks, addresses, processors, heads)
-	if !missingObject {
-		return stats
+	stats, missingObject := fetchForksInto(ws, forkDir, asked, facts, processors, heads)
+	if missingObject {
+		// The fork repo borrows the workspace's object database, so a donor that moved
+		// or gc'd leaves it naming objects nobody has. It is a disposable cache:
+		// rebuild it and fetch everything once more.
+		if repaired, err := storage.RepairForkRepository(cacheDir, wsURL); err != nil {
+			log.Debug("fork repo repair failed", "dir", forkDir, "error", err)
+		} else {
+			first := stats
+			stats, _ = fetchForksInto(ws, repaired, asked, facts, processors, heads)
+			stats = withFirstAnswers(stats, first)
+		}
 	}
-	// The fork repo borrows the workspace's object database, so a donor that moved
-	// or gc'd leaves it naming objects nobody has. It is a disposable cache:
-	// rebuild it and fetch everything once more.
-	repaired, repairErr := storage.RepairForkRepository(cacheDir, wsURL)
-	if repairErr != nil {
-		log.Debug("fork repo repair failed", "dir", forkDir, "error", repairErr)
-		return stats
-	}
-	stats, _ = fetchForksInto(ws, repaired, forks, addresses, processors, heads)
+	stats.Repositories, stats.Waiting = len(forks), waiting
 	return stats
 }
 
 // fetchForksInto fetches every fork into one bare repo, reporting whether any
 // failure named a missing or bad object.
-func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []protocol.RepoID, addresses map[protocol.RepoID]protocol.Address, processors []CommitProcessor, heads map[protocol.RepoID][]string) (Stats, bool) {
-	stats := Stats{Repositories: len(forks)}
+func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []protocol.RepoID, facts map[protocol.RepoID]cache.NoAnswer, processors []CommitProcessor, heads map[protocol.RepoID][]string) (Stats, bool) {
+	stats := Stats{}
 	missingObject := false
 	// A head fetch negotiates against the borrowed workspace objects, so it brings only the commits the workspace lacks.
 	if len(heads) > 0 {
@@ -67,9 +69,9 @@ func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []protocol.RepoID
 	// Git locks the config file for each remote write, so the remotes are set one at a time before the parallel fetches.
 	ready := make([]protocol.RepoID, 0, len(forks))
 	for _, forkURL := range forks {
-		if err := git.EnsureRemote(forkDir, "remote-"+URLHash(forkURL), addresses[forkURL]); err != nil {
+		if err := git.EnsureRemote(forkDir, "remote-"+URLHash(forkURL), ws.ForkAddresses[forkURL]); err != nil {
 			log.Debug("fork remote failed", "fork", forkURL, "error", err)
-			stats.Errors = append(stats.Errors, repositoryError(forkURL, fmt.Errorf("fork remote: %w", err)))
+			stats = addError(stats, forkURL, fmt.Errorf("fork remote: %w", err))
 			continue
 		}
 		ready = append(ready, forkURL)
@@ -88,12 +90,14 @@ func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []protocol.RepoID
 			switch {
 			case fetchErr != nil:
 				log.Debug("fork fetch failed", "fork", url, "error", fetchErr)
-				stats.Errors = append(stats.Errors, repositoryError(url, fetchErr))
+				stats = addError(stats, url, fetchErr)
 				missingObject = missingObject || storage.IsMissingObjectError(fetchErr)
 			case cloneDir != "":
 				stats.Clones = withEntry(stats.Clones, url, cloneDir)
+				stats = addAnswered(stats, url, facts)
 			default:
 				stats.Items += count
+				stats = addAnswered(stats, url, facts)
 			}
 			mu.Unlock()
 		}(forkURL)
@@ -122,11 +126,11 @@ func fetchFork(ws gitmsg.Workspace, forkDir string, forkURL protocol.RepoID, pro
 	if _, err := git.ExecGit(forkDir, append(args, forkCodeRefspecs(hash, branches)...)); err != nil {
 		// A head branch gone from the fork fails the command, so the data is fetched alone.
 		if len(branches) == 0 {
-			return 0, "", fmt.Errorf("fetch fork: %w", err)
+			return 0, "", forkFetchError(err)
 		}
 		log.Debug("fork head fetch failed", "fork", forkURL, "branches", branches, "error", err)
 		if _, err := git.ExecGit(forkDir, args); err != nil {
-			return 0, "", fmt.Errorf("fetch fork: %w", err)
+			return 0, "", forkFetchError(err)
 		}
 	}
 	syncForkDeclines(forkDir, hash)
@@ -180,6 +184,14 @@ func fetchFork(ws gitmsg.Workspace, forkDir string, forkURL protocol.RepoID, pro
 		log.Debug("update last fetch failed", "url", forkURL, "error", err)
 	}
 	return totalCount, "", nil
+}
+
+// forkFetchError wraps the error of the git fetch of a fork as a transfer failure, except a missing object, which is a fault of the fork repository.
+func forkFetchError(err error) error {
+	if !storage.IsMissingObjectError(err) {
+		err = transferError{err}
+	}
+	return fmt.Errorf("fetch fork: %w", err)
 }
 
 // FetchForkBranches fetches the named code branches of a registered fork into refs/fork/<urlHash>/<branch>, in one fetch.

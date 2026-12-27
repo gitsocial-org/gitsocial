@@ -39,7 +39,7 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts FetchOptions) (gitmsg.Work
 		WorkspaceSyncs:   WorkspaceSyncs(),
 		OnProgress:       opts.OnProgress,
 	})
-	forkStats := FetchForks(ws, cacheDir)
+	forkStats := FetchForks(ws, cacheDir, opts.NoWait)
 	recordNoAnswers(ws, result.Data, forkStats)
 	if err := SyncWorkspace(ws); err != nil {
 		log.Debug("workspace sync failed", "error", err)
@@ -87,16 +87,16 @@ func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir string, address protocol
 // backfills any extension items row dedup missed. They are paired in one call:
 // dedup skips a fork commit already in core_commits, so its extension row would
 // never be written.
-func FetchForks(ws gitmsg.Workspace, cacheDir string) fetch.Stats {
+func FetchForks(ws gitmsg.Workspace, cacheDir string, noWait bool) fetch.Stats {
 	procs := processors()
-	stats := fetch.FetchForks(ws, cacheDir, procs, review.OpenForkHeads(ws))
+	stats := fetch.FetchForks(ws, cacheDir, procs, review.OpenForkHeads(ws), noWait)
 	fetch.BackfillExtensionItems(backfillRepos(ws), backfillSpecs(), procs)
 	// Link any just-fetched fork edits to their canonicals so proposals attach.
 	if _, err := cache.ReconcileVersions(); err != nil {
 		log.Warn("reconcile versions failed", "error", err)
 	}
 	// A pull request first seen in this pass gets its head now, so the next push can publish it.
-	review.FetchMissingForkHeads(ws, cacheDir)
+	review.FetchMissingForkHeads(ws, cacheDir, stats.Answered)
 	// The hook of the origin fetch ran before the fork rows, so a new fork pull request gets its observations here.
 	review.RefreshBranchObservations(ws)
 	return stats

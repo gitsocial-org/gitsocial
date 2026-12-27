@@ -95,6 +95,37 @@ func memberWaits(ws gitmsg.Workspace, cacheDir string, repoURL protocol.RepoID, 
 	return true
 }
 
+// splitWaiting splits the forks into those that the fork pass asks and the facts of those that wait; with noWait none waits.
+func splitWaiting(ws gitmsg.Workspace, forks []protocol.RepoID, facts map[protocol.RepoID]cache.NoAnswer, noWait bool) ([]protocol.RepoID, map[protocol.RepoID]cache.NoAnswer) {
+	asked := make([]protocol.RepoID, 0, len(forks))
+	var waiting map[protocol.RepoID]cache.NoAnswer
+	for _, forkURL := range forks {
+		if fact, ok := facts[forkURL]; ok && !noWait && mustWait(ws, fact) {
+			log.Debug("wait for a remote that does not answer", "fork", forkURL)
+			waiting = withEntry(waiting, forkURL, fact)
+			continue
+		}
+		asked = append(asked, forkURL)
+	}
+	return asked, waiting
+}
+
+// withFirstAnswers returns the stats of the pass after a repair with the answers of the pass before it: each fork that answered in one of the two is in Answered alone, and each that only failed in the transfer in Unanswered.
+func withFirstAnswers(stats, first Stats) Stats {
+	for repoURL, errorText := range first.Unanswered {
+		if stats.Unanswered[repoURL] == "" {
+			stats.Unanswered = withEntry(stats.Unanswered, repoURL, errorText)
+		}
+	}
+	for _, repoURL := range first.Answered {
+		stats = addAnswered(stats, repoURL, nil)
+	}
+	for _, repoURL := range stats.Answered {
+		delete(stats.Unanswered, repoURL)
+	}
+	return stats
+}
+
 // withEntry sets an entry of a map with a repository as its key, and makes the map when it is nil.
 func withEntry[V any](entries map[protocol.RepoID]V, repoURL protocol.RepoID, value V) map[protocol.RepoID]V {
 	if entries == nil {

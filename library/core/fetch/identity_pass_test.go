@@ -132,7 +132,7 @@ func TestFetchFork_runsThePass(t *testing.T) {
 	ws.Forks = []protocol.RepoID{forkURL}
 	ws.ForkAddresses = map[protocol.RepoID]protocol.Address{forkURL: protocol.Address(bare)}
 	cacheDir := t.TempDir()
-	if stats := FetchForks(ws, cacheDir, nil, nil); len(stats.Errors) > 0 {
+	if stats := FetchForks(ws, cacheDir, nil, nil, false); len(stats.Errors) > 0 {
 		t.Fatalf("first FetchForks() errors = %+v", stats.Errors)
 	}
 	if identity.IsVerified(key, "signer@example.test") {
@@ -140,7 +140,7 @@ func TestFetchFork_runsThePass(t *testing.T) {
 	}
 	ageNoAnswer(t, f.host)
 	f.answer()
-	if stats := FetchForks(ws, cacheDir, nil, nil); len(stats.Errors) > 0 {
+	if stats := FetchForks(ws, cacheDir, nil, nil, false); len(stats.Errors) > 0 {
 		t.Fatalf("second FetchForks() errors = %+v", stats.Errors)
 	}
 	if !identity.IsVerified(key, "signer@example.test") {

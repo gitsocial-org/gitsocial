@@ -26,7 +26,7 @@ func TestFetchForks(t *testing.T) {
 	dir := initTestRepo(t)
 
 	t.Run("noForks", func(t *testing.T) {
-		stats := fetch.FetchForks(gitmsg.ReadWorkspace(dir), t.TempDir(), Processors(), nil)
+		stats := fetch.FetchForks(gitmsg.ReadWorkspace(dir), t.TempDir(), Processors(), nil, false)
 		if stats.Repositories != 0 {
 			t.Errorf("Repositories = %d, want 0", stats.Repositories)
 		}
@@ -54,7 +54,7 @@ func TestFetchForks(t *testing.T) {
 			cache.Open(testCacheDir)
 		})
 
-		stats := fetch.FetchForks(gitmsg.ReadWorkspace(dir), cacheDir, Processors(), nil)
+		stats := fetch.FetchForks(gitmsg.ReadWorkspace(dir), cacheDir, Processors(), nil, false)
 		if stats.Repositories != 1 {
 			t.Errorf("Repositories = %d, want 1", stats.Repositories)
 		}
@@ -80,7 +80,7 @@ func TestFetchForks(t *testing.T) {
 			cache.Open(testCacheDir)
 		})
 
-		stats := fetch.FetchForks(gitmsg.ReadWorkspace(errDir), cacheDir, Processors(), nil)
+		stats := fetch.FetchForks(gitmsg.ReadWorkspace(errDir), cacheDir, Processors(), nil, false)
 		if stats.Repositories != 1 {
 			t.Errorf("Repositories = %d, want 1", stats.Repositories)
 		}

@@ -141,7 +141,7 @@ func TestDecline_workspaceSyncReadsTheDeclineRef(t *testing.T) {
 	}
 	setupCache(t)
 	ws := gitmsg.ReadWorkspace(bob)
-	if stats := fetch.FetchForks(ws, t.TempDir(), pm.Processors(), nil); len(stats.Errors) > 0 {
+	if stats := fetch.FetchForks(ws, t.TempDir(), pm.Processors(), nil, false); len(stats.Errors) > 0 {
 		t.Fatalf("FetchForks: %+v", stats.Errors)
 	}
 	if _, err := cache.ReconcileVersions(); err != nil {
@@ -176,7 +176,7 @@ func TestDecline_fetchOfASecondCloneReadsTheDeclineRef(t *testing.T) {
 	setupCache(t)
 	ws := gitmsg.ReadWorkspace(second)
 	syncs := []fetch.WorkspaceSyncFunc{pm.SyncWorkspaceBatch}
-	fetch.FetchForks(ws, t.TempDir(), pm.Processors(), nil)
+	fetch.FetchForks(ws, t.TempDir(), pm.Processors(), nil, false)
 	if _, err := cache.ReconcileVersions(); err != nil {
 		t.Fatalf("ReconcileVersions: %v", err)
 	}

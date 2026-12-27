@@ -254,7 +254,7 @@ func TestFetchForks_warnsOfAFailedReconcile(t *testing.T) {
 	output := &bytes.Buffer{}
 	log.Init(log.Config{Level: log.LevelWarn, Output: output})
 	defer log.Init(log.Config{Level: log.LevelInfo})
-	FetchForks(gitmsg.Workspace{Dir: t.TempDir()}, t.TempDir())
+	FetchForks(gitmsg.Workspace{Dir: t.TempDir()}, t.TempDir(), false)
 	if !strings.Contains(output.String(), "reconcile versions failed") || !strings.Contains(output.String(), "core_commits_version") {
 		t.Errorf("log of the fork fetch = %q, want a warn line of the failed reconcile with its error", output)
 	}

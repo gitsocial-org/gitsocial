@@ -135,7 +135,7 @@ func TestFetchForks_byAddress(t *testing.T) {
 	if err := gitmsg.AddFork(wsDir, string(identity)); err != nil {
 		t.Fatalf("AddFork() by identity error = %v", err)
 	}
-	if stats := FetchForks(gitmsg.ReadWorkspace(wsDir), cacheDir, nil, nil); len(stats.Errors) == 0 {
+	if stats := FetchForks(gitmsg.ReadWorkspace(wsDir), cacheDir, nil, nil, false); len(stats.Errors) == 0 {
 		t.Fatalf("FetchForks() by identity succeeded, want the fetch to fail at %q", identity)
 	}
 	if err := gitmsg.RemoveFork(wsDir, string(identity)); err != nil {
@@ -148,7 +148,7 @@ func TestFetchForks_byAddress(t *testing.T) {
 		t.Fatalf("ReadWorkspace().Forks = %v, want [%s]", forks, identity)
 	}
 
-	stats := FetchForks(gitmsg.ReadWorkspace(wsDir), cacheDir, nil, nil)
+	stats := FetchForks(gitmsg.ReadWorkspace(wsDir), cacheDir, nil, nil, false)
 	if len(stats.Errors) > 0 {
 		t.Fatalf("FetchForks() errors = %+v, want none", stats.Errors)
 	}
@@ -189,7 +189,7 @@ func TestFetchForks_takesTheForksOfTheValue(t *testing.T) {
 	notRegistered, _ := initTestRepo(t, 1)
 	ws := gitmsg.ReadWorkspace(notRegistered)
 	ws.Forks, ws.ForkAddresses = []protocol.RepoID{identity}, map[protocol.RepoID]protocol.Address{identity: protocol.Address(address)}
-	stats := FetchForks(ws, t.TempDir(), nil, nil)
+	stats := FetchForks(ws, t.TempDir(), nil, nil, false)
 	if len(stats.Errors) > 0 || stats.Items < 1 {
 		t.Errorf("FetchForks() of a value with the fork = %+v, want its items from the address", stats)
 	}
@@ -200,7 +200,7 @@ func TestFetchForks_takesTheForksOfTheValue(t *testing.T) {
 	}
 	stale := gitmsg.ReadWorkspace(registered)
 	stale.Forks, stale.ForkAddresses = nil, nil
-	if stats := FetchForks(stale, t.TempDir(), nil, nil); stats.Repositories != 0 || stats.Items != 0 {
+	if stats := FetchForks(stale, t.TempDir(), nil, nil, false); stats.Repositories != 0 || stats.Items != 0 {
 		t.Errorf("FetchForks() of a value with no fork = %+v, want nothing", stats)
 	}
 }

@@ -69,7 +69,7 @@ func TestForkAddress_readersUseTheAddress(t *testing.T) {
 		t.Errorf("resolveBranchTip = %q, %v; want %s", tip, err, want)
 	}
 	cacheDir := t.TempDir()
-	FetchMissingForkHeads(ws, cacheDir)
+	FetchMissingForkHeads(ws, cacheDir, []protocol.RepoID{forkURL})
 	forkDir, err := storage.EnsureForkRepository(cacheDir, ws.RepoURL)
 	if err != nil {
 		t.Fatalf("EnsureForkRepository: %v", err)

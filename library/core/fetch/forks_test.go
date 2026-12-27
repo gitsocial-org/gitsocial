@@ -77,7 +77,7 @@ func TestFetchForks_eachForkOfOneFirstFetch(t *testing.T) {
 	}
 	for round := 0; round < 2; round++ {
 		ws := workspaceWithForks(t, bares)
-		stats := FetchForks(ws, t.TempDir(), nil, nil)
+		stats := FetchForks(ws, t.TempDir(), nil, nil, false)
 		if len(stats.Errors) > 0 {
 			t.Fatalf("round %d: FetchForks() errors = %+v, want none", round, stats.Errors)
 		}
@@ -105,7 +105,7 @@ func TestFetchForks_eachForkOfEqualCommits(t *testing.T) {
 	}
 	for round := 0; round < 3; round++ {
 		ws := workspaceWithForks(t, []string{first, second})
-		if stats := FetchForks(ws, t.TempDir(), nil, nil); len(stats.Errors) > 0 {
+		if stats := FetchForks(ws, t.TempDir(), nil, nil, false); len(stats.Errors) > 0 {
 			t.Fatalf("round %d: FetchForks() errors = %+v, want none", round, stats.Errors)
 		}
 		for _, fork := range ws.Forks {
@@ -138,7 +138,7 @@ func TestFetchForks_forkThatIsAWorkspace(t *testing.T) {
 	fork := gitmsg.ReadWorkspace(dir).RepoURL
 	ws := workspaceWithForks(t, []string{bare})
 	cacheDir := t.TempDir()
-	stats := FetchForks(ws, cacheDir, nil, map[protocol.RepoID][]string{fork: {"feature"}})
+	stats := FetchForks(ws, cacheDir, nil, map[protocol.RepoID][]string{fork: {"feature"}}, false)
 	if len(stats.Errors) != 0 || stats.Clones[fork] != gitmsg.ReadWorkspace(dir).CommonDir {
 		t.Fatalf("FetchForks() = %+v, want the clone of %s", stats, fork)
 	}
@@ -176,7 +176,7 @@ func TestFetchForks_firstSyncOfTheCloneDuringTheFetch(t *testing.T) {
 	fork := gitmsg.ReadWorkspace(dir).RepoURL
 	cacheDir := t.TempDir()
 	restore := syncDuringGit(t, cacheDir, "log", dir)
-	stats := FetchForks(workspaceWithForks(t, []string{bare}), cacheDir, nil, nil)
+	stats := FetchForks(workspaceWithForks(t, []string{bare}), cacheDir, nil, nil, false)
 	restore()
 	if len(stats.Errors) != 0 {
 		t.Fatalf("FetchForks() = %+v", stats)

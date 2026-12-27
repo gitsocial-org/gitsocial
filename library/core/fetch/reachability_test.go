@@ -122,7 +122,7 @@ func TestFetchRepository_followedAfterAForkFetch(t *testing.T) {
 	runGit(t, src, "checkout", "-q", "--orphan", "gitmsg/social")
 	post := datedCommit(t, src, "post", time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC))
 	ws := workspaceWithForks(t, []string{src})
-	if stats := FetchForks(ws, t.TempDir(), nil, nil); len(stats.Errors) > 0 {
+	if stats := FetchForks(ws, t.TempDir(), nil, nil, false); len(stats.Errors) > 0 {
 		t.Fatalf("FetchForks() errors = %+v", stats.Errors)
 	}
 	repo := ws.Forks[0]

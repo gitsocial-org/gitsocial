@@ -83,7 +83,7 @@ func TestFetchForks_bringsOpenHeads(t *testing.T) {
 	}
 
 	cacheDir := t.TempDir()
-	if stats := fetch.FetchForks(gitmsg.ReadWorkspace(alice), cacheDir, Processors(), OpenForkHeads(gitmsg.ReadWorkspace(alice))); len(stats.Errors) != 0 {
+	if stats := fetch.FetchForks(gitmsg.ReadWorkspace(alice), cacheDir, Processors(), OpenForkHeads(gitmsg.ReadWorkspace(alice)), false); len(stats.Errors) != 0 {
 		t.Fatalf("FetchForks errors: %+v", stats.Errors)
 	}
 	forkDir, err := storage.EnsureForkRepository(cacheDir, protocol.RepoID(upstreamURL))
@@ -100,14 +100,14 @@ func TestFetchForks_bringsOpenHeads(t *testing.T) {
 
 	// A fork fetched before its pull request was known gets the head from the follow-up fetch.
 	later := t.TempDir()
-	if stats := fetch.FetchForks(gitmsg.ReadWorkspace(alice), later, Processors(), nil); len(stats.Errors) != 0 {
+	if stats := fetch.FetchForks(gitmsg.ReadWorkspace(alice), later, Processors(), nil, false); len(stats.Errors) != 0 {
 		t.Fatalf("FetchForks without heads: %+v", stats.Errors)
 	}
 	laterDir, _ := storage.EnsureForkRepository(later, protocol.RepoID(upstreamURL))
 	if got := forkHeadSHA(laterDir, protocol.RepoID(forkURL), "feature"); got != "" {
 		t.Fatalf("head fetched without being asked: %s", got)
 	}
-	FetchMissingForkHeads(gitmsg.ReadWorkspace(alice), later)
+	FetchMissingForkHeads(gitmsg.ReadWorkspace(alice), later, []protocol.RepoID{protocol.RepoID(forkURL)})
 	if got := forkHeadSHA(laterDir, protocol.RepoID(forkURL), "feature"); got != want.Stdout {
 		t.Errorf("head after FetchMissingForkHeads = %q, want %s", got, want.Stdout)
 	}

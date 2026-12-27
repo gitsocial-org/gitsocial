@@ -108,7 +108,7 @@ func TestFetchForks_oneDomainPass(t *testing.T) {
 	bare := repoWithBranches(t, 3)
 	ws := workspaceWithForks(t, []string{bare})
 	signedPairs(t, ws.Forks[0])
-	stats := FetchForks(ws, t.TempDir(), nil, nil)
+	stats := FetchForks(ws, t.TempDir(), nil, nil, false)
 	if len(stats.Errors) > 0 {
 		t.Fatalf("FetchForks() errors = %+v", stats.Errors)
 	}

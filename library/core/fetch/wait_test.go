@@ -3,10 +3,12 @@ package fetch
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -79,6 +81,15 @@ func memberPass(t *testing.T, ws gitmsg.Workspace, cacheDir string, opts *Option
 	return res.Data
 }
 
+// withForks returns the workspace with each identity as a registered fork, with the identity as its address.
+func withForks(ws gitmsg.Workspace, repos ...protocol.RepoID) gitmsg.Workspace {
+	ws.Forks, ws.ForkAddresses = repos, map[protocol.RepoID]protocol.Address{}
+	for _, repo := range repos {
+		ws.ForkAddresses[repo] = protocol.Address(repo)
+	}
+	return ws
+}
+
 // gitCallsDuring returns the git commands that run through the executor during fn.
 func gitCallsDuring(fn func()) []string {
 	var calls []string
@@ -124,10 +135,17 @@ func TestFetch_waitsByTime(t *testing.T) {
 		if stats := memberPass(t, ws, t.TempDir(), &Options{NoWait: true}, repo); len(stats.Waiting) != 0 || len(stats.Errors) != 1 {
 			t.Errorf("%s with NoWait: %+v, want one error and no wait", c.name, stats)
 		}
+		stats = FetchForks(withForks(ws, repo), t.TempDir(), nil, nil, false)
+		if _, waits := stats.Waiting[repo]; waits == c.asks || (len(stats.Errors) == 1) != c.asks {
+			t.Errorf("%s as a fork: %+v, want asks = %v", c.name, stats, c.asks)
+		}
+		if stats := FetchForks(withForks(ws, repo), t.TempDir(), nil, nil, true); len(stats.Waiting) != 0 || len(stats.Errors) != 1 {
+			t.Errorf("%s as a fork with noWait: %+v, want one error and no wait", c.name, stats)
+		}
 	}
 }
 
-// TestFetch_onlyATransferFailureCounts: the failed transfer of a first fetch, of a later fetch and of a shallow store is a failure of the remote; a store that cannot be made or read is none.
+// TestFetch_onlyATransferFailureCounts: the failed transfer of a first fetch, of a later fetch and of a shallow store and of a fork is a failure of the remote; a store that cannot be made or read, a missing object of the fork store and a remote that cannot be set are none.
 func TestFetch_onlyATransferFailureCounts(t *testing.T) {
 	ws := waitWorkspace(t)
 	absent := absentRemote(t)
@@ -163,6 +181,27 @@ func TestFetch_onlyATransferFailureCounts(t *testing.T) {
 	if stats := memberPass(t, ws, noStore, nil, absent); len(stats.Errors) != 1 || len(stats.Unanswered) != 0 {
 		t.Errorf("a store that cannot be made = %+v, want one error and none in Unanswered", stats)
 	}
+
+	forks := withForks(ws, absent)
+	if stats := FetchForks(forks, t.TempDir(), nil, nil, false); stats.Unanswered[absent] == "" || stats.Unanswered[absent] != stats.Errors[0].Error {
+		t.Errorf("fork fetch = %+v, want the error in Unanswered", stats)
+	}
+	if stats := FetchForks(forks, noStore, nil, nil, false); len(stats.Errors) != 1 || len(stats.Unanswered) != 0 {
+		t.Errorf("a fork store that cannot be made = %+v, want one error and none in Unanswered", stats)
+	}
+	for name, command := range map[string]string{"a missing object of the fork store": "fetch", "a remote that cannot be set": "remote"} {
+		restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+			if args[0] == command {
+				return &git.ExecResult{}, errors.New("fatal: bad object " + strings.Repeat("0", 40))
+			}
+			return git.DefaultExec(ctx, workdir, args)
+		})
+		stats := FetchForks(forks, t.TempDir(), nil, nil, false)
+		restore()
+		if len(stats.Errors) != 1 || len(stats.Unanswered) != 0 {
+			t.Errorf("%s = %+v, want one error and none in Unanswered", name, stats)
+		}
+	}
 }
 
 // TestFetch_answerClearsTheFact: a remote that answers after its wait has no fact, and the fact of a remote that fails stays.
@@ -175,6 +214,11 @@ func TestFetch_answerClearsTheFact(t *testing.T) {
 	memberPass(t, ws, t.TempDir(), nil, live, dead)
 	if facts := storedFacts(t); len(facts) != 1 || facts[dead].Count != 2 {
 		t.Errorf("facts after the member pass = %+v, want the unchanged one of %s", facts, dead)
+	}
+	storeFact(t, live, 48*time.Hour, 25*time.Hour)
+	FetchForks(withForks(ws, live, dead), t.TempDir(), nil, nil, false)
+	if facts := storedFacts(t); len(facts) != 1 || facts[dead].Count != 2 {
+		t.Errorf("facts after the fork pass = %+v, want the unchanged one of %s", facts, dead)
 	}
 }
 
@@ -249,7 +293,81 @@ func TestFetch_waitingMemberRunsTheIdentityPass(t *testing.T) {
 	}
 }
 
-// TestFetch_statsNameEachRemote: the member pass names the origin and each member that answered, each member whose transfer failed and each that waited, and a member that is a clone of the cache in none of them.
+// TestFetch_waitingForkGetsNoProcess: a fork that waits gets no remote in the fork repository and no git process, also in the second pass after a repair of the fork repository.
+func TestFetch_waitingForkGetsNoProcess(t *testing.T) {
+	ws := waitWorkspace(t)
+	live, waiting := protocol.RepoID(forkSource(t, "live", 1)), absentRemote(t)
+	storeFact(t, waiting, 48*time.Hour, time.Hour)
+	for _, repairs := range []bool{false, true} {
+		if err := cache.ResetRepositoryData(live); err != nil {
+			t.Fatal(err)
+		}
+		cacheDir := t.TempDir()
+		fetches := 0
+		var calls []string
+		restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+			calls = append(calls, strings.Join(args, " "))
+			if args[0] == "fetch" {
+				if fetches++; repairs && fetches == 1 {
+					return &git.ExecResult{}, errors.New("fatal: bad object " + strings.Repeat("0", 40))
+				}
+			}
+			return git.DefaultExec(ctx, workdir, args)
+		})
+		stats := FetchForks(withForks(ws, live, waiting), cacheDir, nil, nil, false)
+		restore()
+		if len(stats.Errors) != 0 || stats.Repositories != 2 || stats.Items == 0 || len(stats.Waiting) != 1 || stats.Waiting[waiting].Count != 2 {
+			t.Errorf("repairs = %v: FetchForks() = %+v, want the items of %s and %s in Waiting", repairs, stats, live, waiting)
+		}
+		if repairs && fetches != 2 {
+			t.Errorf("fetches = %d, want the one before the repair and the one after it", fetches)
+		}
+		for _, call := range calls {
+			if strings.Contains(call, URLHash(waiting)) || strings.Contains(call, string(waiting)) {
+				t.Errorf("repairs = %v: git %s, want no process for a fork that waits", repairs, call)
+			}
+		}
+	}
+}
+
+// TestFetchForks_answerBeforeTheRepairStays: a fork that answered before the repair of the fork repository and fails in the transfer after it is in Answered alone and has no fact, a fork that failed in the transfer before the repair alone is in Unanswered, and the errors are those of the pass after the repair.
+func TestFetchForks_answerBeforeTheRepairStays(t *testing.T) {
+	ws := waitWorkspace(t)
+	first, broken, failed := protocol.RepoID(forkSource(t, "first", 1)), protocol.RepoID(forkSource(t, "broken", 1)), protocol.RepoID(forkSource(t, "failed", 1))
+	storeFact(t, first, 48*time.Hour, 25*time.Hour)
+	badObject, noAnswer := errors.New("fatal: bad object "+strings.Repeat("0", 40)), errors.New("fatal: no answer")
+	results := map[string][]error{URLHash(first): {nil, noAnswer}, URLHash(broken): {badObject, nil}, URLHash(failed): {noAnswer, badObject}}
+	var mu sync.Mutex
+	restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+		if args[0] == "fetch" {
+			mu.Lock()
+			hash := strings.TrimPrefix(args[1], "remote-")
+			err := results[hash][0]
+			results[hash] = results[hash][1:]
+			mu.Unlock()
+			if err != nil {
+				return &git.ExecResult{}, err
+			}
+		}
+		return git.DefaultExec(ctx, workdir, args)
+	})
+	stats := FetchForks(withForks(ws, first, broken, failed), t.TempDir(), nil, nil, false)
+	restore()
+	want := []protocol.RepoID{first, broken}
+	slices.Sort(want)
+	slices.Sort(stats.Answered)
+	if !slices.Equal(stats.Answered, want) || len(stats.Unanswered) != 1 || stats.Unanswered[failed] == "" {
+		t.Errorf("Answered = %v, Unanswered = %v, want %v and %s", stats.Answered, stats.Unanswered, want, failed)
+	}
+	if len(stats.Errors) != 2 {
+		t.Errorf("Errors = %+v, want the two of the pass after the repair", stats.Errors)
+	}
+	if facts := storedFacts(t); len(facts) != 0 {
+		t.Errorf("facts = %+v, want none", facts)
+	}
+}
+
+// TestFetch_statsNameEachRemote: each pass names each remote that answered, each whose transfer failed and each that waited; the origin is in the member pass, a member that is a clone of the cache is in none of the three, and a fork that is a clone answered.
 func TestFetch_statsNameEachRemote(t *testing.T) {
 	ws := waitWorkspace(t)
 	_, cloneBare, clone, _ := syncedClone(t)
@@ -281,6 +399,19 @@ func TestFetch_statsNameEachRemote(t *testing.T) {
 	}
 	if len(stats.Clones) != 1 || stats.Clones[clone] == "" {
 		t.Errorf("Clones = %v, want %s", stats.Clones, clone)
+	}
+
+	if err := cache.ClearNoAnswer(clone); err != nil {
+		t.Fatal(err)
+	}
+	forks := withForks(ws, live, dead, waiting, clone)
+	forks.ForkAddresses[clone] = protocol.Address(cloneBare)
+	stats = FetchForks(forks, t.TempDir(), nil, nil, false)
+	slices.Sort(stats.Answered)
+	want = []protocol.RepoID{live, clone}
+	slices.Sort(want)
+	if !slices.Equal(stats.Answered, want) || len(stats.Unanswered) != 1 || stats.Unanswered[dead] == "" || len(stats.Waiting) != 1 || stats.Waiting[waiting].Count != 2 || stats.Clones[clone] == "" {
+		t.Errorf("FetchForks() = %+v, want %v answered, %s unanswered and %s waiting", stats, want, dead, waiting)
 	}
 }
 
@@ -314,7 +445,7 @@ func TestFetchRepository_asksAWaitingRemote(t *testing.T) {
 	}
 }
 
-// TestNoAnswers_onlyOfRegistrations: a pass names only the fact of a repository that it has as a member, and the fact of another repository stays.
+// TestNoAnswers_onlyOfRegistrations: a pass names only the fact of a repository that it has as a member or a fork, and the fact of another repository stays.
 func TestNoAnswers_onlyOfRegistrations(t *testing.T) {
 	ws := waitWorkspace(t)
 	registered, removed := absentRemote(t), absentRemote(t)
@@ -323,6 +454,9 @@ func TestNoAnswers_onlyOfRegistrations(t *testing.T) {
 	}
 	if stats := memberPass(t, ws, t.TempDir(), nil, registered); len(stats.Waiting) != 1 || stats.Waiting[registered].Count != 2 {
 		t.Errorf("Waiting of the member pass = %+v, want %s alone", stats.Waiting, registered)
+	}
+	if stats := FetchForks(withForks(ws, registered), t.TempDir(), nil, nil, false); len(stats.Waiting) != 1 || stats.Waiting[registered].Count != 2 {
+		t.Errorf("Waiting of the fork pass = %+v, want %s alone", stats.Waiting, registered)
 	}
 	if facts := storedFacts(t); len(facts) != 2 {
 		t.Errorf("facts = %+v, want the two", facts)

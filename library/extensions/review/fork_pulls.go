@@ -73,8 +73,8 @@ func OpenForkHeads(ws gitmsg.Workspace) map[protocol.RepoID][]string {
 	return heads
 }
 
-// FetchMissingForkHeads fetches the head of each open fork pull request that the fork repository does not have yet, one fetch per fork.
-func FetchMissingForkHeads(ws gitmsg.Workspace, cacheDir string) {
+// FetchMissingForkHeads fetches the head of each open fork pull request that the fork repository does not have yet, one fetch per fork, and asks only a fork that answered in the fork pass of the run.
+func FetchMissingForkHeads(ws gitmsg.Workspace, cacheDir string, answered []protocol.RepoID) {
 	pulls, err := openForkPulls(ws)
 	if err != nil || len(pulls) == 0 {
 		return
@@ -91,7 +91,7 @@ func FetchMissingForkHeads(ws gitmsg.Workspace, cacheDir string) {
 	missing := map[protocol.RepoID][]string{}
 	for _, pr := range pulls {
 		branch := forkHeadBranch(pr)
-		if branch == "" || slices.Contains(missing[pr.Repository], branch) || forkHeadSHA(forkDir, pr.Repository, branch) != "" {
+		if branch == "" || !slices.Contains(answered, pr.Repository) || slices.Contains(missing[pr.Repository], branch) || forkHeadSHA(forkDir, pr.Repository, branch) != "" {
 			continue
 		}
 		missing[pr.Repository] = append(missing[pr.Repository], branch)
