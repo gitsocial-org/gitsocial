@@ -4,9 +4,9 @@
 
 ---
 
-GitSocial stores issues, pull requests, reviews, releases, discussions and AI agent memory as git commits using the [GitMsg](specs/GITMSG.md) protocol, so every clone carries the full project. A project needs no forge to host it: any S3-compatible bucket can be its git remote and its static site.
+GitSocial is a single open source binary (CLI, terminal UI and web UI) that stores issues, pull requests, releases, discussions and AI agent memory as git commits. It turns your repository into its own forge: every clone has the code and the collaboration, and any S3-compatible bucket can be its git remote and its static site.
 
-[GitSocial.org](https://gitsocial.org) is an example, just static files in a bucket: `git clone https://gitsocial.org` gets the repository, and `git log --remotes=origin/gitmsg` shows its issues, posts and releases.
+[GitSocial.org](https://gitsocial.org) is hosted this way, as static files in a bucket: `git clone https://gitsocial.org` gets the repository, and `git log --remotes=origin/gitmsg` shows its issues, pull requests and releases.
 
 ## Why GitSocial
 
@@ -34,7 +34,7 @@ Your identity is tied to a signing key and a domain you control, not to a host a
 
 ## Install
 
-GitSocial ships as a single open source Go binary and needs git 2.38 or later.
+The binary is written in Go and needs git 2.38 or later.
 
 ### macOS / Linux with Homebrew
 
@@ -70,7 +70,7 @@ Bring in issues, pull requests and releases from GitHub (through the `gh` CLI) o
 gitsocial import -n 20
 ```
 
-`-n` caps the items per type. Omit it for a full import, which can take longer on a large repository.
+`-n` caps the items per type. Omit it for a full import, which can take a long time on a large repository due to forge rate limits.
 
 Open the terminal UI ([demo](documentation/demo/demo.gif)) to browse, create and review items or configure the repository:
 
