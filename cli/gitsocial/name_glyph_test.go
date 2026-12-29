@@ -57,7 +57,7 @@ func TestCLI_nameWithTheGlyphShowsNoMark(t *testing.T) {
 		t.Fatalf("insert the trailer ref: %v", err)
 	}
 	out.Reset()
-	printIssueDetails(&out, pm.Issue{ID: string(glyphRepo) + "#commit:a10000000001@gitmsg/pm", Repository: glyphRepo, Subject: "Crash", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
+	printIssueDetails(&out, gitmsg.Workspace{}, pm.Issue{ID: string(glyphRepo) + "#commit:a10000000001@gitmsg/pm", Repository: glyphRepo, Subject: "Crash", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
 	_, refs, ok := strings.Cut(out.String(), "Referenced by:")
 	if !ok || !strings.Contains(refs, "Fix the crash") {
 		t.Fatalf("issue show has no reference line:\n%s", out.String())

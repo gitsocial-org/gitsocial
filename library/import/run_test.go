@@ -260,7 +260,7 @@ func TestRun_CreatesItems(t *testing.T) {
 
 	// The extensions read the imported items back.
 	repoURL := gitmsg.ReadWorkspace(opts.Workspace.Dir).RepoURL
-	issues := pm.GetIssues(repoURL, "gitmsg/pm", nil, "", 100)
+	issues := pm.GetIssues(gitmsg.Workspace{}, repoURL, "gitmsg/pm", nil, "", 100)
 	if !issues.Success {
 		t.Fatalf("GetIssues() failed: %s", issues.Error.Message)
 	}
@@ -288,7 +288,7 @@ func TestRun_CreatesItems(t *testing.T) {
 		t.Errorf("Second issue State = %q, want closed", second.State)
 	}
 
-	releases := releasepkg.GetReleases(repoURL, "gitmsg/release", "", 100)
+	releases := releasepkg.GetReleases(gitmsg.Workspace{}, repoURL, "gitmsg/release", "", 100)
 	if !releases.Success {
 		t.Fatalf("GetReleases() failed: %s", releases.Error.Message)
 	}
@@ -731,7 +731,7 @@ func TestRun_ClosedStatesResolveOnTheCanonicalItem(t *testing.T) {
 	}
 	repoURL := gitmsg.ReadWorkspace(opts.Workspace.Dir).RepoURL
 
-	milestones := pm.GetMilestones(repoURL, "gitmsg/pm", nil, "", 100)
+	milestones := pm.GetMilestones(gitmsg.Workspace{}, repoURL, "gitmsg/pm", nil, "", 100)
 	if !milestones.Success {
 		t.Fatalf("GetMilestones() failed: %s", milestones.Error.Message)
 	}
@@ -1082,7 +1082,7 @@ func TestImportRelease_versionOfTheSpecForm(t *testing.T) {
 			t.Errorf("the release of the tag %q has the version field %q, want %q", tag, got, want[tag])
 		}
 	}
-	releases := releasepkg.GetReleases(opts.Workspace.RepoURL, "", "", 0)
+	releases := releasepkg.GetReleases(opts.Workspace, opts.Workspace.RepoURL, "", "", 0)
 	for _, rel := range releases.Data {
 		if rel.Version != want[rel.Tag] {
 			t.Errorf("the cache row of the tag %q has the version %q, want %q", rel.Tag, rel.Version, want[rel.Tag])
@@ -1181,7 +1181,7 @@ func TestImportUpdate_assetNameThatIsNoFilename(t *testing.T) {
 	if stats.UpdatedReleases != 1 || len(stats.Errors) != 0 {
 		t.Errorf("stats = %+v, want 1 updated release and no error", stats)
 	}
-	rel := releasepkg.GetReleases(opts.Workspace.RepoURL, "", "", 0)
+	rel := releasepkg.GetReleases(opts.Workspace, opts.Workspace.RepoURL, "", "", 0)
 	if !rel.Success || len(rel.Data) != 1 || len(rel.Data[0].Artifacts) != 1 || rel.Data[0].Artifacts[0] != "ok.zip" || rel.Data[0].SBOM != "" || rel.Data[0].Checksums != "SHA512SUMS" {
 		t.Errorf("release = %+v, want only the plain names and the new checksums", rel.Data)
 	}

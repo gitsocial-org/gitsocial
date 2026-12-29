@@ -75,7 +75,7 @@ func AdoptPR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 		return result.Err[PullRequest]("NOT_FOREIGN", "the pull request is already in this repository")
 	}
 	if copied := adoptedPRCopy(ws, rowKeyOf(*existing).CommitKey); copied != nil {
-		return result.Ok(ReviewItemToPullRequest(*copied))
+		return result.Ok(markPullRequests(ws, []PullRequest{ReviewItemToPullRequest(*copied)})[0])
 	}
 	if !adoptablePR(ws, existing) {
 		return result.Err[PullRequest]("NOT_A_FORK", "only a registered fork's pull request to this repository can be adopted")
@@ -91,5 +91,5 @@ func AdoptPR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	if err != nil {
 		return result.Err[PullRequest]("GET_FAILED", err.Error())
 	}
-	return result.Ok(ReviewItemToPullRequest(*copied))
+	return result.Ok(markPullRequests(ws, []PullRequest{ReviewItemToPullRequest(*copied)})[0])
 }

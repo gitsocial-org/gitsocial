@@ -294,7 +294,14 @@ func CountPullRequests(repoURL protocol.RepoID, states []string) (int, error) {
 }
 
 // GetPullRequests retrieves pull requests with optional filtering.
-func GetPullRequests(repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]PullRequest] {
+func GetPullRequests(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]PullRequest] {
+	res := getPullRequests(repoURL, branch, states, cursor, limit)
+	res.Data = markPullRequests(ws, res.Data)
+	return res
+}
+
+// getPullRequests is GetPullRequests with no unpushed mark.
+func getPullRequests(repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]PullRequest] {
 	q := reviewQuery{
 		Types:   []string{string(ItemTypePullRequest)},
 		States:  states,
@@ -322,7 +329,7 @@ func CountPRsWithForks(ws gitmsg.Workspace, workspaceBranch string, states []str
 		count, _ := CountPullRequests(workspaceURL, states)
 		return count
 	}
-	res := GetPullRequestsWithForks(ws, workspaceBranch, states, "", 0)
+	res := getPullRequestsWithForks(ws, workspaceBranch, states, "", 0)
 	if !res.Success {
 		return 0
 	}
@@ -331,10 +338,17 @@ func CountPRsWithForks(ws gitmsg.Workspace, workspaceBranch string, states []str
 
 // GetPullRequestsWithForks lists the workspace's pull requests and the registered forks' ones that target the workspace; the limit counts the listed pull requests, so further rows load while fewer passed the filter.
 func GetPullRequestsWithForks(ws gitmsg.Workspace, workspaceBranch string, states []string, cursor string, limit int) Result[[]PullRequest] {
+	res := getPullRequestsWithForks(ws, workspaceBranch, states, cursor, limit)
+	res.Data = markPullRequests(ws, res.Data)
+	return res
+}
+
+// getPullRequestsWithForks is GetPullRequestsWithForks with no unpushed mark.
+func getPullRequestsWithForks(ws gitmsg.Workspace, workspaceBranch string, states []string, cursor string, limit int) Result[[]PullRequest] {
 	workspaceURL := ws.RepoURL
 	forkURLs := ws.Forks
 	if len(forkURLs) == 0 {
-		return GetPullRequests(workspaceURL, workspaceBranch, states, cursor, limit)
+		return getPullRequests(workspaceURL, workspaceBranch, states, cursor, limit)
 	}
 	// A homed copy carries the terminal state, so its fork original collapses into it whatever state the list asks for.
 	homed, err := getReviewItems(reviewQuery{Types: []string{string(ItemTypePullRequest)}, RepoURL: workspaceURL})
@@ -747,6 +761,15 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 		pr.Adopter = &resolve.Author{Name: item.GitAuthorName, Email: item.GitAuthorEmail}
 	}
 	return pr
+}
+
+// markPullRequests sets the unpushed mark of each pull request: a pull request of the workspace whose commit no branch of the push remote has.
+func markPullRequests(ws gitmsg.Workspace, prs []PullRequest) []PullRequest {
+	unpushed := gitmsg.UnpushedItems(ws, ReviewBranch)
+	for i := range prs {
+		prs[i].IsUnpushed = unpushed(protocol.CommitKey{RepoURL: prs[i].Repository, Hash: protocol.RefHash(prs[i].ID)})
+	}
+	return prs
 }
 
 // reviewItemToFeedback converts a ReviewItem to a Feedback; Content is the text of the message, with no split and no join.

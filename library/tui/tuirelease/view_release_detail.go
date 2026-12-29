@@ -9,7 +9,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -99,12 +98,6 @@ func (v *releaseDetailView) loadRelease(releaseID string) tea.Cmd {
 			return releaseDetailLoadedMsg{}
 		}
 		rel := res.Data
-		branch := release.ReleaseBranch
-		unpushed, _ := git.GetUnpushedCommits(workdir, branch)
-		ref := protocol.ParseRef(rel.ID)
-		if _, ok := unpushed[ref.Value]; ok {
-			rel.IsUnpushed = true
-		}
 		var comments []social.Post
 		commentsRes := release.GetReleaseComments(ws, rel.ID)
 		if commentsRes.Success {

@@ -154,6 +154,7 @@ These are the rules of the code of this area; each row names its test. [ARCHITEC
 | `L` of the release views sends the LFS objects to the push remotes less the s3 remotes, and its toast names the objects not sent | `TestLFSRemotes_lessS3`, `TestLFSPushToast` |
 | `record` writes the ref of the version, and a ref that older code wrote stays; each reader reads the ref of the version, then the ref of `v` and the version only when the version starts with a digit, then the ref of the tag of a release record, so `ault` reads no ref of the release `vault` | `TestArtifacts_oldRefForm`, `TestArtifacts_refOfTheTag`, `TestArtifacts_noLookOfAnotherRelease` |
 | The latest stable release of the Go records and the `latest` chip of the app read each release through `resolve.VersionOf`: a version with a `v` or outer spaces, a tag with no version, a tag with no `v` | `TestLatestStableVersion_versionOf`, `unit_resolve_adapters.js` |
+| A release of the workspace has the mark `IsUnpushed` when its commit is on `gitmsg/release` and no branch of the push remote has it: each reader and each writer of `release` sets it, an edit of the import sets none, and the `--json` of `release list`, `release show` and `show` prints it | `TestUnpushed_eachReaderAndWriter`, `TestUnpushed_importWriteReadsNoSet`, `TestCLI_unpushedMarkInJSON`, `TestLibrary_unpushedMarkByTheLibrary` |
 
 The `git grep` of the three pointer lines in `release.ArtifactLFSRefs` is a filter, and `git.ParseLFSPointer` decides each file that it finds.
 

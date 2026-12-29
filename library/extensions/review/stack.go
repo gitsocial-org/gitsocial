@@ -21,7 +21,20 @@ type StackEntry struct {
 
 // GetStack reconstructs a stack from any member, root first.
 func GetStack(ws gitmsg.Workspace, prRef string) Result[[]StackEntry] {
-	startResult := GetPR(ws, prRef)
+	res := getStack(ws, prRef)
+	prs := make([]PullRequest, len(res.Data))
+	for i, entry := range res.Data {
+		prs[i] = entry.PullRequest
+	}
+	for i, pr := range markPullRequests(ws, prs) {
+		res.Data[i].PullRequest = pr
+	}
+	return res
+}
+
+// getStack is GetStack with no unpushed mark.
+func getStack(ws gitmsg.Workspace, prRef string) Result[[]StackEntry] {
+	startResult := getPR(ws, prRef)
 	if !startResult.Success {
 		return result.ErrFrom[[]StackEntry](startResult.Error)
 	}
@@ -32,7 +45,7 @@ func GetStack(ws gitmsg.Workspace, prRef string) Result[[]StackEntry] {
 	visited := map[string]bool{root.ID: true}
 	for len(root.DependsOn) > 0 {
 		depRef := qualifyRefWithRepo(root.DependsOn[0], root.Repository)
-		depResult := GetPR(ws, depRef)
+		depResult := getPR(ws, depRef)
 		if !depResult.Success {
 			break
 		}
@@ -75,7 +88,7 @@ func GetStack(ws gitmsg.Workspace, prRef string) Result[[]StackEntry] {
 }
 
 // FindPRByHead finds the open pull requests of repoURL whose head is the given branch ref, so a relative head of another repository does not match.
-func FindPRByHead(repoURL protocol.RepoID, headRef string) []PullRequest {
+func FindPRByHead(ws gitmsg.Workspace, repoURL protocol.RepoID, headRef string) []PullRequest {
 	if headRef == "" {
 		return nil
 	}
@@ -108,7 +121,7 @@ func FindPRByHead(repoURL protocol.RepoID, headRef string) []PullRequest {
 	for _, item := range items {
 		prs = append(prs, ReviewItemToPullRequest(item))
 	}
-	return prs
+	return markPullRequests(ws, prs)
 }
 
 // RebaseStack rebases every pull request above the given one, stopping at the first failure.
@@ -149,7 +162,7 @@ func RebaseStack(ws gitmsg.Workspace, prRef string) Result[[]PullRequest] {
 
 	var updated []PullRequest
 	for _, dep := range chain {
-		syncResult := SyncPRBranch(ws, dep.ID, "rebase")
+		syncResult := syncPRBranch(ws, dep.ID, "rebase")
 		if !syncResult.Success {
 			return result.Err[[]PullRequest]("REBASE_FAILED",
 				fmt.Sprintf("rebase failed on \"%s\": %s", dep.Subject, syncResult.Error.Message))
@@ -157,12 +170,12 @@ func RebaseStack(ws gitmsg.Workspace, prRef string) Result[[]PullRequest] {
 		updated = append(updated, syncResult.Data)
 	}
 
-	return result.Ok(updated)
+	return result.Ok(markPullRequests(ws, updated))
 }
 
 // SyncStackTips updates base-tip/head-tip for all open PRs in the stack.
 func SyncStackTips(ws gitmsg.Workspace, prRef string) Result[[]PullRequest] {
-	stackResult := GetStack(ws, prRef)
+	stackResult := getStack(ws, prRef)
 	if !stackResult.Success {
 		return result.ErrFrom[[]PullRequest](stackResult.Error)
 	}
@@ -172,14 +185,14 @@ func SyncStackTips(ws gitmsg.Workspace, prRef string) Result[[]PullRequest] {
 		if entry.PullRequest.State != PRStateOpen {
 			continue
 		}
-		tipResult := UpdatePRTips(ws, entry.PullRequest.ID)
+		tipResult := updatePRTips(ws, entry.PullRequest.ID)
 		if !tipResult.Success {
 			continue
 		}
 		updated = append(updated, tipResult.Data)
 	}
 
-	return result.Ok(updated)
+	return result.Ok(markPullRequests(ws, updated))
 }
 
 // qualifyRefWithRepo fills a ref's missing repository from defaultRepo.

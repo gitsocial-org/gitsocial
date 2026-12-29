@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -44,7 +45,7 @@ func TestProcessCommits_editBeforeItsOriginal(t *testing.T) {
 			if want := "v1.0.1 1.0.1 0 app.tgz"; err != nil || got != want {
 				t.Errorf("the row of the release = %q (%v), want %q", got, err, want)
 			}
-			if list := GetReleases(protocol.RepoID(relSyncTestRepoURL), "", "", 0); !list.Success || len(list.Data) != 1 || list.Data[0].Version != "1.0.1" || list.Data[0].Prerelease {
+			if list := GetReleases(gitmsg.Workspace{}, protocol.RepoID(relSyncTestRepoURL), "", "", 0); !list.Success || len(list.Data) != 1 || list.Data[0].Version != "1.0.1" || list.Data[0].Prerelease {
 				t.Errorf("the release list has %d rows, want one release 1.0.1 that is no prerelease", len(list.Data))
 			}
 		})

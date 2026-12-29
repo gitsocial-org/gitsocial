@@ -133,7 +133,7 @@ func TestGetReleases_result(t *testing.T) {
 		Version: "1.0.0",
 	})
 
-	result := GetReleases(protocol.RepoID(repoURL), branch, "", 10)
+	result := GetReleases(gitmsg.Workspace{}, protocol.RepoID(repoURL), branch, "", 10)
 	if !result.Success {
 		t.Fatalf("GetReleases() failed: %s", result.Error.Message)
 	}
@@ -289,7 +289,7 @@ func TestGetReleases_excludesStaleCommit(t *testing.T) {
 	}
 	markStale(t, repoURL, "5a1e00000002", releaseTestBranch)
 
-	res := GetReleases(protocol.RepoID(repoURL), releaseTestBranch, "", 0)
+	res := GetReleases(gitmsg.Workspace{}, protocol.RepoID(repoURL), releaseTestBranch, "", 0)
 	if !res.Success || len(res.Data) != 1 || res.Data[0].Tag != "v1.0" {
 		t.Errorf("GetReleases() = %+v, want the one live release", res)
 	}
@@ -389,7 +389,7 @@ func TestGetReleases_pagesOfOneTimestamp(t *testing.T) {
 	all, paged := testutil.Pages(func(cursor string, limit int) ([]string, []string) {
 		var ids []string
 		var cursors []string
-		for _, r := range GetReleases(repoURL, "", cursor, limit).Data {
+		for _, r := range GetReleases(gitmsg.Workspace{}, repoURL, "", cursor, limit).Data {
 			ids, cursors = append(ids, r.ID), append(cursors, cache.PageCursor(r.Timestamp, protocol.RefHash(r.ID)))
 		}
 		return ids, cursors

@@ -30,7 +30,7 @@ func refreshOpenPRBranches(ws gitmsg.Workspace) error {
 		return nil
 	}
 	branch := ReviewBranch
-	res := GetPullRequestsWithForks(ws, branch, []string{"open"}, "", 0)
+	res := getPullRequestsWithForks(ws, branch, []string{"open"}, "", 0)
 	if !res.Success {
 		return errors.New(res.Error.Message)
 	}
@@ -286,6 +286,25 @@ func UnpushedHeads(ws gitmsg.Workspace, prs []PullRequest) map[string]bool {
 	return out
 }
 
+// UnpushedHeadsOf gives, by its reference, each pull request of the references whose head is unpushed by the rule of UnpushedHeads; a reference of no pull request has no entry, and the read sets no unpushed mark.
+func UnpushedHeadsOf(ws gitmsg.Workspace, refs []string) map[string]bool {
+	var prs []PullRequest
+	var named []string
+	for _, ref := range refs {
+		if item, err := pullRequestItem(ws, ref, false); err == nil {
+			prs, named = append(prs, ReviewItemToPullRequest(*item)), append(named, ref)
+		}
+	}
+	unpushed := UnpushedHeads(ws, prs)
+	out := map[string]bool{}
+	for i, pr := range prs {
+		if unpushed[pr.ID] {
+			out[named[i]] = true
+		}
+	}
+	return out
+}
+
 // UnpushedHeadBranches counts the unpushed commits on each workspace head an open pull request names.
 func UnpushedHeadBranches(ws gitmsg.Workspace, remote string) (map[string]int, error) {
 	wsURL := ws.RepoURL
@@ -293,7 +312,7 @@ func UnpushedHeadBranches(ws gitmsg.Workspace, remote string) (map[string]int, e
 		return nil, nil
 	}
 	branch := ReviewBranch
-	res := GetPullRequests(wsURL, branch, []string{"open"}, "", 0)
+	res := getPullRequests(wsURL, branch, []string{"open"}, "", 0)
 	if !res.Success {
 		return nil, errors.New(res.Error.Message)
 	}

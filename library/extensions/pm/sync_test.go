@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 
@@ -495,16 +496,16 @@ func TestProcessPMCommit_typelessIsIssue(t *testing.T) {
 	issue, milestone := "c1a2c3d4e5f6", "c2a2c3d4e5f6"
 	process(issue, "No type\n\n"+`GitMsg: ext="pm"; state="open"; v="0.1.0"`)
 	process(milestone, "v1\n\n"+`GitMsg: ext="pm"; type="milestone"; state="open"; v="0.1.0"`)
-	issues := GetIssues(pmSyncTestRepoURL, pmSyncTestBranch, nil, "", 0)
+	issues := GetIssues(gitmsg.Workspace{}, pmSyncTestRepoURL, pmSyncTestBranch, nil, "", 0)
 	if !issues.Success || len(issues.Data) != 1 {
 		t.Fatalf("GetIssues() = %+v, want the typeless message as one issue", issues)
 	}
 	process("d2a2c3d4e5f6", "v1\n\n"+`GitMsg: ext="pm"; edits="#commit:`+milestone+`@gitmsg/pm"; state="closed"; v="0.1.0"`)
-	if got := GetMilestones(pmSyncTestRepoURL, pmSyncTestBranch, nil, "", 0); !got.Success || len(got.Data) != 1 || got.Data[0].State != StateClosed {
+	if got := GetMilestones(gitmsg.Workspace{}, pmSyncTestRepoURL, pmSyncTestBranch, nil, "", 0); !got.Success || len(got.Data) != 1 || got.Data[0].State != StateClosed {
 		t.Errorf("GetMilestones() = %+v, want the milestone closed by the edit with no type", got.Data)
 	}
 	process("d1a2c3d4e5f6", "\n\n"+`GitMsg: ext="pm"; edits="#commit:`+issue+`@gitmsg/pm"; retracted="true"; v="0.1.0"`)
-	if got := GetIssues(pmSyncTestRepoURL, pmSyncTestBranch, nil, "", 0); !got.Success || len(got.Data) != 0 {
+	if got := GetIssues(gitmsg.Workspace{}, pmSyncTestRepoURL, pmSyncTestBranch, nil, "", 0); !got.Success || len(got.Data) != 0 {
 		t.Errorf("GetIssues() after the retraction = %+v, want no issue", got.Data)
 	}
 }
@@ -517,7 +518,7 @@ func TestGetMilestones_canceledMatchesBothSpellings(t *testing.T) {
 		insertTestCommit(t, hash, content)
 		processPMCommit(git.Commit{Hash: hash, Timestamp: time.Now()}, protocol.ParseMessage(content), pmSyncTestRepoURL, pmSyncTestBranch)
 	}
-	got := GetMilestones(pmSyncTestRepoURL, pmSyncTestBranch, []string{string(StateCancelled)}, "", 0)
+	got := GetMilestones(gitmsg.Workspace{}, pmSyncTestRepoURL, pmSyncTestBranch, []string{string(StateCancelled)}, "", 0)
 	if !got.Success || len(got.Data) != 2 {
 		t.Errorf("GetMilestones(canceled) = %+v, want the two canceled milestones", got.Data)
 	}

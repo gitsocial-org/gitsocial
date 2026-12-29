@@ -72,7 +72,7 @@ func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOpti
 		return result.Err[Issue]("GET_FAILED", err.Error())
 	}
 
-	return result.Ok(PMItemToIssue(*item))
+	return result.Ok(markIssues(ws, []Issue{PMItemToIssue(*item)})[0])
 }
 
 // resolveIssueRefs rewrites the ref fields of a new issue to the workspace-relative refs its header stores, through resolveGivenRefs; a parent with no root is left to resolveHierarchy.
@@ -135,7 +135,7 @@ func GetIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 	if err != nil {
 		return result.Err[Issue]("NOT_FOUND", notFoundMessage("issue", issueRef, err))
 	}
-	return result.Ok(PMItemToIssue(*item))
+	return result.Ok(markIssues(ws, []Issue{PMItemToIssue(*item)})[0])
 }
 
 type UpdateIssueOptions struct {
@@ -154,14 +154,23 @@ type UpdateIssueOptions struct {
 	Body       *string
 	Origin     *protocol.Origin
 	AuthorTime time.Time // the author time of the edit, such as the forge time of an import; zero is the time of the commit
-	Imported   bool      // a write of the forge import, which has no signature
+	Imported   bool      // a write of the forge import, which has no signature and no unpushed mark
 	// Attribution, when set, is appended as a provenance GitMsg-Ref (e.g. an acceptance
 	// recording "accepted from <fork> by <author>"). Not set by normal edits.
 	Attribution *protocol.Ref
 }
 
-// UpdateIssue edits an existing issue using core versioning.
+// UpdateIssue edits an existing issue using core versioning; a write of the import gets no unpushed mark, because its caller reads no value.
 func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) Result[Issue] {
+	res := updateIssue(ws, issueRef, opts)
+	if res.Success && !opts.Imported {
+		res.Data = markIssues(ws, []Issue{res.Data})[0]
+	}
+	return res
+}
+
+// updateIssue is UpdateIssue with no unpushed mark.
+func updateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) Result[Issue] {
 	if opts.Subject != nil && strings.TrimSpace(*opts.Subject) == "" {
 		return result.Err[Issue](result.InvalidArgument, "issue subject cannot be empty")
 	}

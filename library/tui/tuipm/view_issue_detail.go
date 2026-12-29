@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -110,12 +109,6 @@ func (v *issueDetailView) loadIssue() tea.Cmd {
 			return issueDetailLoadedMsg{Err: fmt.Errorf("issue not found: %s", issueID)}
 		}
 		issue := result.Data
-		branch := pm.PMBranch
-		unpushed, _ := git.GetUnpushedCommits(workdir, branch)
-		ref := protocol.ParseRef(issue.ID)
-		if _, ok := unpushed[ref.Value]; ok {
-			issue.IsUnpushed = true
-		}
 		commentsResult := pm.GetItemComments(ws, issue.ID)
 		var comments []social.Post
 		if commentsResult.Success {
@@ -138,7 +131,7 @@ func (v *issueDetailView) loadIssue() tea.Cmd {
 		parent := resolveParentIssue(&issue)
 		var children []pm.Issue
 		iref := protocol.ParseRef(issue.ID)
-		if res := pm.GetChildIssues(protocol.CommitKey{RepoURL: issue.Repository, Hash: iref.Value}); res.Success {
+		if res := pm.GetChildIssues(ws, protocol.CommitKey{RepoURL: issue.Repository, Hash: iref.Value}); res.Success {
 			children = res.Data
 		}
 		contributorNames := buildContributorNameMap(ws.RepoURL)

@@ -417,7 +417,7 @@ func TestRun_rerunAfterAFailedIngestSkipsTheItems(t *testing.T) {
 	if firsts != len(a.pmPlan.Issues) {
 		t.Errorf("first versions of issues = %d, want %d", firsts, len(a.pmPlan.Issues))
 	}
-	if issues := pm.GetIssues(opts.Workspace.RepoURL, pm.PMBranch, nil, "", 100); len(issues.Data) != len(a.pmPlan.Issues) {
+	if issues := pm.GetIssues(opts.Workspace, opts.Workspace.RepoURL, pm.PMBranch, nil, "", 100); len(issues.Data) != len(a.pmPlan.Issues) {
 		t.Errorf("issues in the cache = %d, want %d", len(issues.Data), len(a.pmPlan.Issues))
 	}
 }

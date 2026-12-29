@@ -64,7 +64,7 @@ func TestCLI_showsTheItemAuthor(t *testing.T) {
 	}) {
 		issue := pm.GetIssue(ws, ref).Data
 		var out bytes.Buffer
-		printIssueDetails(&out, issue)
+		printIssueDetails(&out, gitmsg.Workspace{}, issue)
 		check(out.String(), issue.Author.Name, issue.Author.Email, issue.Timestamp)
 	}
 	for _, ref := range store("review", "pull-request", "gitmsg/review", func(c cache.Commit) error {
@@ -97,7 +97,7 @@ func TestCLI_detailOfACopyHasNoMark(t *testing.T) {
 	const id, adopts = "https://example.test/team/up#commit:c0de00000004@gitmsg/pm", "https://example.test/ann/fork#commit:a11000000004@gitmsg/pm"
 	ann, maint := resolve.Author{Name: "Ann", Email: "ann@example.test"}, &resolve.Author{Name: "Maintainer", Email: "maint@example.test"}
 	var issue, pr bytes.Buffer
-	printIssueDetails(&issue, pm.Issue{ID: id, Repository: "https://example.test/team/up", Author: ann, Adopts: adopts, Adopter: maint})
+	printIssueDetails(&issue, gitmsg.Workspace{}, pm.Issue{ID: id, Repository: "https://example.test/team/up", Author: ann, Adopts: adopts, Adopter: maint})
 	printPRDetails(&pr, gitmsg.Workspace{RepoURL: "https://example.test/team/up"}, review.PullRequest{ID: id, Repository: "https://example.test/team/up", Author: ann, Adopts: adopts, Adopter: maint}, false)
 	for name, out := range map[string]string{"issue": issue.String(), "pull request": pr.String()} {
 		if bytes.Contains([]byte(out), []byte("⚿")) {

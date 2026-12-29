@@ -75,7 +75,7 @@ func TestFlows(t *testing.T) {
 		if got := h.CurrentPath(); got != "/social/detail" {
 			t.Errorf("enter on the review: path = %q, want /social/detail", got)
 		}
-		res := review.GetPullRequests(gitmsg.ReadWorkspace(f.Workdir).RepoURL, review.ReviewBranch, []string{string(review.PRStateMerged)}, "", 10)
+		res := review.GetPullRequests(gitmsg.Workspace{}, gitmsg.ReadWorkspace(f.Workdir).RepoURL, review.ReviewBranch, []string{string(review.PRStateMerged)}, "", 10)
 		if !res.Success || len(res.Data) == 0 {
 			t.Fatalf("no merged pull request in the fixture")
 		}
@@ -529,8 +529,8 @@ func TestFlows(t *testing.T) {
 	t.Run("IssueDetailCardRows", func(t *testing.T) {
 		iso := SetupFixture(t)
 		repoURL, branch := gitmsg.ReadWorkspace(iso.Workdir).RepoURL, pm.PMBranch
-		closed := pm.GetIssues(repoURL, branch, []string{string(pm.StateClosed)}, "", 10)
-		dropped := pm.GetIssues(repoURL, branch, []string{string(pm.StateCancelled)}, "", 10)
+		closed := pm.GetIssues(gitmsg.Workspace{}, repoURL, branch, []string{string(pm.StateClosed)}, "", 10)
+		dropped := pm.GetIssues(gitmsg.Workspace{}, repoURL, branch, []string{string(pm.StateCancelled)}, "", 10)
 		if !closed.Success || len(closed.Data) == 0 || !dropped.Success || len(dropped.Data) == 0 {
 			t.Fatal("no closed or dropped issue in the fixture")
 		}
@@ -555,7 +555,7 @@ func TestFlows(t *testing.T) {
 		}
 		ih := New(t, iso.Workdir, iso.CacheDir)
 		assertRendersItem(t, ih, tuicore.LocPMIssueDetail(child.Data.ID), "Parent", f.IssueSubject, f.MilestoneTitle, f.SprintTitle,
-			"Mar 4, 2030", "Alice  alice@example.com", "carol@example.com", "Blocked by", "Add keyboard shortcuts [closed]", "Related", "priority/high", "kind/bug", "Comments (1)", "Dana · via Github", "☐  Theme tokens · Dana")
+			"Mar 4, 2030", "Alice  alice@example.com", "carol@example.com", "Blocked by", "Add keyboard shortcuts [closed]", "Related", "priority/high", "kind/bug", "Comments (1)", "Dana · via Github", "☐  ⇡  Theme tokens · Dana")
 		ih.SendKey("m")
 		if got := ih.CurrentPath(); got != "/pm/milestone" {
 			t.Errorf("m on the issue: path = %q, want /pm/milestone", got)

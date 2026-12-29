@@ -459,7 +459,7 @@ func getDraftReadyNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notific
 		return nil, nil
 	}
 	branch := ReviewBranch
-	prRes := GetPullRequestsWithForks(ws, branch, nil, "", 0)
+	prRes := getPullRequestsWithForks(ws, branch, nil, "", 0)
 	if !prRes.Success {
 		return nil, errors.New(prRes.Error.Message)
 	}

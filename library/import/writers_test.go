@@ -296,7 +296,7 @@ func TestImport_cacheTimeIsTheAuthorTime(t *testing.T) {
 	if !pr.Success || !pr.Data.Timestamp.Equal(fakeCreatedAt) || !pr.Data.ClosedAt.Equal(fakeClosedAt) {
 		t.Errorf("pull request time = %v, closed %v, want the forge times", pr.Data.Timestamp, pr.Data.ClosedAt)
 	}
-	rel := releasepkg.GetReleases(opts.Workspace.RepoURL, "", "", 0)
+	rel := releasepkg.GetReleases(opts.Workspace, opts.Workspace.RepoURL, "", "", 0)
 	if !rel.Success || len(rel.Data) != 1 || !rel.Data[0].Timestamp.Equal(fakeCreatedAt) {
 		t.Errorf("releases = %+v, want one with the forge time", rel.Data)
 	}
@@ -398,7 +398,7 @@ func TestImportUpdate_closedItemShowsTheUpdate(t *testing.T) {
 				t.Errorf("%s: the history of issue %d starts with %+v, want %q", reader, i, history, want)
 			}
 		}
-		issues := pm.GetIssues(repoURL, "gitmsg/pm", nil, "", 100)
+		issues := pm.GetIssues(gitmsg.Workspace{}, repoURL, "gitmsg/pm", nil, "", 100)
 		for _, is := range issues.Data {
 			if !strings.HasPrefix(is.Subject, "New title") {
 				t.Errorf("%s: the issue list shows %q", reader, is.Subject)
@@ -628,7 +628,7 @@ func TestImportUpdate_takesTheRemovedAndTheNewFields(t *testing.T) {
 	if m := pm.GetMilestone(opts.Workspace, itemRef(mappedHash(t, opts, "milestone", "v1.0"))); !m.Success || m.Data.Due != nil {
 		t.Errorf("milestone due = %v, want none", m.Data.Due)
 	}
-	rel := releasepkg.GetReleases(opts.Workspace.RepoURL, "", "", 0)
+	rel := releasepkg.GetReleases(opts.Workspace, opts.Workspace.RepoURL, "", "", 0)
 	if !rel.Success || len(rel.Data) != 1 || rel.Data[0].Checksums != "SHA512SUMS" || rel.Data[0].SignedBy != "ABCD1234" || rel.Data[0].SBOM != "sbom.json" {
 		t.Errorf("release = %+v, want the fields of the forge", rel.Data)
 	}
@@ -709,7 +709,7 @@ func TestImportUpdate_blankTitleKeepsTheSubject(t *testing.T) {
 	if pr.Data.Subject != "Add widget" || pr.Data.Body != "New PR body" {
 		t.Errorf("pull request = %q %q, want the subject of the import and the new body", pr.Data.Subject, pr.Data.Body)
 	}
-	rel := releasepkg.GetReleases(opts.Workspace.RepoURL, "", "", 0)
+	rel := releasepkg.GetReleases(opts.Workspace, opts.Workspace.RepoURL, "", "", 0)
 	if !rel.Success || len(rel.Data) != 1 || rel.Data[0].Subject != "v1.0.0" || rel.Data[0].Body != "New notes" {
 		t.Errorf("release = %+v, want the subject of the import and the new notes", rel.Data)
 	}

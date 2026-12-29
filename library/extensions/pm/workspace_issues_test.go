@@ -86,7 +86,7 @@ func TestPMLists_tieOrder(t *testing.T) {
 		}
 		got = append(got, sort+"="+listedRows(issues))
 	}
-	sprints := GetSprints(workspace, "", nil, "", 20).Data
+	sprints := GetSprints(gitmsg.Workspace{}, workspace, "", nil, "", 20).Data
 	hashes := make([]string, 0, len(sprints))
 	for _, s := range sprints {
 		hashes = append(hashes, protocol.RefHash(s.ID)[:4])
@@ -253,13 +253,13 @@ func TestPMLists_pagesOfOneTimestamp(t *testing.T) {
 	}
 	loads := map[string]func(cursor string, limit int) ([]string, []string){
 		"GetIssues": func(cursor string, limit int) ([]string, []string) {
-			return issues(GetIssues(repo, "", []string{"open"}, cursor, limit).Data)
+			return issues(GetIssues(gitmsg.Workspace{}, repo, "", []string{"open"}, cursor, limit).Data)
 		},
 		"GetIssuesWithForks": func(cursor string, limit int) ([]string, []string) {
 			return issues(GetIssuesWithForks(ws, []string{"open"}, cursor, limit).Data)
 		},
 		"GetMilestones": func(cursor string, limit int) ([]string, []string) {
-			list := GetMilestones(repo, "", nil, cursor, limit).Data
+			list := GetMilestones(gitmsg.Workspace{}, repo, "", nil, cursor, limit).Data
 			ids, cursors := make([]string, 0, len(list)), make([]string, 0, len(list))
 			for _, m := range list {
 				ids, cursors = append(ids, m.ID), append(cursors, cache.PageCursor(m.Timestamp, protocol.RefHash(m.ID)))
@@ -326,7 +326,7 @@ func TestGetSprints_pagesByTheStartDate(t *testing.T) {
 	}
 	all, paged := testutil.Pages(func(cursor string, limit int) ([]string, []string) {
 		var ids, cursors []string
-		for _, s := range GetSprints(repo, "", nil, cursor, limit).Data {
+		for _, s := range GetSprints(gitmsg.Workspace{}, repo, "", nil, cursor, limit).Data {
 			ids, cursors = append(ids, protocol.RefHash(s.ID)[:2]), append(cursors, SprintCursor(s))
 		}
 		return ids, cursors

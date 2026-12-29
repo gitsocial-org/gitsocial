@@ -97,7 +97,7 @@ func readEqualState(t *testing.T, workdir, repo string) equalState {
 		ref := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 		switch item.Type {
 		case string(ItemTypeIssue):
-			if children := GetChildIssues(protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash}); !children.Success {
+			if children := GetChildIssues(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash}); !children.Success {
 				t.Fatalf("GetChildIssues(%s) failed: %s", item.Hash, children.Error.Message)
 			} else if len(children.Data) > 0 {
 				for _, c := range children.Data {
@@ -109,10 +109,10 @@ func readEqualState(t *testing.T, workdir, repo string) equalState {
 				s.Links[item.Hash] = [3][]string{sortedHashes(issue.Blocks), sortedHashes(issue.BlockedBy), sortedHashes(issue.Related)}
 			}
 		case string(ItemTypeMilestone), string(ItemTypeSprint):
-			members := GetMilestoneIssues(ref, nil)
+			members := GetMilestoneIssues(gitmsg.Workspace{}, ref, nil)
 			count, closed := 0, 0
 			if item.Type == string(ItemTypeSprint) {
-				members = GetSprintIssues(ref, nil)
+				members = GetSprintIssues(gitmsg.Workspace{}, ref, nil)
 				if got := GetSprint(gitmsg.Workspace{}, ref); got.Success {
 					count, closed = got.Data.IssueCount, got.Data.ClosedCount
 				}
@@ -129,10 +129,10 @@ func readEqualState(t *testing.T, workdir, repo string) equalState {
 		}
 	}
 	listed := map[string][2]int{}
-	for _, m := range GetMilestones(protocol.RepoID(repo), PMBranch, nil, "", 0).Data {
+	for _, m := range GetMilestones(gitmsg.Workspace{}, protocol.RepoID(repo), PMBranch, nil, "", 0).Data {
 		listed[protocol.ParseRef(m.ID).Value] = [2]int{m.IssueCount, m.ClosedCount}
 	}
-	for _, sp := range GetSprints(protocol.RepoID(repo), PMBranch, nil, "", 0).Data {
+	for _, sp := range GetSprints(gitmsg.Workspace{}, protocol.RepoID(repo), PMBranch, nil, "", 0).Data {
 		listed[protocol.ParseRef(sp.ID).Value] = [2]int{sp.IssueCount, sp.ClosedCount}
 	}
 	for hash, p := range listed {

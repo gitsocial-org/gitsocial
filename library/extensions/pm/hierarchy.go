@@ -114,7 +114,7 @@ const childSelectColumns = `c.repo_url, c.hash, c.branch,
 // joined to core_commits — the WHERE is highly selective on extension columns,
 // so this bypasses the resolved view per the cache guidelines. Excludes edit,
 // retracted, stale, and virtual commits, mirroring GetIssues filtering.
-func GetChildIssues(key protocol.CommitKey) Result[[]Issue] {
+func GetChildIssues(ws gitmsg.Workspace, key protocol.CommitKey) Result[[]Issue] {
 	items, err := cache.QueryLocked(func(db *sql.DB) ([]PMItem, error) {
 		query := `SELECT ` + childSelectColumns + `
 			FROM pm_items p
@@ -150,7 +150,7 @@ func GetChildIssues(key protocol.CommitKey) Result[[]Issue] {
 	for i, item := range items {
 		issues[i] = PMItemToIssue(item)
 	}
-	return result.Ok(issues)
+	return result.Ok(markIssues(ws, issues))
 }
 
 // scanChildRow scans a childSelectColumns row into a PMItem.

@@ -93,7 +93,7 @@ func TestReviewRetract_readsRetractedWithoutSync(t *testing.T) {
 	if single := GetPR(gitmsg.Workspace{}, created.Data.ID); single.Success {
 		t.Errorf("GetPR() serves the retracted pull request %s", created.Data.ID)
 	}
-	listed := GetPullRequests(reviewTestRepoURL, reviewTestBranch, nil, "", 10)
+	listed := GetPullRequests(gitmsg.Workspace{}, reviewTestRepoURL, reviewTestBranch, nil, "", 10)
 	if !listed.Success {
 		t.Fatalf("GetPullRequests() failed: %s", listed.Error.Message)
 	}

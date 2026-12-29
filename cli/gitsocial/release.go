@@ -55,7 +55,7 @@ func newReleaseStatusCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			branch := release.ReleaseBranch
-			res := release.GetReleases(cfg.Workspace.RepoURL, "", "", 0)
+			res := release.GetReleases(cfg.Workspace, cfg.Workspace.RepoURL, "", "", 0)
 			count := 0
 			if res.Success {
 				count = len(res.Data)
@@ -228,7 +228,7 @@ func newReleaseListCmd() *cobra.Command {
 				listRepo = ws.RepoURL
 			}
 
-			result := release.GetReleases(listRepo, branch, "", limit)
+			result := release.GetReleases(ws, listRepo, branch, "", limit)
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}

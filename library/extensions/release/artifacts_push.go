@@ -114,7 +114,7 @@ func setRecordArtifactURL(ws gitmsg.Workspace, item *ReleaseItem, artifactsRoot,
 		return false, nil
 	}
 	ref := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
-	res := EditRelease(ws, ref, EditReleaseOptions{ArtifactURL: &baseURL})
+	res := editRelease(ws, ref, EditReleaseOptions{ArtifactURL: &baseURL})
 	if !res.Success {
 		return false, fmt.Errorf("edit release %s: %s", resolve.VersionOf(item.Tag, item.Version), res.Error.Message)
 	}

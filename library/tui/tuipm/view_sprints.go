@@ -6,7 +6,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
@@ -49,15 +48,11 @@ func loadSprints(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 	ws := gitmsg.ReadWorkspace(workdir)
 	repoURL, branch := pmListScope(ws, q.Route)
 	states := pm.SprintListStates(q.ShowAll)
-	result := pm.GetSprints(repoURL, branch, states, q.Cursor, q.Limit+1)
+	result := pm.GetSprints(ws, repoURL, branch, states, q.Cursor, q.Limit+1)
 	if !result.Success {
 		return tuicore.PagedPage{Err: fmt.Errorf("%s", result.Error.Text())}
 	}
 	sprints, hasMore := tuicore.TrimPage(result.Data, q.Limit)
-	unpushed, _ := git.GetUnpushedCommits(workdir, branch)
-	for i := range sprints {
-		_, sprints[i].IsUnpushed = unpushed[protocol.ParseRef(sprints[i].ID).Value]
-	}
 	page := tuicore.PagedPage{Rows: make([]tuicore.PagedRow, len(sprints)), HasMore: hasMore}
 	for i, item := range sprintsToItems(sprints, ws.Email, q.ShowEmail, ws.RepoURL) {
 		page.Rows[i] = tuicore.PagedRow{Item: item, Texts: []string{sprints[i].Title}, Mine: isAuthorMine(sprints[i].Author.Email, ws.Email)}

@@ -15,7 +15,7 @@ func getBranchStateNotifications(ws gitmsg.Workspace) []notifications.Notificati
 		return nil
 	}
 	branch := ReviewBranch
-	prRes := GetPullRequestsWithForks(ws, branch, []string{"open"}, "", 0)
+	prRes := getPullRequestsWithForks(ws, branch, []string{"open"}, "", 0)
 	if !prRes.Success {
 		return nil
 	}

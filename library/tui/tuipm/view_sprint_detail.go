@@ -8,7 +8,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
@@ -97,13 +96,7 @@ func (v *sprintDetailView) loadSprint() tea.Cmd {
 		if !result.Success {
 			return sprintDetailLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		branch := pm.PMBranch
-		unpushed, _ := git.GetUnpushedCommits(workdir, branch)
-		ref := protocol.ParseRef(result.Data.ID)
-		if _, ok := unpushed[ref.Value]; ok {
-			result.Data.IsUnpushed = true
-		}
-		issueResult := pm.GetSprintIssues(result.Data.ID, nil)
+		issueResult := pm.GetSprintIssues(ws, result.Data.ID, nil)
 		var issues []pm.Issue
 		if issueResult.Success {
 			issues = issueResult.Data

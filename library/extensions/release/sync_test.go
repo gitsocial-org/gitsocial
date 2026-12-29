@@ -213,7 +213,7 @@ func TestSyncWorkspace(t *testing.T) {
 		t.Fatalf("syncWorkspace() error = %v", err)
 	}
 
-	res := GetReleases("https://github.com/test/repo", "gitmsg/release", "", 10)
+	res := GetReleases(gitmsg.Workspace{}, "https://github.com/test/repo", "gitmsg/release", "", 10)
 	if !res.Success {
 		t.Fatalf("GetReleases() failed: %s", res.Error.Message)
 	}

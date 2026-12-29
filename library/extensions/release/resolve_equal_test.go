@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
@@ -48,7 +49,7 @@ func latestOf(releases []resolve.ReleaseVersion) string {
 // readEqualReleases reads the releases of a repository through GetReleases and checks that CountReleases agrees.
 func readEqualReleases(t *testing.T, repo string) equalReleases {
 	t.Helper()
-	res := GetReleases(protocol.RepoID(repo), "", "", 0)
+	res := GetReleases(gitmsg.Workspace{}, protocol.RepoID(repo), "", "", 0)
 	if !res.Success {
 		t.Fatalf("GetReleases() failed: %s", res.Error.Message)
 	}

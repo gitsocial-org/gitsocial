@@ -55,7 +55,7 @@ func CreateSprint(ws gitmsg.Workspace, title, body string, opts CreateSprintOpti
 		return result.Err[Sprint]("GET_FAILED", err.Error())
 	}
 
-	return result.Ok(PMItemToSprint(*item))
+	return result.Ok(markSprints(ws, []Sprint{PMItemToSprint(*item)})[0])
 }
 
 // GetSprint retrieves a single sprint by reference.
@@ -66,7 +66,7 @@ func GetSprint(ws gitmsg.Workspace, sprintRef string) Result[Sprint] {
 	}
 	sprint := PMItemToSprint(*item)
 	sprint.IssueCount, sprint.ClosedCount = progressOf(memberProgress("sprint"), rowKeyOf(*item).CommitKey)
-	return result.Ok(sprint)
+	return result.Ok(markSprints(ws, []Sprint{sprint})[0])
 }
 
 type UpdateSprintOptions struct {
@@ -155,7 +155,7 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 		return result.Err[Sprint]("GET_FAILED", err.Error())
 	}
 
-	return result.Ok(PMItemToSprint(*item))
+	return result.Ok(markSprints(ws, []Sprint{PMItemToSprint(*item)})[0])
 }
 
 // ActivateSprint sets a sprint to active state.
@@ -226,7 +226,7 @@ func SprintListStates(all bool) []string {
 }
 
 // GetSprintIssues retrieves issues linked to a sprint.
-func GetSprintIssues(sprintID string, states []string) Result[[]Issue] {
+func GetSprintIssues(ws gitmsg.Workspace, sprintID string, states []string) Result[[]Issue] {
 	if protocol.ParseRef(sprintID).Value == "" {
 		return result.Err[[]Issue]("INVALID_REF", "invalid sprint reference")
 	}
@@ -234,7 +234,7 @@ func GetSprintIssues(sprintID string, states []string) Result[[]Issue] {
 	if err != nil {
 		return result.Err[[]Issue]("QUERY_FAILED", err.Error())
 	}
-	return result.Ok(issues)
+	return result.Ok(markIssues(ws, issues))
 }
 
 // buildSprintContent formats a sprint message from its fields.

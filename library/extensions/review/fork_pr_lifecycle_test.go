@@ -348,7 +348,7 @@ func TestCountPullRequests_matchesList(t *testing.T) {
 	}
 
 	branch := ReviewBranch
-	listed := GetPullRequests(protocol.RepoID(upstreamURL), branch, []string{"open"}, "", 0)
+	listed := GetPullRequests(gitmsg.Workspace{}, protocol.RepoID(upstreamURL), branch, []string{"open"}, "", 0)
 	if !listed.Success {
 		t.Fatalf("GetPullRequests: %s", listed.Error.Message)
 	}

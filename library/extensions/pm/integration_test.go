@@ -319,7 +319,7 @@ func TestPMRetract_readsRetractedWithoutSync(t *testing.T) {
 		t.Fatalf("RetractMilestone: %s", res.Error.Message)
 	}
 
-	issues := GetIssues(repoURL, "", nil, "", 10)
+	issues := GetIssues(gitmsg.Workspace{}, repoURL, "", nil, "", 10)
 	if !issues.Success {
 		t.Fatalf("GetIssues: %s", issues.Error.Message)
 	}
@@ -328,7 +328,7 @@ func TestPMRetract_readsRetractedWithoutSync(t *testing.T) {
 			t.Errorf("GetIssues() serves the retracted issue %s", issue.Data.ID)
 		}
 	}
-	milestones := GetMilestones(repoURL, "", nil, "", 10)
+	milestones := GetMilestones(gitmsg.Workspace{}, repoURL, "", nil, "", 10)
 	if !milestones.Success {
 		t.Fatalf("GetMilestones: %s", milestones.Error.Message)
 	}
@@ -705,7 +705,7 @@ func TestMilestoneIssues(t *testing.T) {
 		CreateIssue(gitmsg.ReadWorkspace(workdir), "Issue 1", "", CreateIssueOptions{Milestone: ms.Data.ID})
 		CreateIssue(gitmsg.ReadWorkspace(workdir), "Issue 2", "", CreateIssueOptions{Milestone: ms.Data.ID})
 		CreateIssue(gitmsg.ReadWorkspace(workdir), "Unlinked", "", CreateIssueOptions{})
-		result := GetMilestoneIssues(ms.Data.ID, []string{"open"})
+		result := GetMilestoneIssues(gitmsg.Workspace{}, ms.Data.ID, []string{"open"})
 		if !result.Success {
 			t.Fatalf("GetMilestoneIssues() failed: %s", result.Error.Message)
 		}
@@ -717,7 +717,7 @@ func TestMilestoneIssues(t *testing.T) {
 	t.Run("GetMilestoneIssues_invalidRef", func(t *testing.T) {
 		t.Parallel()
 		_ = cloneFixture(t)
-		result := GetMilestoneIssues("", []string{"open"})
+		result := GetMilestoneIssues(gitmsg.Workspace{}, "", []string{"open"})
 		if result.Success {
 			t.Error("should fail with empty ref")
 		}
@@ -919,7 +919,7 @@ func TestSprintCRUD(t *testing.T) {
 		CreateIssue(gitmsg.ReadWorkspace(workdir), "Sprint Issue 1", "", CreateIssueOptions{Sprint: sp.Data.ID})
 		CreateIssue(gitmsg.ReadWorkspace(workdir), "Sprint Issue 2", "", CreateIssueOptions{Sprint: sp.Data.ID})
 		CreateIssue(gitmsg.ReadWorkspace(workdir), "No sprint", "", CreateIssueOptions{})
-		result := GetSprintIssues(sp.Data.ID, []string{"open"})
+		result := GetSprintIssues(gitmsg.Workspace{}, sp.Data.ID, []string{"open"})
 		if !result.Success {
 			t.Fatalf("GetSprintIssues() failed: %s", result.Error.Message)
 		}
@@ -931,7 +931,7 @@ func TestSprintCRUD(t *testing.T) {
 	t.Run("GetSprintIssues_invalidRef", func(t *testing.T) {
 		t.Parallel()
 		_ = cloneFixture(t)
-		result := GetSprintIssues("", []string{"open"})
+		result := GetSprintIssues(gitmsg.Workspace{}, "", []string{"open"})
 		if result.Success {
 			t.Error("should fail with empty ref")
 		}

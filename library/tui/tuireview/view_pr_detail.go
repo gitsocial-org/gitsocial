@@ -121,19 +121,6 @@ func (v *prDetailView) loadPR(prID string) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		branch := review.ReviewBranch
-		// Start GetUnpushedCommits in parallel with GetPR (only needs branch).
-		// Result arrives on a channel so the wait below can time out: the
-		// marker is cosmetic and must not stall the detail load behind a
-		// slow git invocation (lock contention, slow FS).
-		unpushedCh := make(chan map[string]struct{}, 1)
-		go func() {
-			unpushed, err := git.GetUnpushedCommits(workdir, branch)
-			if err != nil {
-				log.Debug("failed to get unpushed commits", "error", err)
-			}
-			unpushedCh <- unpushed
-		}()
 		res := review.GetPRDetail(ws, prID)
 		if !res.Success {
 			return prDetailLoadedMsg{}
@@ -178,15 +165,6 @@ func (v *prDetailView) loadPR(prID string) tea.Cmd {
 			}
 		}()
 		wgComments.Wait()
-		var unpushed map[string]struct{}
-		select {
-		case unpushed = <-unpushedCh:
-		case <-time.After(5 * time.Second):
-			log.Debug("unpushed-commits lookup timed out; rendering without unpushed marker")
-		}
-		if _, ok := unpushed[hash]; ok {
-			pr.IsUnpushed = true
-		}
 		var stack []review.StackEntry
 		if stackRes := review.GetStack(ws, prID); stackRes.Success {
 			stack = stackRes.Data

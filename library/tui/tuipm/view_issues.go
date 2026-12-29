@@ -8,7 +8,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -73,17 +72,12 @@ func isAssignedToMe(issue pm.Issue, user string) bool {
 func loadIssues(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 	ws := gitmsg.ReadWorkspace(workdir)
 	scope := issuesScope(ws, q.Route)
-	_, branch := pmListScope(ws, q.Route)
 	states := issueStates(q.ShowAll)
 	result := pm.GetIssuesWithForks(scope, states, q.Cursor, q.Limit+1)
 	if !result.Success {
 		return tuicore.PagedPage{Err: fmt.Errorf("%s", result.Error.Text())}
 	}
 	issues, hasMore := tuicore.TrimPage(result.Data, q.Limit)
-	unpushed, _ := git.GetUnpushedCommits(workdir, branch)
-	for i := range issues {
-		_, issues[i].IsUnpushed = unpushed[protocol.ParseRef(issues[i].ID).Value]
-	}
 	page := tuicore.PagedPage{Rows: make([]tuicore.PagedRow, len(issues)), HasMore: hasMore}
 	for i, item := range issuesToItems(issues, ws.Email, buildContributorNameMap(ws.RepoURL), q.ShowEmail) {
 		page.Rows[i] = tuicore.PagedRow{Item: item, Texts: []string{issues[i].Subject}, Mine: isAssignedToMe(issues[i], ws.Email)}

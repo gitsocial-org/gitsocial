@@ -189,7 +189,7 @@ func TestGetIssues_result(t *testing.T) {
 	insertPMTestCommit(t, repoURL, hash)
 	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Type: "issue", State: "open"})
 
-	result := GetIssues(protocol.RepoID(repoURL), branch, nil, "", 10)
+	result := GetIssues(gitmsg.Workspace{}, protocol.RepoID(repoURL), branch, nil, "", 10)
 	if !result.Success {
 		t.Fatalf("GetIssues() failed: %s", result.Error.Message)
 	}
@@ -206,7 +206,7 @@ func TestGetMilestones_result(t *testing.T) {
 	insertPMTestCommit(t, repoURL, hash)
 	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Type: "milestone", State: "open"})
 
-	result := GetMilestones(protocol.RepoID(repoURL), branch, nil, "", 10)
+	result := GetMilestones(gitmsg.Workspace{}, protocol.RepoID(repoURL), branch, nil, "", 10)
 	if !result.Success {
 		t.Fatalf("GetMilestones() failed: %s", result.Error.Message)
 	}
@@ -224,7 +224,7 @@ func TestGetSprints_result(t *testing.T) {
 	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Type: "sprint", State: "planned",
 		StartDate: "2025-11-01", EndDate: "2025-11-14"})
 
-	result := GetSprints(protocol.RepoID(repoURL), branch, nil, "", 10)
+	result := GetSprints(gitmsg.Workspace{}, protocol.RepoID(repoURL), branch, nil, "", 10)
 	if !result.Success {
 		t.Fatalf("GetSprints() failed: %s", result.Error.Message)
 	}

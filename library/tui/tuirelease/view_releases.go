@@ -50,7 +50,7 @@ func lfsPushHandler(ctx *tuicore.HandlerContext) (bool, tea.Cmd) {
 // loadReleases reads a page of the releases of the workspace; the search reads the subject, the version and the tag.
 func loadReleases(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 	ws := gitmsg.ReadWorkspace(workdir)
-	res := release.GetReleases(ws.RepoURL, release.ReleaseBranch, q.Cursor, q.Limit+1)
+	res := release.GetReleases(ws, ws.RepoURL, release.ReleaseBranch, q.Cursor, q.Limit+1)
 	if !res.Success {
 		return tuicore.PagedPage{Err: fmt.Errorf("%s", res.Error.Text())}
 	}

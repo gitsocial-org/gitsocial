@@ -406,7 +406,7 @@ func GetPMItemsCount(ws gitmsg.Workspace, q PMQuery) (int, error) {
 }
 
 // GetIssues retrieves issues with optional filtering.
-func GetIssues(repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]Issue] {
+func GetIssues(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]Issue] {
 	q := PMQuery{
 		Types:   []string{string(ItemTypeIssue)},
 		States:  states,
@@ -423,11 +423,33 @@ func GetIssues(repoURL protocol.RepoID, branch string, states []string, cursor s
 	for i, item := range items {
 		issues[i] = PMItemToIssue(item)
 	}
-	return result.Ok(issues)
+	return result.Ok(markIssues(ws, issues))
+}
+
+// QueryIssues runs an issue query on the repository that the query names, or on the workspace and its registered forks when it names none.
+func QueryIssues(ws gitmsg.Workspace, q PMQuery) ([]Issue, error) {
+	if q.RepoURL == "" {
+		return GetWorkspaceIssues(ws, q)
+	}
+	items, err := GetPMItems(ws, q)
+	if err != nil {
+		return nil, err
+	}
+	issues := make([]Issue, len(items))
+	for i, item := range items {
+		issues[i] = PMItemToIssue(item)
+	}
+	return markIssues(ws, issues), nil
 }
 
 // GetWorkspaceIssues returns the issues a query matches in the workspace and its registered forks: a fork row of a hash that the workspace has a live row of is not listed, an adopted fork original collapses into its copy, and the limit counts the returned issues.
 func GetWorkspaceIssues(ws gitmsg.Workspace, q PMQuery) ([]Issue, error) {
+	issues, err := getWorkspaceIssues(ws, q)
+	return markIssues(ws, issues), err
+}
+
+// getWorkspaceIssues is GetWorkspaceIssues with no unpushed mark.
+func getWorkspaceIssues(ws gitmsg.Workspace, q PMQuery) ([]Issue, error) {
 	workspaceURL := ws.RepoURL
 	limit := q.Limit
 	q.Types = []string{string(ItemTypeIssue)}
@@ -464,7 +486,14 @@ func GetWorkspaceIssues(ws gitmsg.Workspace, q PMQuery) ([]Issue, error) {
 
 // GetIssuesWithForks retrieves issues from the workspace and registered forks, newest first.
 func GetIssuesWithForks(ws gitmsg.Workspace, states []string, cursor string, limit int) Result[[]Issue] {
-	issues, err := GetWorkspaceIssues(ws, PMQuery{States: states, Cursor: cursor, Limit: limit})
+	res := getIssuesWithForks(ws, states, cursor, limit)
+	res.Data = markIssues(ws, res.Data)
+	return res
+}
+
+// getIssuesWithForks is GetIssuesWithForks with no unpushed mark.
+func getIssuesWithForks(ws gitmsg.Workspace, states []string, cursor string, limit int) Result[[]Issue] {
+	issues, err := getWorkspaceIssues(ws, PMQuery{States: states, Cursor: cursor, Limit: limit})
 	if err != nil {
 		return result.Err[[]Issue]("QUERY_FAILED", err.Error())
 	}
@@ -473,7 +502,7 @@ func GetIssuesWithForks(ws gitmsg.Workspace, states []string, cursor string, lim
 
 // CountIssuesWithForks counts issues from workspace and forks.
 func CountIssuesWithForks(ws gitmsg.Workspace, states []string) int {
-	res := GetIssuesWithForks(ws, states, "", 0)
+	res := getIssuesWithForks(ws, states, "", 0)
 	if !res.Success {
 		return 0
 	}
@@ -481,7 +510,14 @@ func CountIssuesWithForks(ws gitmsg.Workspace, states []string) int {
 }
 
 // GetMilestones retrieves milestones with optional filtering.
-func GetMilestones(repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]Milestone] {
+func GetMilestones(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]Milestone] {
+	res := getMilestones(repoURL, branch, states, cursor, limit)
+	res.Data = markMilestones(ws, res.Data)
+	return res
+}
+
+// getMilestones is GetMilestones with no unpushed mark.
+func getMilestones(repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]Milestone] {
 	q := PMQuery{
 		Types:   []string{string(ItemTypeMilestone)},
 		States:  states,
@@ -525,7 +561,7 @@ func afterSprintCursor(cursor string) (string, []any) {
 }
 
 // GetSprints retrieves sprints with optional filtering in sprintOrder; the cursor is a SprintCursor.
-func GetSprints(repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]Sprint] {
+func GetSprints(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]Sprint] {
 	q := PMQuery{
 		Types:   []string{string(ItemTypeSprint)},
 		States:  states,
@@ -544,7 +580,7 @@ func GetSprints(repoURL protocol.RepoID, branch string, states []string, cursor 
 		sprints[i] = PMItemToSprint(item)
 		sprints[i].IssueCount, sprints[i].ClosedCount = progressOf(progress, rowKeyOf(item).CommitKey)
 	}
-	return result.Ok(sprints)
+	return result.Ok(markSprints(ws, sprints))
 }
 
 // progressCounts maps the repository and the 12-character hash of a milestone or sprint to its member issues and those of them in state closed.
@@ -914,6 +950,33 @@ func PMItemToSprint(item PMItem) Sprint {
 		IsRetracted:      item.IsRetracted,
 		Origin:           item.Origin,
 	}
+}
+
+// markIssues sets the unpushed mark of each issue: an issue of the workspace whose commit no branch of the push remote has.
+func markIssues(ws gitmsg.Workspace, issues []Issue) []Issue {
+	unpushed := gitmsg.UnpushedItems(ws, PMBranch)
+	for i := range issues {
+		issues[i].IsUnpushed = unpushed(protocol.CommitKey{RepoURL: issues[i].Repository, Hash: protocol.RefHash(issues[i].ID)})
+	}
+	return issues
+}
+
+// markMilestones sets the unpushed mark of each milestone: a milestone of the workspace whose commit no branch of the push remote has.
+func markMilestones(ws gitmsg.Workspace, milestones []Milestone) []Milestone {
+	unpushed := gitmsg.UnpushedItems(ws, PMBranch)
+	for i := range milestones {
+		milestones[i].IsUnpushed = unpushed(protocol.CommitKey{RepoURL: milestones[i].Repository, Hash: protocol.RefHash(milestones[i].ID)})
+	}
+	return milestones
+}
+
+// markSprints sets the unpushed mark of each sprint: a sprint of the workspace whose commit no branch of the push remote has.
+func markSprints(ws gitmsg.Workspace, sprints []Sprint) []Sprint {
+	unpushed := gitmsg.UnpushedItems(ws, PMBranch)
+	for i := range sprints {
+		sprints[i].IsUnpushed = unpushed(protocol.CommitKey{RepoURL: sprints[i].Repository, Hash: protocol.RefHash(sprints[i].ID)})
+	}
+	return sprints
 }
 
 // priorityRank is the SQL sort rank of a row of a view aliased v by its complete labels, without case: 1 to 4 for priority/critical, high, medium and low (the known values of resolve), else 5.

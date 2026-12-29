@@ -68,7 +68,8 @@ type prForkBranchesMsg struct {
 // loadPRFormData loads contributors, branches, and issues asynchronously.
 func loadPRFormData(workdir string) tea.Cmd {
 	return func() tea.Msg {
-		repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
+		ws := gitmsg.ReadWorkspace(workdir)
+		repoURL := ws.RepoURL
 		var contributors []cache.Contributor
 		if c, err := cache.GetContributors(repoURL); err == nil {
 			contributors = c
@@ -78,12 +79,12 @@ func loadPRFormData(workdir string) tea.Cmd {
 			branches = b
 		}
 		var issues []pm.Issue
-		if res := pm.GetIssues(repoURL, pm.PMBranch, []string{"open"}, "", 100); res.Success {
+		if res := pm.GetIssues(ws, repoURL, pm.PMBranch, []string{"open"}, "", 100); res.Success {
 			issues = res.Data
 		}
 		var openPRs []review.PullRequest
 		branch := review.ReviewBranch
-		if res := review.GetPullRequests(repoURL, branch, []string{"open"}, "", 100); res.Success {
+		if res := review.GetPullRequests(ws, repoURL, branch, []string{"open"}, "", 100); res.Success {
 			openPRs = res.Data
 		}
 		var defaultBase, currentHead string

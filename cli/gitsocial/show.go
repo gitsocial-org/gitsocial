@@ -100,22 +100,22 @@ func showByExtension(cmd *cobra.Command, cfg *Config, ws gitmsg.Workspace, hit c
 			}
 			return true, printSprintShow(cmd, cfg, res.Data)
 		}
-		item, err := pm.GetPMItem(protocol.CommitKey{RepoURL: hit.RepoURL, Hash: hit.Hash})
-		if err != nil {
+		res := pm.GetIssue(ws, ref)
+		if !res.Success {
 			return false, nil
 		}
-		issue := pm.PMItemToIssue(*item)
+		issue := res.Data
 		if cfg.JSONOutput {
 			return true, PrintJSON(cmd, issue)
 		}
-		printIssueDetails(cmd.OutOrStdout(), issue)
+		printIssueDetails(cmd.OutOrStdout(), ws, issue)
 		return true, nil
 	case "release":
-		item, err := release.GetReleaseItem(protocol.CommitKey{RepoURL: hit.RepoURL, Hash: hit.Hash})
-		if err != nil {
+		res := release.GetSingleRelease(ws, protocol.CreateRef(protocol.RefTypeCommit, hit.Hash, hit.RepoURL, hit.Branch))
+		if !res.Success {
 			return false, nil
 		}
-		rel := release.ReleaseItemToRelease(*item)
+		rel := res.Data
 		if cfg.JSONOutput {
 			return true, PrintJSON(cmd, rel)
 		}

@@ -182,7 +182,7 @@ func newReviewPRCreateCmd() *cobra.Command {
 			if stack && dependsOnStr == "" && base != "" {
 				workspaceURL := ws.RepoURL
 				normalizedBase := protocol.LocalizeRef(protocol.EnsureBranchRef(base), workspaceURL)
-				matches := review.FindPRByHead(workspaceURL, normalizedBase)
+				matches := review.FindPRByHead(ws, workspaceURL, normalizedBase)
 				switch len(matches) {
 				case 1:
 					dependsOnStr = matches[0].ID
@@ -295,7 +295,7 @@ func newReviewPRListCmd() *cobra.Command {
 				workspaceBranch := review.ReviewBranch
 				result = review.GetPullRequestsWithForks(ws, workspaceBranch, states, "", limit)
 			} else {
-				result = review.GetPullRequests(protocol.NormalizeURL(repoURL), branch, states, "", limit)
+				result = review.GetPullRequests(ws, protocol.NormalizeURL(repoURL), branch, states, "", limit)
 			}
 			if !result.Success {
 				return failResult(cmd, result.Error)

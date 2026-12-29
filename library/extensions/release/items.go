@@ -197,7 +197,7 @@ func CountReleases(repoURL protocol.RepoID, branch string) (int, error) {
 }
 
 // GetReleases retrieves releases with optional filtering.
-func GetReleases(repoURL protocol.RepoID, branch, cursor string, limit int) Result[[]Release] {
+func GetReleases(ws gitmsg.Workspace, repoURL protocol.RepoID, branch, cursor string, limit int) Result[[]Release] {
 	items, err := GetReleaseItems(repoURL, branch, cursor, limit)
 	if err != nil {
 		return result.Err[[]Release]("QUERY_FAILED", err.Error())
@@ -206,7 +206,7 @@ func GetReleases(repoURL protocol.RepoID, branch, cursor string, limit int) Resu
 	for i, item := range items {
 		releases[i] = ReleaseItemToRelease(item)
 	}
-	return result.Ok(releases)
+	return result.Ok(markReleases(ws, releases))
 }
 
 // MessageToReleaseItem builds the ReleaseItem of a row from its parsed release message; it reads the header fields only.
@@ -257,6 +257,15 @@ func ReleaseItemToRelease(item ReleaseItem) Release {
 		Comments:         item.Comments,
 		Origin:           item.Origin,
 	}
+}
+
+// markReleases sets the unpushed mark of each release: a release of the workspace whose commit no branch of the push remote has.
+func markReleases(ws gitmsg.Workspace, releases []Release) []Release {
+	unpushed := gitmsg.UnpushedItems(ws, ReleaseBranch)
+	for i := range releases {
+		releases[i].IsUnpushed = unpushed(protocol.CommitKey{RepoURL: releases[i].Repository, Hash: protocol.RefHash(releases[i].ID)})
+	}
+	return releases
 }
 
 // GetReleaseItemByTagOrVersion returns the live release of a repository that a text names: the release with the text as its tag, else the release whose version (resolve.VersionOf) is the text with its outer spaces and a leading v removed, the live row and then the newest first in each step; an empty repoURL reads each repository.

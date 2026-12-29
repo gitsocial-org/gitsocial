@@ -7,7 +7,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
@@ -59,15 +58,11 @@ func loadMilestones(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 	if !q.ShowAll {
 		states = []string{string(pm.StateOpen)}
 	}
-	result := pm.GetMilestones(repoURL, branch, states, q.Cursor, q.Limit+1)
+	result := pm.GetMilestones(ws, repoURL, branch, states, q.Cursor, q.Limit+1)
 	if !result.Success {
 		return tuicore.PagedPage{Err: fmt.Errorf("%s", result.Error.Text())}
 	}
 	milestones, hasMore := tuicore.TrimPage(result.Data, q.Limit)
-	unpushed, _ := git.GetUnpushedCommits(workdir, branch)
-	for i := range milestones {
-		_, milestones[i].IsUnpushed = unpushed[protocol.ParseRef(milestones[i].ID).Value]
-	}
 	page := tuicore.PagedPage{Rows: make([]tuicore.PagedRow, len(milestones)), HasMore: hasMore}
 	for i, item := range milestonesToItems(milestones, ws.Email, q.ShowEmail, ws.RepoURL) {
 		page.Rows[i] = tuicore.PagedRow{Item: item, Texts: []string{milestones[i].Title}, Mine: isAuthorMine(milestones[i].Author.Email, ws.Email)}

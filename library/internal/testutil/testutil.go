@@ -10,6 +10,7 @@ package testutil
 
 import (
 	"cmp"
+	"context"
 	"database/sql"
 	"io"
 	"net/http"
@@ -506,4 +507,30 @@ func AdoptedCopy(t *testing.T, base cache.Commit, ext, itemType string, signed b
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	return string(base.RepoURL) + "#commit:c0de00000003@" + branch
+}
+
+// MarkPushed points the tracking ref of origin for a branch at its tip, as a push of the branch does.
+func MarkPushed(t *testing.T, dir, branch string) {
+	t.Helper()
+	tip, err := git.ReadRef(dir, "refs/heads/"+branch)
+	if err != nil {
+		t.Fatalf("read the tip of %s: %v", branch, err)
+	}
+	if err := git.WriteRef(dir, "refs/remotes/origin/"+branch, tip); err != nil {
+		t.Fatalf("write the tracking ref of %s: %v", branch, err)
+	}
+}
+
+// UnpushedReads counts the git processes that read the commits of a branch that no branch of a remote has, while fn runs.
+func UnpushedReads(fn func()) int {
+	count := 0
+	restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+		if len(args) > 0 && args[0] == "rev-list" && slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--remotes=") }) {
+			count++
+		}
+		return git.DefaultExec(ctx, workdir, args)
+	})
+	defer restore()
+	fn()
+	return count
 }

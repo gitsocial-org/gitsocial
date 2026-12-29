@@ -235,7 +235,7 @@ func ComparePRVersions(ws gitmsg.Workspace, cacheDir, prRef, fromValue, toValue 
 	// A fork pull request's head commits live in the fork, so both sides resolve there.
 	diffDir := ws.Dir
 	if !tipsPresent(ws.Dir, from, to) {
-		if pr := GetPR(ws, prRef); pr.Success {
+		if pr := getPR(ws, prRef); pr.Success {
 			baseRef, headRef := qualifyPRRefs(ws, &pr.Data)
 			if ctx := ResolveDiffContext(ws, cacheDir, baseRef, headRef); ctx.DiffDir != "" {
 				diffDir = ctx.DiffDir
@@ -285,7 +285,7 @@ func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionA
 	}
 
 	// Get the canonical PR to fetch feedback
-	prRes := GetPR(ws, prRef)
+	prRes := getPR(ws, prRef)
 	if !prRes.Success {
 		return result.ErrFrom[[]VersionAwareReview](prRes.Error)
 	}

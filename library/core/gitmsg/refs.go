@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
@@ -68,6 +69,23 @@ func GetUnpushedCounts(workdir, branch, remote string) (*UnpushedCounts, error) 
 	}
 
 	return counts, nil
+}
+
+// UnpushedItems gives the test of the unpushed mark of an item: its commit is of the workspace, on the branch, and no branch of the push remote has it; git is read one time, at the first commit of the workspace, so one goroutine uses the test.
+func UnpushedItems(ws Workspace, branch string) func(protocol.CommitKey) bool {
+	var set map[string]struct{}
+	read := false
+	return func(key protocol.CommitKey) bool {
+		if key.RepoURL != ws.RepoURL {
+			return false
+		}
+		if !read {
+			set, _ = git.UnpushedOnBranch(ws.Dir, "refs/heads/"+branch, "") // a git error gives no mark
+			read = true
+		}
+		_, unpushed := set[key.Hash]
+		return unpushed
+	}
 }
 
 // getLocalGitMsgRefs returns all local gitmsg refs with their hashes.

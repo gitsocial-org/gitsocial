@@ -33,14 +33,14 @@ func TestMemberProgress_repositoryOfTheMilestone(t *testing.T) {
 	}
 	processPM(t, workspace, "a3a2c3d4e5f6", 3, "Other\n\n"+`GitMsg: ext="pm"; type="issue"; state="closed"; milestone="`+fork+`#commit:`+ms+`@gitmsg/pm"; v="0.1.0"`)
 	for _, repo := range []string{workspace, fork} {
-		listed := GetMilestones(protocol.RepoID(repo), PMBranch, nil, "", 0)
+		listed := GetMilestones(gitmsg.Workspace{}, protocol.RepoID(repo), PMBranch, nil, "", 0)
 		if !listed.Success || len(listed.Data) != 1 {
 			t.Fatalf("GetMilestones(%s) = %+v, want one milestone", repo, listed)
 		}
 		if m := listed.Data[0]; m.IssueCount != 2 || m.ClosedCount != 1 {
 			t.Errorf("GetMilestones(%s) progress = %d of %d closed, want 1 of 2", repo, m.ClosedCount, m.IssueCount)
 		}
-		members := GetMilestoneIssues(listed.Data[0].ID, nil)
+		members := GetMilestoneIssues(gitmsg.Workspace{}, listed.Data[0].ID, nil)
 		var got []string
 		for _, issue := range members.Data {
 			got = append(got, string(issue.Repository)+" "+protocol.ParseRef(issue.ID).Value)

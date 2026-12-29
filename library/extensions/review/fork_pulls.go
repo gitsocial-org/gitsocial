@@ -21,7 +21,7 @@ func openForkPulls(ws gitmsg.Workspace) ([]PullRequest, error) {
 	if ws.RepoURL == "" || len(ws.Forks) == 0 {
 		return nil, nil
 	}
-	res := GetPullRequestsWithForks(ws, ReviewBranch, []string{string(PRStateOpen)}, "", 0)
+	res := getPullRequestsWithForks(ws, ReviewBranch, []string{string(PRStateOpen)}, "", 0)
 	if !res.Success {
 		return nil, fmt.Errorf("list fork pull requests: %s", res.Error.Message)
 	}

@@ -17,7 +17,7 @@ func TestProposalDisplay(t *testing.T) {
 	h := New(t, f.Workdir, f.CacheDir)
 
 	t.Run("IssueListMarker", func(t *testing.T) {
-		assertRendersItem(t, h, tuicore.Location{Path: "/pm/issues"}, f.IssueSubject+" ✎")
+		assertRendersItem(t, h, tuicore.Location{Path: "/pm/issues"}, f.IssueSubject+" ⇡ ✎")
 	})
 	t.Run("IssueDetailBanner", func(t *testing.T) {
 		assertRendersItem(t, h, tuicore.LocPMIssueDetail(f.IssueID),

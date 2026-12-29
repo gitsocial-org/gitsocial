@@ -194,7 +194,7 @@ func TestOpenReaders_pullRequestWithNoState(t *testing.T) {
 		InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: state,
 			Reviewers: "alice@test.com", Head: head, Base: repoURL + "#branch:main-" + hash[:3]})
 	}
-	if got := FindPRByHead(protocol.RepoID(repoURL), head); len(got) != 1 || got[0].Base != repoURL+"#branch:main-ns1" {
+	if got := FindPRByHead(gitmsg.Workspace{}, protocol.RepoID(repoURL), head); len(got) != 1 || got[0].Base != repoURL+"#branch:main-ns1" {
 		t.Errorf("FindPRByHead = %+v, want the pull request with no state alone", got)
 	}
 	if got := LocalKnownBranches(protocol.RepoID(repoURL)); !slices.Contains(got, "main-ns1") || slices.Contains(got, "main-ns2") {
@@ -286,7 +286,7 @@ func TestGetPullRequests_result(t *testing.T) {
 	insertReviewTestCommit(t, repoURL, hash)
 	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
-	result := GetPullRequests(protocol.RepoID(repoURL), reviewTestBranch, nil, "", 10)
+	result := GetPullRequests(gitmsg.Workspace{}, protocol.RepoID(repoURL), reviewTestBranch, nil, "", 10)
 	if !result.Success {
 		t.Fatalf("GetPullRequests() failed: %s", result.Error.Message)
 	}
@@ -305,7 +305,7 @@ func TestGetPullRequests_withStates(t *testing.T) {
 		InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hashes[i], Branch: reviewTestBranch, Type: "pull-request", State: states[i]})
 	}
 
-	result := GetPullRequests(protocol.RepoID(repoURL), reviewTestBranch, []string{"open"}, "", 10)
+	result := GetPullRequests(gitmsg.Workspace{}, protocol.RepoID(repoURL), reviewTestBranch, []string{"open"}, "", 10)
 	if !result.Success {
 		t.Fatalf("GetPullRequests() failed: %s", result.Error.Message)
 	}
@@ -317,7 +317,7 @@ func TestGetPullRequests_withStates(t *testing.T) {
 func TestGetPullRequests_queryError(t *testing.T) {
 	cache.Reset()
 	t.Cleanup(func() { cache.Reset() })
-	res := GetPullRequests("", "", nil, "", 10)
+	res := GetPullRequests(gitmsg.Workspace{}, "", "", nil, "", 10)
 	if res.Success {
 		t.Error("should fail when cache is not initialized")
 	}
@@ -807,7 +807,7 @@ func TestGetPullRequests_excludesStaleCommit(t *testing.T) {
 	}
 	markStale(t, repoURL, "5a1e00000002", reviewTestBranch)
 
-	res := GetPullRequests(protocol.RepoID(repoURL), reviewTestBranch, nil, "", 0)
+	res := GetPullRequests(gitmsg.Workspace{}, protocol.RepoID(repoURL), reviewTestBranch, nil, "", 0)
 	if !res.Success || len(res.Data) != 1 || res.Data[0].ID != "https://github.com/test/stale-pr#commit:5a1e00000001@"+reviewTestBranch {
 		t.Errorf("GetPullRequests() = %+v, want the one live pull request", res)
 	}
@@ -881,7 +881,7 @@ func TestReviewState_nullScans(t *testing.T) {
 	if items, err := getReviewItems(reviewQuery{RepoURL: protocol.RepoID(repoURL)}); err != nil || len(items) != 2 {
 		t.Errorf("getReviewItems() = %d items, %v, want both rows", len(items), err)
 	}
-	if res := GetPullRequests(protocol.RepoID(repoURL), reviewTestBranch, nil, "", 0); !res.Success || len(res.Data) != 1 {
+	if res := GetPullRequests(gitmsg.Workspace{}, protocol.RepoID(repoURL), reviewTestBranch, nil, "", 0); !res.Success || len(res.Data) != 1 {
 		t.Errorf("GetPullRequests() = %+v, want the pull request", res)
 	}
 	if count, err := CountPullRequests(protocol.RepoID(repoURL), nil); err != nil || count != 1 {
@@ -916,7 +916,7 @@ func TestGetPullRequests_pagesOfOneTimestamp(t *testing.T) {
 	}
 	for name, load := range map[string]func(string, int) ([]string, []string){
 		"GetPullRequests": func(cursor string, limit int) ([]string, []string) {
-			return pulls(GetPullRequests(repoURL, "", []string{"open"}, cursor, limit).Data)
+			return pulls(GetPullRequests(gitmsg.Workspace{}, repoURL, "", []string{"open"}, cursor, limit).Data)
 		},
 		"GetPullRequestsWithForks": func(cursor string, limit int) ([]string, []string) {
 			return pulls(GetPullRequestsWithForks(ws, "", []string{"open"}, cursor, limit).Data)

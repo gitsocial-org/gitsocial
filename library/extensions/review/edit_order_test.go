@@ -48,7 +48,7 @@ func TestProcessCommits_editBeforeItsOriginal(t *testing.T) {
 			if want := "merged b@example.com,c@example.com #commit:c10000000000 2"; err != nil || got != want {
 				t.Errorf("the row of the pull request = %q (%v), want %q", got, err, want)
 			}
-			if pr := GetPullRequests(protocol.RepoID(reviewTestRepoURL), "", []string{string(PRStateMerged)}, "", 0); !pr.Success || len(pr.Data) != 1 {
+			if pr := GetPullRequests(gitmsg.Workspace{}, protocol.RepoID(reviewTestRepoURL), "", []string{string(PRStateMerged)}, "", 0); !pr.Success || len(pr.Data) != 1 {
 				t.Errorf("the list of merged pull requests has %d rows, want the pull request", len(pr.Data))
 			}
 		})
@@ -98,7 +98,7 @@ func TestSearch_stateOfAFetchedRepository(t *testing.T) {
 		t.Errorf("the search in state closed = %v, want %s", states, want)
 	}
 	prRef := protocol.CreateRef(protocol.RefTypeCommit, "a10000000000", repo, ReviewBranch)
-	if list := GetPullRequests(repo, ReviewBranch, []string{"closed"}, "", 0); !list.Success || len(list.Data) != 1 {
+	if list := GetPullRequests(gitmsg.Workspace{}, repo, ReviewBranch, []string{"closed"}, "", 0); !list.Success || len(list.Data) != 1 {
 		t.Errorf("the list of closed pull requests has %d rows, want the pull request", len(list.Data))
 	}
 	if shown := GetPRDetail(ws, prRef); !shown.Success || shown.Data.State != PRStateClosed {

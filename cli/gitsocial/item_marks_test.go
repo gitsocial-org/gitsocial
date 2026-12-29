@@ -81,7 +81,7 @@ func TestCLI_showsTheEditorMark(t *testing.T) {
 			return pm.InsertPMItem(pm.PMItem{RepoURL: marksRepo, Hash: hash, Branch: "gitmsg/pm", Type: "issue", State: "open"})
 		})
 		var out bytes.Buffer
-		printIssueDetails(&out, pm.GetIssue(ws, ref).Data)
+		printIssueDetails(&out, ws, pm.GetIssue(ws, ref).Data)
 		for _, line := range want {
 			if !strings.Contains(out.String(), line) {
 				t.Errorf("detail:\n%s\nwant %q", out.String(), line)
@@ -201,7 +201,7 @@ func TestCLI_showsTheAdopterMark(t *testing.T) {
 					if err := pm.InsertPMItem(pm.PMItem{RepoURL: marksRepo, Hash: "c0de00000003", Branch: "gitmsg/pm", Type: "issue", State: "open"}); err != nil {
 						t.Fatalf("InsertPMItem: %v", err)
 					}
-					printIssueDetails(&out, pm.GetIssue(ws, ref).Data)
+					printIssueDetails(&out, ws, pm.GetIssue(ws, ref).Data)
 				} else {
 					ref := insertCopy(t, "review", "pull-request", "gitmsg/review", tt.author, tt.email, tt.signed)
 					if err := review.InsertReviewItem(review.ReviewItem{RepoURL: marksRepo, Hash: "c0de00000003", Branch: "gitmsg/review", Type: "pull-request", State: "open"}); err != nil {

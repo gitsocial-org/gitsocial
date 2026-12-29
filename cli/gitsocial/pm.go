@@ -285,7 +285,7 @@ updated sorts as created.`,
 
 			q.SortField, q.SortOrder = sortField, sortOrder
 
-			issues, err := listIssues(ws, q)
+			issues, err := pm.QueryIssues(ws, q)
 			if err != nil {
 				PrintError(cmd, err.Error())
 				return exit(ExitError)
@@ -317,22 +317,6 @@ updated sorts as created.`,
 	return cmd
 }
 
-// listIssues runs an issue query on the --repo repository, or on the workspace and its registered forks.
-func listIssues(ws gitmsg.Workspace, q pm.PMQuery) ([]pm.Issue, error) {
-	if q.RepoURL == "" {
-		return pm.GetWorkspaceIssues(ws, q)
-	}
-	items, err := pm.GetPMItems(ws, q)
-	if err != nil {
-		return nil, err
-	}
-	issues := make([]pm.Issue, len(items))
-	for i, item := range items {
-		issues[i] = pm.PMItemToIssue(item)
-	}
-	return issues, nil
-}
-
 // newPMIssueShowCmd builds the command that shows one issue.
 func newPMIssueShowCmd() *cobra.Command {
 	return &cobra.Command{
@@ -354,7 +338,7 @@ func newPMIssueShowCmd() *cobra.Command {
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, issue)
 			} else {
-				printIssueDetails(cmd.OutOrStdout(), issue)
+				printIssueDetails(cmd.OutOrStdout(), ws, issue)
 			}
 			return nil
 		},
@@ -450,7 +434,7 @@ func newPMIssueCreateCmd() *cobra.Command {
 			} else {
 				PrintSuccess(cmd, "Issue created")
 				fmt.Fprintln(cmd.OutOrStdout())
-				printIssueDetails(cmd.OutOrStdout(), result.Data)
+				printIssueDetails(cmd.OutOrStdout(), ws, result.Data)
 			}
 			return nil
 		},
@@ -567,7 +551,7 @@ func newPMIssueEditCmd() *cobra.Command {
 			} else {
 				PrintSuccess(cmd, "Issue updated")
 				fmt.Fprintln(cmd.OutOrStdout())
-				printIssueDetails(cmd.OutOrStdout(), result.Data)
+				printIssueDetails(cmd.OutOrStdout(), ws, result.Data)
 			}
 			return nil
 		},
@@ -810,7 +794,7 @@ func newPMMilestoneListCmd() *cobra.Command {
 				states = []string{string(pm.StateOpen)}
 			}
 
-			result := pm.GetMilestones(listRepo, branch, states, "", limit)
+			result := pm.GetMilestones(ws, listRepo, branch, states, "", limit)
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}
@@ -1168,7 +1152,7 @@ func newPMSprintListCmd() *cobra.Command {
 				states = []string{state}
 			}
 
-			result := pm.GetSprints(listRepo, branch, states, "", limit)
+			result := pm.GetSprints(ws, listRepo, branch, states, "", limit)
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}
@@ -1501,7 +1485,7 @@ func printMilestoneShow(cmd *cobra.Command, cfg *Config, milestone pm.Milestone)
 		return PrintJSON(cmd, milestone)
 	}
 	printMilestoneDetails(cmd.OutOrStdout(), milestone)
-	printLinkedIssues(cmd.OutOrStdout(), pm.GetMilestoneIssues(milestone.ID, nil))
+	printLinkedIssues(cmd.OutOrStdout(), pm.GetMilestoneIssues(cfg.Workspace, milestone.ID, nil))
 	return nil
 }
 
@@ -1511,7 +1495,7 @@ func printSprintShow(cmd *cobra.Command, cfg *Config, sprint pm.Sprint) error {
 		return PrintJSON(cmd, sprint)
 	}
 	printSprintDetails(cmd.OutOrStdout(), sprint)
-	printLinkedIssues(cmd.OutOrStdout(), pm.GetSprintIssues(sprint.ID, nil))
+	printLinkedIssues(cmd.OutOrStdout(), pm.GetSprintIssues(cfg.Workspace, sprint.ID, nil))
 	return nil
 }
 
@@ -1610,7 +1594,7 @@ func printIssueLine(out io.Writer, issue pm.Issue) {
 }
 
 // printIssueDetails prints an issue's fields and body.
-func printIssueDetails(out io.Writer, issue pm.Issue) {
+func printIssueDetails(out io.Writer, ws gitmsg.Workspace, issue pm.Issue) {
 	stateDisplay := resolve.ItemState(string(issue.State))
 
 	marks := identity.VerifiedItem(protocol.CommitKey{RepoURL: issue.Repository, Hash: protocol.ParseRef(issue.ID).Value})
@@ -1675,7 +1659,7 @@ func printIssueDetails(out io.Writer, issue pm.Issue) {
 		}
 	}
 
-	if childRes := pm.GetChildIssues(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value}); childRes.Success && len(childRes.Data) > 0 {
+	if childRes := pm.GetChildIssues(ws, protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value}); childRes.Success && len(childRes.Data) > 0 {
 		open, closed := 0, 0
 		for _, c := range childRes.Data {
 			if c.State == pm.StateClosed {

@@ -47,7 +47,7 @@ func TestProcessReleaseCommit_typeRule(t *testing.T) {
 	if _, err := cache.ReconcileVersions(); err != nil {
 		t.Fatalf("ReconcileVersions() error = %v", err)
 	}
-	res := GetReleases(relSyncTestRepoURL, "", "", 0)
+	res := GetReleases(gitmsg.Workspace{}, relSyncTestRepoURL, "", "", 0)
 	if !res.Success {
 		t.Fatalf("GetReleases() failed: %s", res.Error.Message)
 	}
@@ -84,7 +84,7 @@ func TestCacheReleaseFromCommit_typeRule(t *testing.T) {
 			t.Fatalf("cacheReleaseFromCommit() error = %v", err)
 		}
 	}
-	res := GetReleases(repoURL, "", "", 0)
+	res := GetReleases(gitmsg.Workspace{}, repoURL, "", "", 0)
 	if !res.Success || len(res.Data) != 1 || res.Data[0].Tag != "v1.0.0" {
 		t.Errorf("GetReleases() = %+v, want the release with no type alone", res)
 	}

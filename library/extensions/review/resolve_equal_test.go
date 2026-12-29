@@ -48,7 +48,7 @@ type equalPR struct {
 func readEqualPRs(t *testing.T, repo string) map[string]equalPR {
 	t.Helper()
 	trusted := []protocol.RepoID{protocol.RepoID(repo)}
-	res := GetPullRequests(protocol.RepoID(repo), "", nil, "", 0)
+	res := GetPullRequests(gitmsg.Workspace{}, protocol.RepoID(repo), "", nil, "", 0)
 	if !res.Success {
 		t.Fatalf("GetPullRequests() failed: %s", res.Error.Message)
 	}
@@ -78,7 +78,7 @@ func readEqualPRs(t *testing.T, repo string) map[string]equalPR {
 			t.Errorf("the batch summary of %s is %+v, the detail summary %+v", hash, s, out[hash].Summary)
 		}
 	}
-	open := GetPullRequests(protocol.RepoID(repo), "", []string{string(PRStateOpen)}, "", 0)
+	open := GetPullRequests(gitmsg.Workspace{}, protocol.RepoID(repo), "", []string{string(PRStateOpen)}, "", 0)
 	if !open.Success {
 		t.Fatalf("GetPullRequests(open) failed: %s", open.Error.Message)
 	}

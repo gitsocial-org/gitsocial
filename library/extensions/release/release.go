@@ -59,7 +59,7 @@ type EditReleaseOptions struct {
 	Labels      *[]string
 	Origin      *protocol.Origin // the origin of the edit on its source platform; nil writes none
 	AuthorTime  time.Time        // the author time of the edit, such as the forge time of an import; zero is the time of the commit
-	Imported    bool             // a write of the forge import, which has no signature
+	Imported    bool             // a write of the forge import, which has no signature and no unpushed mark
 	// Attribution, when set, is appended as a provenance GitMsg-Ref (e.g. an acceptance
 	// recording "accepted from <fork> by <author>"). Not set by normal edits.
 	Attribution *protocol.Ref
@@ -96,11 +96,20 @@ func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateRelease
 	if err != nil {
 		return result.Err[Release]("GET_FAILED", err.Error())
 	}
-	return result.Ok(ReleaseItemToRelease(*item))
+	return result.Ok(markReleases(ws, []Release{ReleaseItemToRelease(*item)})[0])
 }
 
-// EditRelease edits the release that a text names (findRelease in the workspace repository) using core versioning.
+// EditRelease edits the release that a text names (findRelease in the workspace repository) using core versioning; a write of the import gets no unpushed mark, because its caller reads no value.
 func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions) Result[Release] {
+	res := editRelease(ws, releaseRef, opts)
+	if res.Success && !opts.Imported {
+		res.Data = markReleases(ws, []Release{res.Data})[0]
+	}
+	return res
+}
+
+// editRelease is EditRelease with no unpushed mark.
+func editRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions) Result[Release] {
 	if opts.Subject != nil && strings.TrimSpace(*opts.Subject) == "" {
 		return result.Err[Release](result.InvalidArgument, "release subject cannot be empty")
 	}
@@ -253,7 +262,7 @@ func GetSingleRelease(ws gitmsg.Workspace, releaseRef string) Result[Release] {
 	if ferr != nil {
 		return result.ErrFrom[Release](ferr)
 	}
-	return result.Ok(ReleaseItemToRelease(*item))
+	return result.Ok(markReleases(ws, []Release{ReleaseItemToRelease(*item)})[0])
 }
 
 // findRelease returns the release that a user names by a text: by a reference, else by its tag or its version (GetReleaseItemByTagOrVersion) in a repository, each repository for ""; NOT_FOUND has the error of the reference, and a write stops on ambiguousRelease.

@@ -183,7 +183,7 @@ func TestProcessReviewCommit_typelessIsPullRequest(t *testing.T) {
 	pr := "c1b2c3d4e5f6"
 	process(pr, "No type\n\n"+`GitMsg: ext="review"; v="0.1.0"`)
 	process("c2b2c3d4e5f6", "Ok\n\n"+`GitMsg: ext="review"; type="feedback"; pull-request="#commit:`+pr+`@feature+x"; review-state="approved"; v="0.1.0"`)
-	open := GetPullRequests(reviewTestRepoURL, "", []string{string(PRStateOpen)}, "", 0)
+	open := GetPullRequests(gitmsg.Workspace{}, reviewTestRepoURL, "", []string{string(PRStateOpen)}, "", 0)
 	if !open.Success || len(open.Data) != 1 || open.Data[0].State != PRStateOpen {
 		t.Fatalf("GetPullRequests(open) = %+v, want the typeless message as one open pull request", open.Data)
 	}

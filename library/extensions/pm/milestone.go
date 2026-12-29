@@ -38,7 +38,7 @@ func CreateMilestone(ws gitmsg.Workspace, title, body string, opts CreateMilesto
 	repoURL := ws.RepoURL
 
 	if !opts.AllowDuplicate {
-		existing := GetMilestones(repoURL, branch, nil, "", 0)
+		existing := getMilestones(repoURL, branch, nil, "", 0)
 		if existing.Success {
 			for _, m := range existing.Data {
 				if m.Title == title {
@@ -68,7 +68,7 @@ func CreateMilestone(ws gitmsg.Workspace, title, body string, opts CreateMilesto
 		return result.Err[Milestone]("GET_FAILED", err.Error())
 	}
 
-	return result.Ok(PMItemToMilestone(*item))
+	return result.Ok(markMilestones(ws, []Milestone{PMItemToMilestone(*item)})[0])
 }
 
 // GetMilestone retrieves a single milestone by reference.
@@ -79,7 +79,7 @@ func GetMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone] {
 	}
 	milestone := PMItemToMilestone(*item)
 	milestone.IssueCount, milestone.ClosedCount = progressOf(memberProgress("milestone"), rowKeyOf(*item).CommitKey)
-	return result.Ok(milestone)
+	return result.Ok(markMilestones(ws, []Milestone{milestone})[0])
 }
 
 type UpdateMilestoneOptions struct {
@@ -90,14 +90,23 @@ type UpdateMilestoneOptions struct {
 	Labels     *[]string
 	Origin     *protocol.Origin
 	AuthorTime time.Time // the author time of the edit, such as the forge time of an import; zero is the time of the commit
-	Imported   bool      // a write of the forge import, which has no signature
+	Imported   bool      // a write of the forge import, which has no signature and no unpushed mark
 	// Attribution, when set, is appended as a provenance GitMsg-Ref (e.g. an acceptance
 	// recording "accepted from <fork> by <author>"). Not set by normal edits.
 	Attribution *protocol.Ref
 }
 
-// UpdateMilestone edits an existing milestone using core versioning.
+// UpdateMilestone edits an existing milestone using core versioning; a write of the import gets no unpushed mark, because its caller reads no value.
 func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilestoneOptions) Result[Milestone] {
+	res := updateMilestone(ws, milestoneRef, opts)
+	if res.Success && !opts.Imported {
+		res.Data = markMilestones(ws, []Milestone{res.Data})[0]
+	}
+	return res
+}
+
+// updateMilestone is UpdateMilestone with no unpushed mark.
+func updateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilestoneOptions) Result[Milestone] {
 	if opts.Title != nil && strings.TrimSpace(*opts.Title) == "" {
 		return result.Err[Milestone](result.InvalidArgument, "milestone title cannot be empty")
 	}
@@ -224,7 +233,7 @@ func RetractMilestone(ws gitmsg.Workspace, milestoneRef string) Result[bool] {
 }
 
 // GetMilestoneIssues retrieves issues linked to a milestone.
-func GetMilestoneIssues(milestoneID string, states []string) Result[[]Issue] {
+func GetMilestoneIssues(ws gitmsg.Workspace, milestoneID string, states []string) Result[[]Issue] {
 	if protocol.ParseRef(milestoneID).Value == "" {
 		return result.Err[[]Issue]("INVALID_REF", "invalid milestone reference")
 	}
@@ -232,7 +241,7 @@ func GetMilestoneIssues(milestoneID string, states []string) Result[[]Issue] {
 	if err != nil {
 		return result.Err[[]Issue]("QUERY_FAILED", err.Error())
 	}
-	return result.Ok(issues)
+	return result.Ok(markIssues(ws, issues))
 }
 
 // nonZero returns a time, nil for a zero time.

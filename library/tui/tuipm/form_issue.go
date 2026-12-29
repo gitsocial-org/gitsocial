@@ -66,12 +66,12 @@ func newIssueForm(workdir string) *issueForm {
 	repoURL := ws.RepoURL
 
 	var milestones []pm.Milestone
-	if res := pm.GetMilestones(repoURL, "", []string{"open"}, "", 100); res.Success {
+	if res := pm.GetMilestones(ws, repoURL, "", []string{"open"}, "", 100); res.Success {
 		milestones = res.Data
 	}
 
 	var sprints []pm.Sprint
-	if res := pm.GetSprints(repoURL, "", pm.SprintListStates(false), "", 100); res.Success {
+	if res := pm.GetSprints(ws, repoURL, "", pm.SprintListStates(false), "", 100); res.Success {
 		sprints = res.Data
 	}
 
@@ -134,12 +134,12 @@ func newIssueEditForm(workdir string, issue pm.Issue) *issueForm {
 	}
 
 	var milestones []pm.Milestone
-	if res := pm.GetMilestones(repoURL, "", []string{"open"}, "", 100); res.Success {
+	if res := pm.GetMilestones(ws, repoURL, "", []string{"open"}, "", 100); res.Success {
 		milestones = res.Data
 	}
 
 	var sprints []pm.Sprint
-	if res := pm.GetSprints(repoURL, "", pm.SprintListStates(false), "", 100); res.Success {
+	if res := pm.GetSprints(ws, repoURL, "", pm.SprintListStates(false), "", 100); res.Success {
 		sprints = res.Data
 	}
 

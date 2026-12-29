@@ -494,7 +494,7 @@ func TestMergePR_closesTheIssueOfTheFork(t *testing.T) {
 	if res := MergePR(gitmsg.ReadWorkspace(alice), created.Data.ID, MergeStrategyMerge); !res.Success {
 		t.Fatalf("MergePR: %s", res.Error.Message)
 	}
-	list := pm.GetIssues(gitmsg.ReadWorkspace(alice).RepoURL, pm.PMBranch, nil, "", 10)
+	list := pm.GetIssues(gitmsg.Workspace{}, gitmsg.ReadWorkspace(alice).RepoURL, pm.PMBranch, nil, "", 10)
 	if !list.Success || len(list.Data) != 1 || list.Data[0].Subject != "Bug" || list.Data[0].State != pm.StateClosed {
 		t.Errorf("issues of the workspace after the merge = %+v, want the closed copy of the issue of the fork", list.Data)
 	}
@@ -519,11 +519,11 @@ func TestFindPRByHead_repositoryOfTheWorkspace(t *testing.T) {
 	setupTestDB(t)
 	const ws, fork = "https://forge.example/team/app", "https://forge.example/fork/app"
 	insertPRRow(t, fork, "f00000000000", ws+"#branch:main", 0)
-	if got := FindPRByHead(ws, "#branch:feature"); len(got) != 0 {
+	if got := FindPRByHead(gitmsg.Workspace{}, ws, "#branch:feature"); len(got) != 0 {
 		t.Errorf("FindPRByHead = %+v, want none: the head is a branch of the fork", got)
 	}
 	insertPRRow(t, ws, "a00000000000", "#branch:main", 1)
-	if got := FindPRByHead(ws, "#branch:feature"); len(got) != 1 || protocol.RefHash(got[0].ID) != "a00000000000" {
+	if got := FindPRByHead(gitmsg.Workspace{}, ws, "#branch:feature"); len(got) != 1 || protocol.RefHash(got[0].ID) != "a00000000000" {
 		t.Errorf("FindPRByHead = %+v, want the pull request of the workspace", got)
 	}
 }

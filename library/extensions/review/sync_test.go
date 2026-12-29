@@ -388,7 +388,7 @@ func TestSyncWorkspace(t *testing.T) {
 			t.Fatalf("syncWorkspace() error = %v", err)
 		}
 
-		res := GetPullRequests("https://github.com/test/sync-with-commits", "gitmsg/review", nil, "", 10)
+		res := GetPullRequests(gitmsg.Workspace{}, "https://github.com/test/sync-with-commits", "gitmsg/review", nil, "", 10)
 		if !res.Success {
 			t.Fatalf("GetPullRequests() failed: %s", res.Error.Message)
 		}

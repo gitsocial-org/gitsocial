@@ -9,7 +9,6 @@ import (
 	"charm.land/lipgloss/v2"
 	zone "github.com/lrstanley/bubblezone/v2"
 
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -70,7 +69,7 @@ func (v *boardView) Refresh(_ *tuicore.State) tea.Cmd {
 	return v.loadBoard()
 }
 
-// loadBoard fetches the board and marks the issues whose commits are not pushed yet.
+// loadBoard fetches the board.
 func (v *boardView) loadBoard() tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
@@ -78,16 +77,6 @@ func (v *boardView) loadBoard() tea.Cmd {
 		result := pm.GetBoardView(ws)
 		if !result.Success {
 			return boardLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
-		}
-		branch := pm.PMBranch
-		unpushed, _ := git.GetUnpushedCommits(workdir, branch)
-		for ci := range result.Data.Columns {
-			for ii := range result.Data.Columns[ci].Issues {
-				ref := protocol.ParseRef(result.Data.Columns[ci].Issues[ii].ID)
-				if _, ok := unpushed[ref.Value]; ok {
-					result.Data.Columns[ci].Issues[ii].IsUnpushed = true
-				}
-			}
 		}
 		return boardLoadedMsg{Workspace: ws, Framework: pm.GetPMConfig(ws).Framework, Board: result.Data}
 	}

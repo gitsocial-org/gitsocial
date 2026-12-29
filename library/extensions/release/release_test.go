@@ -312,7 +312,7 @@ func TestRetractRelease_readsRetractedWithoutSync(t *testing.T) {
 	if single := GetSingleRelease(gitmsg.Workspace{}, created.Data.ID); single.Success {
 		t.Errorf("GetSingleRelease() serves the retracted release %s", created.Data.ID)
 	}
-	listed := GetReleases("", "", "", 10)
+	listed := GetReleases(gitmsg.Workspace{}, "", "", "", 10)
 	if !listed.Success {
 		t.Fatalf("GetReleases() failed: %s", listed.Error.Message)
 	}
@@ -587,7 +587,7 @@ func TestGetReleases_queryError(t *testing.T) {
 		cache.Reset()
 		cache.Open(testCacheDir)
 	})
-	res := GetReleases("", "", "", 10)
+	res := GetReleases(gitmsg.Workspace{}, "", "", "", 10)
 	if res.Success {
 		t.Error("should fail when cache is not initialized")
 	}

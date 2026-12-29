@@ -87,7 +87,7 @@ func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) R
 	if err != nil {
 		return result.Err[PullRequest]("GET_FAILED", err.Error())
 	}
-	return result.Ok(ReviewItemToPullRequest(*item))
+	return result.Ok(markPullRequests(ws, []PullRequest{ReviewItemToPullRequest(*item)})[0])
 }
 
 // branchTipForAuthor returns the 12-character tip of the branch that a base or head field of a message of repoURL names, read by resolveTipForAuthor, "" when it does not resolve.
@@ -140,6 +140,15 @@ func resolvePRRefs(ws gitmsg.Workspace, opts *CreatePROptions, stored CreatePROp
 
 // GetPR retrieves a single pull request by reference, full ref or bare hash.
 func GetPR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
+	res := getPR(ws, prRef)
+	if res.Success {
+		res.Data = markPullRequests(ws, []PullRequest{res.Data})[0]
+	}
+	return res
+}
+
+// getPR is GetPR with no unpushed mark.
+func getPR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	item, err := pullRequestItem(ws, prRef, false)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
@@ -161,11 +170,11 @@ func pullRequestItem(ws gitmsg.Workspace, prRef string, write bool) (*ReviewItem
 
 // GetPRDetail retrieves a pull request with its review summary for the trusted repositories and, for a merged or closed one, the author and time of the edit that changed its state, with the merge record of a merge.
 func GetPRDetail(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
-	res := GetPR(ws, prRef)
+	res := getPR(ws, prRef)
 	if !res.Success {
 		return res
 	}
-	pr := res.Data
+	pr := markPullRequests(ws, []PullRequest{res.Data})[0]
 	hash := protocol.RefHash(pr.ID)
 	pr.ReviewSummary = GetReviewSummary(ws, protocol.CommitKey{RepoURL: pr.Repository, Hash: hash}, pr.Reviewers)
 	if pr.State != PRStateMerged && pr.State != PRStateClosed {
@@ -210,12 +219,21 @@ type UpdatePROptions struct {
 	MergeHead   *string
 	Origin      *protocol.Origin
 	AuthorTime  time.Time     // the author time of the edit, such as the forge time of an import; zero is the time of the commit
-	Imported    bool          // a write of the forge import, which has no signature
+	Imported    bool          // a write of the forge import, which has no signature and no unpushed mark
 	Attribution *protocol.Ref // a provenance reference, set by an acceptance and by nothing else
 }
 
-// UpdatePR edits an existing pull request using core versioning.
+// UpdatePR edits an existing pull request using core versioning; a write of the import gets no unpushed mark, because its caller reads no value.
 func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[PullRequest] {
+	res := updatePR(ws, prRef, opts)
+	if res.Success && !opts.Imported {
+		res.Data = markPullRequests(ws, []PullRequest{res.Data})[0]
+	}
+	return res
+}
+
+// updatePR is UpdatePR with no unpushed mark.
+func updatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[PullRequest] {
 	if opts.Subject != nil && strings.TrimSpace(*opts.Subject) == "" {
 		return result.Err[PullRequest](result.InvalidArgument, "pull request subject cannot be empty")
 	}
@@ -528,7 +546,7 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 
 	// Enforce merge ordering: all depends-on targets must be merged first
 	for _, depRef := range pr.DependsOn {
-		depResult := GetPR(ws, depRef)
+		depResult := getPR(ws, depRef)
 		if !depResult.Success {
 			return result.Err[PullRequest]("UNMET_DEPENDENCY",
 				fmt.Sprintf("cannot merge: dependency %s not found", depRef))
@@ -654,7 +672,7 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 		headTip := tip[:12]
 		opts.HeadTip = &headTip
 	}
-	res := UpdatePR(ws, prRef, opts)
+	res := updatePR(ws, prRef, opts)
 	if !res.Success {
 		return res
 	}
@@ -682,7 +700,7 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 			"code", failure.Code, "error", failure.Message)
 	}
 
-	return res
+	return result.Ok(markPullRequests(ws, []PullRequest{res.Data})[0])
 }
 
 // ClosePR sets a pull request's state to closed, adopting a fork pull request first.
@@ -761,6 +779,15 @@ func ConvertToDraft(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 
 // UpdatePRTips records the current branch tips as a new version, or the pull request unchanged.
 func UpdatePRTips(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
+	res := updatePRTips(ws, prRef)
+	if res.Success {
+		res.Data = markPullRequests(ws, []PullRequest{res.Data})[0]
+	}
+	return res
+}
+
+// updatePRTips is UpdatePRTips with no unpushed mark.
+func updatePRTips(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
@@ -800,11 +827,20 @@ func UpdatePRTips(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	if opts.BaseTip == nil && opts.HeadTip == nil {
 		return result.Ok(pr)
 	}
-	return UpdatePR(ws, prRef, opts)
+	return updatePR(ws, prRef, opts)
 }
 
 // SyncPRBranch updates the head branch with changes from the base branch.
 func SyncPRBranch(ws gitmsg.Workspace, prRef, strategy string) Result[PullRequest] {
+	res := syncPRBranch(ws, prRef, strategy)
+	if res.Success {
+		res.Data = markPullRequests(ws, []PullRequest{res.Data})[0]
+	}
+	return res
+}
+
+// syncPRBranch is SyncPRBranch with no unpushed mark.
+func syncPRBranch(ws gitmsg.Workspace, prRef, strategy string) Result[PullRequest] {
 	repoURL := ws.RepoURL
 	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
@@ -858,7 +894,7 @@ func SyncPRBranch(ws gitmsg.Workspace, prRef, strategy string) Result[PullReques
 			return result.Err[PullRequest]("SYNC_FAILED", fmt.Sprintf("cannot rebase %s on %s: %s", headName, baseLabel, err))
 		}
 	}
-	return UpdatePRTips(ws, prRef)
+	return updatePRTips(ws, prRef)
 }
 
 // syncBaseBranch is the temporary branch that pr sync rebases on when the base is in a different repository.
@@ -994,7 +1030,7 @@ func retargetDependents(ws gitmsg.Workspace, merged PullRequest) []*result.Error
 			continue
 		}
 		newBase := merged.Base
-		res := UpdatePR(ws, dep.ID, UpdatePROptions{Base: &newBase})
+		res := updatePR(ws, dep.ID, UpdatePROptions{Base: &newBase})
 		if !res.Success {
 			failures = append(failures, &result.Error{
 				Code:    res.Error.Code,

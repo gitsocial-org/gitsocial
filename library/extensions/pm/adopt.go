@@ -22,7 +22,7 @@ func AdoptIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 		return result.Err[Issue]("NOT_FOREIGN", "the issue is already in this repository")
 	}
 	if copied := findAdoptedCopy(ws, rowKeyOf(*existing).CommitKey); copied != nil {
-		return result.Ok(PMItemToIssue(*copied))
+		return result.Ok(markIssues(ws, []Issue{PMItemToIssue(*copied)})[0])
 	}
 	if !gitmsg.IsWorkspaceOrFork(ws, existing.RepoURL) {
 		return result.Err[Issue]("NOT_A_FORK", "only a registered fork's issue can be adopted: add the fork with gitsocial fork add")
