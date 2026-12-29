@@ -255,3 +255,38 @@ func TestPush_emptyBoot(t *testing.T) {
 		t.Error("second push should not report EmptyBoot")
 	}
 }
+
+// TestPush_branchWithTheNameOfATag: a code branch and a branch of --all-branches that share their name with a tag are sent, and the code branch also after it moves.
+func TestPush_branchWithTheNameOfATag(t *testing.T) {
+	remote := t.TempDir()
+	if err := git.EnsureBareRepo(remote); err != nil {
+		t.Fatalf("init remote: %v", err)
+	}
+	work := setupWork(t, remote)
+	for _, args := range [][]string{{"tag", "main"}, {"commit", "--allow-empty", "-m", "next"}, {"branch", "other", "refs/heads/main"}, {"tag", "other", "HEAD~1"}} {
+		if _, err := git.ExecGit(work, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	if _, err := Push(gitmsg.ReadWorkspace(work), "origin", Options{AllBranches: true}, nil, nil); err != nil {
+		t.Fatalf("Push: %v", err)
+	}
+	sent := func(when string) {
+		t.Helper()
+		for _, name := range []string{"main", "other"} {
+			want, _ := git.ExecGit(work, []string{"rev-parse", "refs/heads/" + name})
+			got, err := git.ExecGit(remote, []string{"rev-parse", "refs/heads/" + name})
+			if err != nil || got.Stdout != want.Stdout {
+				t.Errorf("%s: remote branch %s = %q, %v, want %q", when, name, got, err, want.Stdout)
+			}
+		}
+	}
+	sent("the first push")
+	if _, err := git.ExecGit(work, []string{"commit", "--allow-empty", "-m", "later"}); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	if _, err := Push(gitmsg.ReadWorkspace(work), "origin", Options{}, nil, nil); err != nil {
+		t.Fatalf("second Push: %v", err)
+	}
+	sent("a push after one more commit")
+}

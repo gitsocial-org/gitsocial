@@ -474,6 +474,18 @@ func GetCurrentBranch(workdir string) (string, error) {
 	return execGitSimple(workdir, []string{"rev-parse", "--abbrev-ref", "HEAD"})
 }
 
+// BranchRef returns the full ref of a local branch when it exists, else the name as given, because a short name that a tag also has reads the tag.
+func BranchRef(workdir, branch string) string {
+	if strings.HasPrefix(branch, "refs/") {
+		return branch
+	}
+	ref := "refs/heads/" + branch
+	if _, err := ExecGit(workdir, []string{"rev-parse", "--verify", "--quiet", ref}); err != nil {
+		return branch
+	}
+	return ref
+}
+
 // GetCommit retrieves a single commit by its hash.
 func GetCommit(workdir, hash string) (*Commit, error) {
 	commits, err := GetCommits(workdir, &GetCommitsOptions{
@@ -550,7 +562,7 @@ func UnpushedOnBranch(workdir, branch, remote string) (map[string]struct{}, erro
 	if remote == "" {
 		remote = PushRemote(workdir)
 	}
-	result, err := ExecGit(workdir, []string{"rev-list", "--abbrev-commit", "--abbrev=12", branch, "--not", "--remotes=" + remote + "/*"})
+	result, err := ExecGit(workdir, []string{"rev-list", "--abbrev-commit", "--abbrev=12", BranchRef(workdir, branch), "--not", "--remotes=" + remote + "/*"})
 	if err != nil {
 		slog.Debug("rev-list unpushed-on-branch", "error", err, "branch", branch)
 		return map[string]struct{}{}, nil

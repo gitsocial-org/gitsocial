@@ -783,7 +783,7 @@ Known limits:
 - The mark of a head that is not pushed reads the heads of the workspace of a load in one batch: the commits that the listed local branches have and the tracking refs of those branches do not. So a head tip that only the tracking ref of another listed branch has reads as pushed, and a head tip that only another listed local branch has reads as not pushed.
 - A tracking ref on an object that the clone does not have removes each mark of a head of the workspace from that load: the batch `rev-list` fails, and the list shows with no marks.
 - The batch reads `refs/heads/<branch>`, so a tag with the name of a branch no longer hides the commits of the branch that are not pushed.
-- Three git rules find the commits that are not pushed: `git.UnpushedOfBranches` compares a branch with its tracking ref and reads no branch that has none; `git.UnpushedOnBranch` compares with each branch of the remote, so a branch that was never pushed counts; `git.GetAllUnpushedCommits` reads each branch and tag.
+- Three git rules find the commits that are not pushed: `git.UnpushedOfBranches` compares a branch with its tracking ref and reads no branch that has none; `git.UnpushedOnBranch` compares with each branch of the remote, so a branch that was never pushed counts, and it reads the branch by `git.BranchRef`, so a tag with the name of the branch does not hide its commits (`TestPush_branchWithTheNameOfATag`); `git.GetAllUnpushedCommits` reads each branch and tag.
 
 ### Refresh
 

@@ -163,7 +163,7 @@ A registered fork that cannot be fetched gives the line `error: fork <identity>:
 
 ### gitsocial push
 
-Sends the `gitmsg/*` branches, state refs, tags, the default branch when it is ahead, and the heads of open pull requests to each resolved remote. A push to an s3 remote with `site.publish` then rebuilds the site. Flags and remote resolution are in [S3.md](S3.md#push).
+Sends the `gitmsg/*` branches, state refs, tags, the default branch when it is ahead, and the heads of open pull requests to each resolved remote. A code branch that has the name of a tag is counted and sent by its full ref, also after it moves (`TestPush_branchWithTheNameOfATag`), and a head that is written `heads/<name>`, as git prints such a branch, is sent as written (`TestPushWithProgress_codeBranchNameAsGitPrintsIt`). A push to an s3 remote with `site.publish` then rebuilds the site. Flags and remote resolution are in [S3.md](S3.md#push).
 
 When an artifact ref holds an LFS pointer, the push then sends the LFS objects of the artifact refs and prints `LFS objects: <n>`. Objects that it does not send give one `gitsocial:` line on stderr, and the exit code stays 0. With `--json`, each result has `lfsObjects`, `lfsUnsent` and `lfsError`, the last only with a cause ([RELEASE.md](RELEASE.md#lfs-objects)).
 

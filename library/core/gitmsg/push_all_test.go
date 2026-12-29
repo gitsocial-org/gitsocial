@@ -140,3 +140,19 @@ func TestRemoteIsEmpty(t *testing.T) {
 		t.Error("nonexistent remote should not report empty")
 	}
 }
+
+// TestPushWithProgress_codeBranchNameAsGitPrintsIt: a code branch that is named heads/<name>, as git prints a branch that shares its name with a tag, is sent.
+func TestPushWithProgress_codeBranchNameAsGitPrintsIt(t *testing.T) {
+	work, remote := setupWorkWithRemote(t)
+	for _, args := range [][]string{{"tag", "x"}, {"branch", "x", "refs/heads/main"}} {
+		if _, err := git.ExecGit(work, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	if _, err := PushWithProgress(work, false, map[string]int{"heads/x": 1}, "origin", false, false, false, nil, nil); err != nil {
+		t.Fatalf("PushWithProgress: %v", err)
+	}
+	if got, want := fullHash(remote, "refs/heads/x"), fullHash(work, "refs/heads/x"); got == "" || got != want {
+		t.Errorf("remote branch x = %q, want %q", got, want)
+	}
+}

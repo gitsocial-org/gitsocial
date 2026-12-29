@@ -1532,6 +1532,19 @@ func TestNamedCalls_gitArguments(t *testing.T) {
 	}
 }
 
+// TestBranchRef: a branch that exists has its full ref, also when a tag has its name, and each other name stays as given.
+func TestBranchRef(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	ExecGit(dir, []string{"tag", "x"})
+	ExecGit(dir, []string{"branch", "x", "HEAD"})
+	for name, want := range map[string]string{"x": "refs/heads/x", "heads/x": "heads/x", "absent": "absent", "refs/heads/x": "refs/heads/x"} {
+		if got := BranchRef(dir, name); got != want {
+			t.Errorf("BranchRef(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
 // TestGetCurrentBranch_equalsAbbrevRef checks that GetCurrentBranch gives what git rev-parse --abbrev-ref HEAD gives, and an error where it fails: a branch, a branch with a slash, a detached HEAD and a repository with no commit.
 func TestGetCurrentBranch_equalsAbbrevRef(t *testing.T) {
 	t.Parallel()

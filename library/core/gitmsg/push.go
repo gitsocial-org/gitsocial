@@ -223,7 +223,7 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 		result.CodeCommits += bp.Commits
 		step(bp.Branch)
 		if !dryRun {
-			if _, err := execGitTransfer(workdir, pushArgs(remote, bp.Branch, force), next()); err != nil {
+			if _, err := execGitTransfer(workdir, pushArgs(remote, git.BranchRef(workdir, bp.Branch), force), next()); err != nil {
 				return nil, wrapCodePushError(remote, bp.Branch, err)
 			}
 		}
