@@ -163,7 +163,7 @@ A registered fork that cannot be fetched gives the line `error: fork <identity>:
 
 ### gitsocial push
 
-Sends the `gitmsg/*` branches, state refs, tags, the default branch when it is ahead, and the heads of open pull requests to each resolved remote. A code branch that has the name of a tag is counted and sent by its full ref, also after it moves (`TestPush_branchWithTheNameOfATag`), and a head that is written `heads/<name>`, as git prints such a branch, is sent as written (`TestPushWithProgress_codeBranchNameAsGitPrintsIt`). A push to an s3 remote with `site.publish` then rebuilds the site. Flags and remote resolution are in [S3.md](S3.md#push).
+Sends the `gitmsg/*` branches, state refs, tags, the default branch when it is ahead, and the heads of open pull requests to each resolved remote, and no other code branch (`TestPush_noBranchesOptionSendsTheReasonedSet`). A code branch that has the name of a tag is counted and sent by its full ref, also after it moves (`TestPush_branchWithTheNameOfATag`), and a head that is written `heads/<name>`, as git prints such a branch, is sent as written (`TestPushWithProgress_codeBranchNameAsGitPrintsIt`). A push to an s3 remote with `site.publish` then rebuilds the site. Flags and remote resolution are in [S3.md](S3.md#push).
 
 When an artifact ref holds an LFS pointer, the push then sends the LFS objects of the artifact refs and prints `LFS objects: <n>`. Objects that it does not send give one `gitsocial:` line on stderr, and the exit code stays 0. With `--json`, each result has `lfsObjects`, `lfsUnsent` and `lfsError`, the last only with a cause ([RELEASE.md](RELEASE.md#lfs-objects)).
 
@@ -179,7 +179,7 @@ With `--json`, a push to one remote prints its result as an object, and a push t
 
 ### gitsocial serve
 
-Shows the site of the workspace in a browser. It starts a loopback bucket in the process, pushes the workspace to it and serves the site app from the bucket. A change to a branch, a tag or a state ref pushes again, and so does each fetch, also with no ref change, so the records of a fetch reach the site; a failed push keeps the last build served. Each push asks the forge and the domain sources for the signature records of the site. It fetches on start and then on the `fetch.auto.interval`, the same sequence as `gitsocial fetch`, so a new item from `origin` or a followed repository reaches the site while it runs; a code branch of `origin` shows after you pull it. The site has no HTML pages. Ctrl-C stops it.
+Shows the site of the workspace in a browser. It starts a loopback bucket in the process, pushes the workspace to it and serves the site app from the bucket. The code branches that it sends are the default branch, the checked-out branch and the heads of open pull requests; the home page shows the default branch. A change to a branch, a tag or a state ref pushes again, and so does a checkout of another branch and each fetch, also with no ref change, so the records of a fetch reach the site; a failed push keeps the last build served. Each push asks the forge and the domain sources for the signature records of the site. It fetches on start and then on the `fetch.auto.interval`, the same sequence as `gitsocial fetch`, so a new item from `origin` or a followed repository reaches the site while it runs; a new commit of a code branch of `origin` shows after you pull it into a local branch that `serve` sends. The site has no HTML pages. Ctrl-C stops it.
 
 ```
 gitsocial serve                      # serving http://127.0.0.1:4747/gitsocial/<repo>/
@@ -191,9 +191,11 @@ gitsocial serve --fetch=false        # push on ref changes only, no fetch
 |---|---|
 | bucket root | `~/.cache/gitsocial/serve/<hash>/`, kept between runs |
 | remote | `gitsocial-serve`, in the environment of the serve process; no git config is written |
-| push | forced: a rewritten branch, tag or state ref replaces that of the bucket, and no merge is written to the workspace |
+| code branches | the default branch and the checked-out branch, each when its tip is not that of the bucket, and the head of an open pull request when it has a commit that no branch of the bucket has (`TestServe_sendsTheCheckedOutBranch`, `TestServe_noRemote`, `TestServe_branchWithTheNameOfATag`, `TestServeBranches_nameThatStartsWithHeads`) |
+| no code branch | a detached head and a checked-out `gitmsg/*` branch (`TestServe_checkedOutExtensionBranchIsNoCodeBranch`) |
+| push | forced: a tag, a state ref, a `gitmsg/*` branch, the default branch and the checked-out branch replace those of the bucket, also after an amend, a reset or a fast-forward, and no merge is written to the workspace (`TestServe_RewrittenBranchReplacesBucket`, `TestServe_defaultBranchFollowsAFastForward`) |
 | git hooks | not run: `core.hooksPath` is the null device in the environment of the serve process |
-| poll | `git for-each-ref refs/heads refs/tags refs/gitmsg` and the count of the fetches every 2 s; one push at a time, and a fetch that moves a ref can give two pushes (`TestServe_fetchMovesTheSnapshot`) |
+| poll | `git for-each-ref refs/heads refs/tags refs/gitmsg`, the count of the fetches and the name of the checked-out branch every 2 s; one push at a time, a fetch that moves a ref can give two pushes, and a detach with no ref change gives none (`TestServe_fetchMovesTheSnapshot`, `TestServe_checkoutSendsTheNewBranch`, `TestServeSnapshot_detachKeepsTheBranch`) |
 | fetch | on start and every `fetch.auto.interval` seconds (default 300, at least 60); a failed fetch prints one line, `gitsocial: fetch: <message>: <cause>`, with no user information of a URL (`TestServeFetchLine_withoutUserInformation`), and the loop goes on; no desktop message, the open tab notifies; `--fetch=false` turns it off |
 | tracking refs | `refs/remotes/gitsocial-serve/*` and `refs/gitsocial/tracking/gitsocial-serve/*`, deleted on exit and written again from the bucket at the next start |
 | pictures | the avatar store of the `origin` URL, which `gitsocial import avatars` fills ([import](#import)) |
@@ -201,6 +203,13 @@ gitsocial serve --fetch=false        # push on ref changes only, no fetch
 The bucket address is `s3://<host>/gitsocial/<name>`, with the name of the directory of the workspace as `<name>`. A name that the address cannot hold, with a `#`, a `?`, a `%` or a control character, stops `serve` before it starts with `error: the directory name "<name>" cannot be a bucket prefix: rename the directory` and exit code 1; a name with a space is served at its escaped address (`TestServe_refusesADirectoryNameThatIsNoPrefix`, `TestServe_directoryNameWithASpace`). The serving line shows the name with no escape.
 
 Known limits:
+- A branch that was sent stays in the bucket at its last tip after a checkout of another branch or a local delete. To remove it, delete the bucket root; the next start builds it again (`TestServe_RebuildAfterDelete`).
+- When the default branch is not `main` or `master` and `refs/remotes/origin/HEAD` is absent, `serve` does not know the default branch, and the home page shows the first branch that was sent. Run `git remote set-head origin -a`, then delete the bucket root.
+- With a detached head, a push stops with an error when the workspace has a `gitmsg/*` branch, and the last build stays served (`TestServe_PushFailureKeepsServing`).
+- Two `serve` processes in two work trees of one repository share the tracking refs, so a branch can be sent one time more or one push later.
+- The head of an open pull request that is reset to an older commit is not sent while it is not checked out.
+- In a repository with more than 4,000 commits, a new commit on a branch that is not the default can write each sealed part of the code index again; the cost is not measured.
+- When the bucket holds an old branch `a`, a checked-out branch `a/b` is sent again on each push, with an error line of git, because git cannot keep the tracking refs of the two. Delete the bucket root.
 - A directory name that ends with a space gives no site at the served address, because the root of the workspace is read with no space at its end.
 - When no credentials are stored for the loopback host, `serve` sets `GITSOCIAL_S3_ACCESS_KEY` and `GITSOCIAL_S3_SECRET_KEY` to local keys in the environment of the process, because they have priority over the file ([credentials](S3.md#credentials)). In a `serve` process, a request to another S3 endpoint, such as the fetch of a followed repository on a bucket, is then signed with the local keys and can be refused.
 

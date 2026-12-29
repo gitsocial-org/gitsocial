@@ -90,8 +90,8 @@ func (p *PushPreview) TotalCommits() int {
 // GetPushPreview enumerates branches and refs that would be pushed without
 // touching the remote. Mirrors the validation and counting of PushWithProgress
 // so the breakdown matches what the push does. codeBranches maps workspace
-// code branches referenced by published data (open PR heads) to their
-// unpushed-commit counts; callers resolve it (e.g. review.UnpushedHeadBranches)
+// code branches (open PR heads, the default branch, a branch sent by its tip) to
+// their unpushed-commit counts, which can be 0; callers resolve it (client.Push)
 // because this package can't depend on extensions. remote is the target to
 // count against; "" resolves via git.PushRemote.
 //
@@ -183,7 +183,7 @@ func extraAllBranches(workdir string, codeBranches map[string]int) []string {
 // directly, so this callback stays coarse on purpose.
 type PushBranchProgress func(branch string, done, total int)
 
-// PushWithProgress pushes the code branches, the extension branches, the gitmsg refs and the tags to remote ("" is git.PushRemote), reports each branch to onBranch, and copies what a pre-push hook prints to hookOut, nil for none.
+// PushWithProgress pushes the code branches, the extension branches, the gitmsg refs and the tags to remote ("" is git.PushRemote), reports each branch to onBranch, and copies what a pre-push hook prints to hookOut, nil for none; each entry of codeBranches must send a ref, because an earlier transfer defers the bucket maintenance to it.
 func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, remote string, allBranches, force, noSite bool, onBranch PushBranchProgress, hookOut io.Writer) (*PushResult, error) {
 	if remote == "" {
 		remote = git.PushRemote(workdir)
@@ -203,7 +203,7 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 	// A transfer defers only to a later one that surely sends a ref: git starts no helper push for a transfer that sends none, and the tags cannot be known offline.
 	lastSure := len(preview.Code)
 	for i, branch := range preview.All {
-		if branchSends(workdir, remote, branch) {
+		if BranchSends(workdir, remote, branch) {
 			lastSure = len(preview.Code) + i + 1
 		}
 	}
@@ -275,8 +275,8 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 	return result, nil
 }
 
-// branchSends reports whether a push of branch sends a ref: its tip differs from the tracking ref of remote, or that ref is absent.
-func branchSends(workdir, remote, branch string) bool {
+// BranchSends reports whether a push of branch sends a ref: its tip differs from the tracking ref of remote, or that ref is absent.
+func BranchSends(workdir, remote, branch string) bool {
 	tip := fullHash(workdir, "refs/heads/"+branch)
 	return tip != "" && tip != fullHash(workdir, "refs/remotes/"+remote+"/"+branch)
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"sort"
 	"strings"
 	"sync"
@@ -29,6 +30,7 @@ type Options struct {
 	NoSite      bool      // skip the site step (overrides config)
 	SiteOnly    bool      // rebuild only the site, no data push; any failure is an error
 	AllBranches bool      // send every local branch (refs/heads/*), not just reasoned
+	Branches    []string  // code branches to send by their tip, each only when a push of it sends a ref
 	Full        bool      // detach a thin fork relationship: upload everything the bucket lacks
 	Force       bool      // force each transfer of the data push, for a remote that is a copy of the workspace
 	CacheDir    string    // the cache directory of the fork repositories; "" publishes no fork pull request
@@ -108,6 +110,20 @@ func resolveCodeBranches(ws gitmsg.Workspace, noCode bool, remote string) map[st
 	return branches
 }
 
+// withMovedBranches returns the reasoned code set with each of branches whose push sends a ref; the count of such a branch can be 0.
+func withMovedBranches(ws gitmsg.Workspace, reasoned map[string]int, branches []string, remote string) map[string]int {
+	set := make(map[string]int, len(reasoned)+len(branches))
+	maps.Copy(set, reasoned)
+	for _, name := range branches {
+		if _, ok := set[name]; ok || !gitmsg.BranchSends(ws.Dir, remote, name) {
+			continue
+		}
+		unpushed, _ := git.UnpushedOnBranch(ws.Dir, "refs/heads/"+name, remote) // a failed count is 0, and the tip decides
+		set[name] = len(unpushed)
+	}
+	return set
+}
+
 // Push runs the data push, then (for s3 remotes not opted out) rebuilds the
 // browser site. onBranch reports coarse per-branch push progress (nil = none);
 // siteProgress reports site-upload progress (nil = none). The data push and the
@@ -145,7 +161,7 @@ func push(ws gitmsg.Workspace, remote string, opts Options, onBranch gitmsg.Push
 	// count reads the tracking refs, so a bucket emptied or rewound since the
 	// last push must be counted against what the bucket actually holds now, not
 	// against the tracking refs the last push wrote.
-	codeBranches := resolveCodeBranches(ws, opts.NoCode, remote)
+	codeBranches := withMovedBranches(ws, resolveCodeBranches(ws, opts.NoCode, remote), opts.Branches, remote)
 
 	// The site step below is the one site pass of the push, so no git push of it runs the site hook of the helper.
 	pushResult, err := gitmsg.PushWithProgress(ws.Dir, opts.DryRun, codeBranches, remote, opts.AllBranches, opts.Force, true, onBranch, opts.HookOutput)

@@ -1545,6 +1545,26 @@ func TestBranchRef(t *testing.T) {
 	}
 }
 
+// TestCheckedOutBranch: the name is that of the full ref, also when a tag has the name or the name starts with heads/, and a detached head has none.
+func TestCheckedOutBranch(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	ExecGit(dir, []string{"tag", "feature"})
+	for _, step := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"checkout", "-q", "-b", "feature"}, "feature"},
+		{[]string{"checkout", "-q", "-b", "heads/x"}, "heads/x"},
+		{[]string{"checkout", "-q", "--detach"}, ""},
+	} {
+		ExecGit(dir, step.args)
+		if got := CheckedOutBranch(dir); got != step.want {
+			t.Errorf("after git %v: CheckedOutBranch() = %q, want %q", step.args, got, step.want)
+		}
+	}
+}
+
 // TestGetCurrentBranch_equalsAbbrevRef checks that GetCurrentBranch gives what git rev-parse --abbrev-ref HEAD gives, and an error where it fails: a branch, a branch with a slash, a detached HEAD and a repository with no commit.
 func TestGetCurrentBranch_equalsAbbrevRef(t *testing.T) {
 	t.Parallel()

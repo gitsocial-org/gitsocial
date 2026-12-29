@@ -256,6 +256,73 @@ func TestPush_emptyBoot(t *testing.T) {
 	}
 }
 
+// pushedBranches runs one push to origin and returns the names of its code branches.
+func pushedBranches(t *testing.T, work string, opts Options) []string {
+	t.Helper()
+	var names []string
+	onBranch := func(branch string, _, _ int) {
+		if branch != "tags" {
+			names = append(names, branch)
+		}
+	}
+	if _, err := Push(gitmsg.ReadWorkspace(work), "origin", opts, onBranch, nil); err != nil {
+		t.Fatalf("Push: %v", err)
+	}
+	return names
+}
+
+// TestPush_branchesOptionSendsOnlyAMovedBranch: a name of Options.Branches is in the code set only when its tip is not its tracking ref.
+func TestPush_branchesOptionSendsOnlyAMovedBranch(t *testing.T) {
+	remote := t.TempDir()
+	if err := git.EnsureBareRepo(remote); err != nil {
+		t.Fatalf("init remote: %v", err)
+	}
+	work := setupWork(t, remote)
+	run := func(args ...string) {
+		t.Helper()
+		if _, err := git.ExecGit(work, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	run("push", "origin", "main")
+	run("branch", "feature")
+	opts := Options{Force: true, Branches: []string{"main", "feature", "absent"}}
+	for _, step := range []struct {
+		name string
+		git  []string
+		want string
+	}{
+		{"a branch with no commit of its own", nil, "feature"},
+		{"no move", nil, ""},
+		{"a new commit", []string{"commit", "--allow-empty", "-m", "next"}, "main"},
+		{"a reset to an older commit", []string{"reset", "--hard", "HEAD~1"}, "main"},
+	} {
+		if step.git != nil {
+			run(step.git...)
+		}
+		if got := strings.Join(pushedBranches(t, work, opts), " "); got != step.want {
+			t.Errorf("%s: code branches = %q, want %q", step.name, got, step.want)
+		}
+	}
+}
+
+// TestPush_noBranchesOptionSendsTheReasonedSet: a push with no Options.Branches sends the default branch when it is ahead and no other local branch.
+func TestPush_noBranchesOptionSendsTheReasonedSet(t *testing.T) {
+	remote := t.TempDir()
+	if err := git.EnsureBareRepo(remote); err != nil {
+		t.Fatalf("init remote: %v", err)
+	}
+	work := setupWork(t, remote)
+	if _, err := git.ExecGit(work, []string{"checkout", "-b", "feature"}); err != nil {
+		t.Fatalf("checkout: %v", err)
+	}
+	for _, want := range []string{"main", ""} {
+		if got := strings.Join(pushedBranches(t, work, Options{}), " "); got != want {
+			t.Errorf("code branches = %q, want %q", got, want)
+		}
+	}
+}
+
 // TestPush_branchWithTheNameOfATag: a code branch and a branch of --all-branches that share their name with a tag are sent, and the code branch also after it moves.
 func TestPush_branchWithTheNameOfATag(t *testing.T) {
 	remote := t.TempDir()

@@ -45,9 +45,11 @@ func newServeCmd() *cobra.Command {
 		Short:       "Serve the site of the workspace on loopback",
 		Long: `Show the site of the workspace in a browser. serve starts a loopback
 bucket in the process, pushes the workspace to it and serves the site
-app from the bucket. A change to a branch, a tag or a state ref, and
-each fetch, push again, and each push asks the forge and the domain
-sources for the signature records. It fetches on start and then every
+app from the bucket. The code branches that it sends are the default
+branch, the checked-out branch and the heads of open pull requests. A
+checkout, a change to a branch, a tag or a state ref, and each fetch
+push again, and each push asks the forge and the domain sources for
+the signature records. It fetches on start and then every
 fetch.auto.interval seconds, so a new item from origin or a followed
 repository reaches the site; --fetch=false turns the fetch off. The
 site has no HTML pages. Ctrl-C stops it.
@@ -56,8 +58,8 @@ The bucket is at <cache-dir>/serve/<hash>/ and stays between runs, so
 the next start pushes the difference. The remote gitsocial-serve is in
 the environment of the serve process only; serve writes no git config,
 and it deletes the tracking refs of the remote on exit. A push to the
-bucket runs no git hook and is a forced push, so a rewritten branch
-replaces the branch of the bucket.
+bucket runs no git hook and is a forced push, so a rewritten default
+branch or checked-out branch replaces the branch of the bucket.
 
 Examples:
   gitsocial serve                     # serving http://127.0.0.1:4747/gitsocial/<repo>/
@@ -125,13 +127,14 @@ func runServe(ctx context.Context, cfg *Config, addr string, fetchEvery time.Dur
 	defer removeURL()
 	push := func() { servePush(ctx, root, cfg.CacheDir, errOut) }
 	var fetches atomic.Int64
-	last := serveSnapshot(root, &fetches)
+	var branch string
+	last := serveSnapshot(root, &fetches, &branch)
 	push()
 	fmt.Fprint(out, serveBanner(siteURL, out == io.Writer(os.Stdout) && isatty.IsTerminal(os.Stdout.Fd()), os.Getenv("NO_COLOR") == ""))
 	if fetchEvery > 0 {
 		go fetchLoop(ctx, fetchEvery, &fetches, func() { serveFetch(root, cfg.CacheDir, errOut) })
 	}
-	watchRefs(ctx, serveInterval, last, func() string { return serveSnapshot(root, &fetches) }, push)
+	watchRefs(ctx, serveInterval, last, func() string { return serveSnapshot(root, &fetches, &branch) }, push)
 	client.DeleteTrackingRefs(gitmsg.ReadWorkspace(root), serveRemote)
 	return nil
 }
@@ -178,9 +181,33 @@ func refsSnapshot(root string) string {
 	return out
 }
 
-// serveSnapshot returns the refs snapshot of the root with the count of the fetches, so a fetch with no ref change also moves it.
-func serveSnapshot(root string, fetches *atomic.Int64) string {
-	return refsSnapshot(root) + "\nfetches " + strconv.FormatInt(fetches.Load(), 10)
+// serveSnapshot returns the refs snapshot of the root with the count of the fetches and the checked-out branch, so a fetch or a checkout with no ref change also moves it; branch keeps the last name while no code branch is checked out.
+func serveSnapshot(root string, fetches *atomic.Int64, branch *string) string {
+	if current := serveCheckedOutBranch(root); current != "" {
+		*branch = current
+	}
+	return refsSnapshot(root) + "\nfetches " + strconv.FormatInt(fetches.Load(), 10) + "\nbranch " + *branch
+}
+
+// serveCheckedOutBranch returns the checked-out code branch, or "" for a detached head and a gitmsg/* branch.
+func serveCheckedOutBranch(root string) string {
+	name := git.CheckedOutBranch(root)
+	if strings.HasPrefix(name, "gitmsg/") {
+		return ""
+	}
+	return name
+}
+
+// serveBranches returns the code branches that serve sends by their tip: the default branch and the checked-out branch.
+func serveBranches(root string) []string {
+	var names []string
+	if name, err := git.DefaultBranch(root); err == nil && name != "" {
+		names = append(names, name)
+	}
+	if name := serveCheckedOutBranch(root); name != "" {
+		names = append(names, name)
+	}
+	return names
 }
 
 // watchRefs polls the snapshot every interval and runs push on each change until ctx ends; one push runs at a time, and a change during a push gives one more push after it.
@@ -288,7 +315,7 @@ func servePush(ctx context.Context, root, cacheDir string, errOut io.Writer) {
 	defer finish()
 	onBranch := func(branch string, done, total int) { step(serveRemote+" "+branch, done, total) }
 	for pass := 0; pass < serveSitePassCap; pass++ {
-		res, err := client.Push(gitmsg.ReadWorkspace(root), serveRemote, client.Options{Force: true, CacheDir: cacheDir}, onBranch, progress)
+		res, err := client.Push(gitmsg.ReadWorkspace(root), serveRemote, client.Options{Force: true, CacheDir: cacheDir, Branches: serveBranches(root)}, onBranch, progress)
 		switch {
 		case ctx.Err() != nil:
 			return

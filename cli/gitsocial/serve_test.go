@@ -70,11 +70,11 @@ func serveRepo(t *testing.T) (dir, cacheDir string) {
 	return dir, cacheDir
 }
 
-// startServe runs serve on an ephemeral port and returns once it prints the serving line.
-func startServe(t *testing.T, dir, cacheDir string) *serveChild {
+// startServe runs serve on an ephemeral port with the extra arguments and returns after it prints the serving line.
+func startServe(t *testing.T, dir, cacheDir string, extra ...string) *serveChild {
 	t.Helper()
 	c := &serveChild{stdout: &lockedBuffer{}, stderr: &lockedBuffer{}, waited: make(chan error, 1)}
-	c.cmd = exec.Command(cliBinary(t), "-C", dir, "--cache-dir", cacheDir, "serve", "--addr", "127.0.0.1:0")
+	c.cmd = exec.Command(cliBinary(t), append([]string{"-C", dir, "--cache-dir", cacheDir, "serve", "--addr", "127.0.0.1:0"}, extra...)...)
 	c.cmd.Stdout, c.cmd.Stderr = c.stdout, c.stderr
 	if err := c.cmd.Start(); err != nil {
 		t.Fatalf("start serve: %v", err)
@@ -177,6 +177,13 @@ func bucketRefs(t *testing.T, c *serveChild) map[string]string {
 		t.Fatalf("list %s: %v", remote, err)
 	}
 	return refs
+}
+
+// waitForTip waits until the serve bucket has the branch at its local tip.
+func waitForTip(t *testing.T, c *serveChild, dir, branch string) {
+	t.Helper()
+	tip := strings.TrimSpace(gitOut(t, dir, "rev-parse", "refs/heads/"+branch))
+	waitFor(t, branch+" at "+tip+" in the bucket", func() bool { return bucketRefs(t, c)["refs/heads/"+branch] == tip })
 }
 
 // TestServeEnv_AppendsConfig: the serve remote joins the GIT_CONFIG_* entries already in the environment, and both stay in effect.
@@ -432,14 +439,130 @@ func TestServeFetch_loop(t *testing.T) {
 	}
 }
 
-// TestServe_RewrittenBranchReplacesBucket: an amended branch replaces the branch of the bucket.
+// TestServe_RewrittenBranchReplacesBucket: an amend and a reset of the checked-out branch replace the branch of the bucket, for main and for a feature branch.
 func TestServe_RewrittenBranchReplacesBucket(t *testing.T) {
 	t.Parallel()
 	dir, cacheDir := serveRepo(t)
-	c := startServe(t, dir, cacheDir)
-	gitOut(t, dir, "commit", "--amend", "--allow-empty", "-m", "amended")
-	amended := strings.TrimSpace(gitOut(t, dir, "rev-parse", "main"))
-	waitFor(t, "the forced push", func() bool { return bucketRefs(t, c)["refs/heads/main"] == amended })
+	c := startServe(t, dir, cacheDir, "--fetch=false")
+	gitOut(t, dir, "branch", "feature")
+	for _, branch := range []string{"main", "feature"} {
+		gitOut(t, dir, "checkout", branch)
+		for _, step := range [][]string{
+			{"commit", "--allow-empty", "-m", "next on " + branch},
+			{"commit", "--amend", "--allow-empty", "-m", "amended on " + branch},
+			{"reset", "--hard", "HEAD~1"},
+		} {
+			gitOut(t, dir, step...)
+			waitForTip(t, c, dir, branch)
+		}
+	}
+}
+
+// TestServe_sendsTheCheckedOutBranch: the first push sends the checked-out branch, also with no commit that the default branch lacks, and no other local branch.
+func TestServe_sendsTheCheckedOutBranch(t *testing.T) {
+	t.Parallel()
+	dir, cacheDir := serveRepo(t)
+	gitOut(t, dir, "branch", "other")
+	gitOut(t, dir, "checkout", "-b", "feature")
+	c := startServe(t, dir, cacheDir, "--fetch=false")
+	tip := strings.TrimSpace(gitOut(t, dir, "rev-parse", "feature"))
+	refs := bucketRefs(t, c)
+	if refs["refs/heads/feature"] != tip || refs["refs/heads/main"] != tip {
+		t.Errorf("bucket refs = %v, want main and feature at %s", refs, tip)
+	}
+	if refs["refs/heads/other"] != "" {
+		t.Errorf("bucket refs = %v, want no branch that is not checked out", refs)
+	}
+	if status, body := httpGet(t, c.url+".gitsocial/refs.json"); status != 200 || !strings.Contains(body, "refs/heads/feature") {
+		t.Errorf("GET %s.gitsocial/refs.json = %d %q, want 200 with the checked-out branch", c.url, status, body)
+	}
+}
+
+// TestServe_checkoutSendsTheNewBranch: a checkout with no ref change sends the branch.
+func TestServe_checkoutSendsTheNewBranch(t *testing.T) {
+	t.Parallel()
+	dir, cacheDir := serveRepo(t)
+	gitOut(t, dir, "branch", "feature")
+	c := startServe(t, dir, cacheDir, "--fetch=false")
+	gitOut(t, dir, "checkout", "feature")
+	waitForTip(t, c, dir, "feature")
+}
+
+// TestServe_defaultBranchFollowsAFastForward: the default branch that moves to the tip of the served checked-out branch replaces the default branch of the bucket.
+func TestServe_defaultBranchFollowsAFastForward(t *testing.T) {
+	t.Parallel()
+	dir, cacheDir := serveRepo(t)
+	gitOut(t, dir, "checkout", "-b", "feature")
+	gitOut(t, dir, "commit", "--allow-empty", "-m", "on feature")
+	c := startServe(t, dir, cacheDir, "--fetch=false")
+	waitForTip(t, c, dir, "feature")
+	gitOut(t, dir, "branch", "-f", "main", "feature")
+	waitForTip(t, c, dir, "main")
+}
+
+// TestServe_branchWithTheNameOfATag: a checked-out branch with the name of a tag is sent.
+func TestServe_branchWithTheNameOfATag(t *testing.T) {
+	t.Parallel()
+	dir, cacheDir := serveRepo(t)
+	gitOut(t, dir, "tag", "feature")
+	gitOut(t, dir, "checkout", "-b", "feature")
+	gitOut(t, dir, "commit", "--allow-empty", "-m", "on feature")
+	c := startServe(t, dir, cacheDir, "--fetch=false")
+	if refs, tip := bucketRefs(t, c), strings.TrimSpace(gitOut(t, dir, "rev-parse", "refs/heads/feature")); refs["refs/heads/feature"] != tip {
+		t.Errorf("bucket refs = %v, want feature at %s\n%s", refs, tip, c.stderr.String())
+	}
+}
+
+// TestServe_noRemote: serve in a repository with no remote sends the default branch and the checked-out branch.
+func TestServe_noRemote(t *testing.T) {
+	t.Parallel()
+	dir, cacheDir := serveRepo(t)
+	gitOut(t, dir, "remote", "remove", "origin")
+	gitOut(t, dir, "checkout", "-b", "feature")
+	c := startServe(t, dir, cacheDir, "--fetch=false")
+	tip := strings.TrimSpace(gitOut(t, dir, "rev-parse", "feature"))
+	if refs := bucketRefs(t, c); refs["refs/heads/main"] != tip || refs["refs/heads/feature"] != tip {
+		t.Errorf("bucket refs = %v, want main and feature at %s", refs, tip)
+	}
+}
+
+// TestServe_checkedOutExtensionBranchIsNoCodeBranch: a checked-out gitmsg/* branch and a detached head add no code branch to the default branch.
+func TestServe_checkedOutExtensionBranchIsNoCodeBranch(t *testing.T) {
+	dir := initCLITestRepo(t)
+	for _, args := range [][]string{{"checkout", "-b", "gitmsg/social"}, {"checkout", "--detach"}} {
+		gitOut(t, dir, args...)
+		if got := strings.Join(serveBranches(dir), " "); got != "main" {
+			t.Errorf("code branches after git %v = %q, want main", args, got)
+		}
+	}
+}
+
+// TestServeBranches_nameThatStartsWithHeads: a checked-out branch whose name starts with heads/ keeps its full name.
+func TestServeBranches_nameThatStartsWithHeads(t *testing.T) {
+	dir := initCLITestRepo(t)
+	gitOut(t, dir, "checkout", "-b", "heads/feature")
+	if got := strings.Join(serveBranches(dir), " "); got != "main heads/feature" {
+		t.Errorf("code branches = %q, want main heads/feature", got)
+	}
+}
+
+// TestServeSnapshot_detachKeepsTheBranch: a checkout of another branch moves the snapshot, and a detach with no ref change does not.
+func TestServeSnapshot_detachKeepsTheBranch(t *testing.T) {
+	dir := initCLITestRepo(t)
+	gitOut(t, dir, "branch", "feature")
+	var fetches atomic.Int64
+	var branch string
+	snapshot := func() string { return serveSnapshot(dir, &fetches, &branch) }
+	onMain := snapshot()
+	gitOut(t, dir, "checkout", "feature")
+	onFeature := snapshot()
+	if onFeature == onMain {
+		t.Errorf("snapshot after a checkout = %q, want a change", onFeature)
+	}
+	gitOut(t, dir, "checkout", "--detach")
+	if got := snapshot(); got != onFeature {
+		t.Errorf("snapshot after a detach = %q, want %q", got, onFeature)
+	}
 }
 
 // TestServe_PushFailureKeepsServing: a failed push leaves the last build served and prints the error, and the next change pushes again.
@@ -558,13 +681,14 @@ func TestRefsSnapshot_branchesTagsAndStateRefs(t *testing.T) {
 func TestServe_fetchMovesTheSnapshot(t *testing.T) {
 	dir := initCLITestRepo(t)
 	var fetches atomic.Int64
-	last := serveSnapshot(dir, &fetches)
+	var branch string
+	last := serveSnapshot(dir, &fetches, &branch)
 	ctx, cancel := context.WithCancel(context.Background())
 	fetchLoop(ctx, time.Hour, &fetches, cancel)
 	pushes := 0
 	watch, stop := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer stop()
-	watchRefs(watch, 5*time.Millisecond, last, func() string { return serveSnapshot(dir, &fetches) }, func() { pushes++ })
+	watchRefs(watch, 5*time.Millisecond, last, func() string { return serveSnapshot(dir, &fetches, &branch) }, func() { pushes++ })
 	if pushes != 1 {
 		t.Errorf("pushes after a fetch with no ref change = %d, want 1", pushes)
 	}

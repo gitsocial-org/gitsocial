@@ -486,6 +486,16 @@ func BranchRef(workdir, branch string) string {
 	return ref
 }
 
+// CheckedOutBranch returns the name of the checked-out branch from its full ref, or "" for a detached head.
+func CheckedOutBranch(workdir string) string {
+	ref, err := execGitSimple(workdir, []string{"symbolic-ref", "-q", "HEAD"})
+	name, ok := strings.CutPrefix(ref, "refs/heads/")
+	if err != nil || !ok {
+		return ""
+	}
+	return name
+}
+
 // GetCommit retrieves a single commit by its hash.
 func GetCommit(workdir, hash string) (*Commit, error) {
 	commits, err := GetCommits(workdir, &GetCommitsOptions{
