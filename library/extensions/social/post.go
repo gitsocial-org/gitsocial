@@ -18,6 +18,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits; the lists reach the cache by SyncWorkspaceLists.
@@ -157,6 +158,7 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 		Branch:  branch,
 		Type:    "post",
 	}, stored, author, authorTime, signing)
+	labels, origin := storedLabelsAndOrigin(stored)
 
 	return success(Post{
 		ID:              protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
@@ -167,6 +169,8 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 		Content:         content,
 		Type:            PostTypePost,
 		CleanContent:    content,
+		Labels:          labels,
+		Origin:          origin,
 		IsWorkspacePost: true,
 		Display: Display{
 			CommitHash:      hash,
@@ -250,6 +254,15 @@ func recordSocialCommit(ws gitmsg.Workspace, item SocialItem, message string, au
 	if err := InsertSocialItem(item); err != nil {
 		log.Warn("insert social item failed", "hash", item.Hash, "error", err)
 	}
+}
+
+// storedLabelsAndOrigin returns the labels and the origin of a stored message as the reader of a post gives them.
+func storedLabelsAndOrigin(message string) ([]string, *protocol.Origin) {
+	msg := protocol.ParseMessage(message)
+	if msg == nil {
+		return nil, nil
+	}
+	return text.SplitCSV(msg.Header.Fields["labels"]), protocol.ExtractOrigin(&msg.Header)
 }
 
 // GetTimelinePosts reads the posts of the timeline: the lists, the workspace and its forks, newest first.

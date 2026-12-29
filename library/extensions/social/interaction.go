@@ -235,6 +235,7 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		ReplyToHash:     replyTo.Hash,
 		ReplyToBranch:   replyTo.Branch,
 	}, stored, author, authorTime, signing)
+	storedLabels, storedOrigin := storedLabelsAndOrigin(stored)
 
 	return success(Post{
 		ID:              protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
@@ -247,6 +248,8 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		CleanContent:    content,
 		OriginalPostID:  originalID,
 		ParentCommentID: replyToID,
+		Labels:          storedLabels,
+		Origin:          storedOrigin,
 		IsWorkspacePost: true,
 		Display: Display{
 			CommitHash:      hash,
@@ -471,6 +474,7 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		ReplyToHash:     targetItem.ReplyToHash,
 		ReplyToBranch:   targetItem.ReplyToBranch,
 	}, stored, author, authorTime, signing)
+	storedLabels, _ := storedLabelsAndOrigin(stored)
 
 	return success(Post{
 		ID:              protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
@@ -482,6 +486,8 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		Type:            PostType(targetItem.Type),
 		CleanContent:    newContent,
 		EditOf:          canonicalID,
+		Labels:          storedLabels,
+		Origin:          targetItem.Origin,
 		IsWorkspacePost: true,
 		Display: Display{
 			CommitHash:      hash,

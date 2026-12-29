@@ -1,0 +1,59 @@
+// writers_test.go - The post that a writer returns and the post that the reader gives for it
+package social
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+)
+
+// TestWriters_returnTheStoredLabelsAndOrigin: each writer of a post returns the labels and the origin that GetPost gives for the post it wrote.
+func TestWriters_returnTheStoredLabelsAndOrigin(t *testing.T) {
+	ws := gitmsg.ReadWorkspace(initWorkspace(t))
+	root := CreatePost(ws, "A root post", nil)
+	if !root.Success {
+		t.Fatalf("CreatePost: %s", root.Error.Message)
+	}
+	origin := &protocol.Origin{Platform: "github", URL: "https://forge.example/team/app/discussions/1", AuthorName: "Ada", AuthorEmail: "ada@example.com", Time: "2026-01-02T03:04:05Z"}
+	labels, editLabels := []string{"topic/b", "topic/a", "topic/b"}, []string{"topic/c"}
+	imported := CreatePost(ws, "A post with an origin", &CreatePostOptions{Origin: origin})
+	if !imported.Success {
+		t.Fatalf("CreatePost: %s", imported.Error.Message)
+	}
+	for _, writer := range []struct {
+		name      string
+		write     func() Result[Post]
+		hasOrigin bool
+	}{
+		{"CreatePost", func() Result[Post] {
+			return CreatePost(ws, "A labeled post", &CreatePostOptions{Origin: origin, Labels: labels})
+		}, true},
+		{"CreateComment", func() Result[Post] {
+			return CreateComment(ws, root.Data.ID, "A labeled comment", &CreateCommentOptions{Origin: origin, Labels: labels})
+		}, true},
+		{"CreateQuote", func() Result[Post] {
+			return CreateQuote(ws, root.Data.ID, "A labeled quote", &CreateQuoteOptions{Origin: origin, Labels: labels})
+		}, true},
+		{"CreateRepost", func() Result[Post] { return CreateRepost(ws, root.Data.ID, &CreateRepostOptions{Labels: labels}) }, false},
+		{"EditPost", func() Result[Post] {
+			return EditPost(ws, imported.Data.ID, "An edited post with an origin", &EditPostOptions{Labels: &editLabels})
+		}, true},
+	} {
+		written := writer.write()
+		if !written.Success {
+			t.Fatalf("%s: %s", writer.name, written.Error.Message)
+		}
+		read := GetPost(ws, written.Data.ID)
+		if !read.Success {
+			t.Fatalf("%s: GetPost: %s", writer.name, read.Error.Message)
+		}
+		if len(read.Data.Labels) == 0 || writer.hasOrigin && read.Data.Origin == nil {
+			t.Fatalf("%s: the reader gives the labels %v and the origin %+v, want both stored", writer.name, read.Data.Labels, read.Data.Origin)
+		}
+		if !reflect.DeepEqual(written.Data.Labels, read.Data.Labels) || !reflect.DeepEqual(written.Data.Origin, read.Data.Origin) {
+			t.Errorf("%s returns the labels %v and the origin %+v, and the reader gives %v and %+v", writer.name, written.Data.Labels, written.Data.Origin, read.Data.Labels, read.Data.Origin)
+		}
+	}
+}
