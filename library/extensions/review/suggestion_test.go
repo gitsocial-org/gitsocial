@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 func TestApplySuggestion(t *testing.T) {
@@ -263,5 +265,87 @@ func TestApplySuggestion_endBeforeTheLine(t *testing.T) {
 	}
 	if want := "La\nLb\nLc\nLd\nLe\nLf\nLg\nLh\nLi\nNEW\nLk\nLl"; string(data) != want {
 		t.Errorf("file after the apply = %q, want %q", data, want)
+	}
+}
+
+// feedbackTextFixture is a repository with one open pull request, for the tests of the text of a feedback.
+func feedbackTextFixture(t *testing.T) (gitmsg.Workspace, string) {
+	t.Helper()
+	setupTestDB(t)
+	ws := gitmsg.ReadWorkspace(initTestRepo(t))
+	pr := CreatePR(ws, "Text work", "", CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true})
+	if !pr.Success {
+		t.Fatalf("CreatePR: %s", pr.Error.Message)
+	}
+	return ws, pr.Data.ID
+}
+
+// TestFeedback_contentIsTheTextAsWritten: the writer and the reader give the text of a feedback with its one line break and the indent of its second line.
+func TestFeedback_contentIsTheTextAsWritten(t *testing.T) {
+	ws, prID := feedbackTextFixture(t)
+	const text = "First line\n    an indented second line"
+	created := CreateFeedback(ws, text, CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved})
+	if !created.Success {
+		t.Fatalf("CreateFeedback: %s", created.Error.Message)
+	}
+	read := GetFeedback(ws, created.Data.ID)
+	if !read.Success {
+		t.Fatalf("GetFeedback: %s", read.Error.Message)
+	}
+	if created.Data.Content != text || read.Data.Content != text {
+		t.Errorf("the writer gives %q and the reader %q, want %q", created.Data.Content, read.Data.Content, text)
+	}
+}
+
+// TestApplySuggestion_fenceOnTheFirstLine: a stored suggestion whose fence is its first line applies the replacement with its indent and no empty line before it.
+func TestApplySuggestion_fenceOnTheFirstLine(t *testing.T) {
+	ws, prID := feedbackTextFixture(t)
+	filePath := filepath.Join(ws.Dir, "suggested.txt")
+	if err := os.WriteFile(filePath, []byte("line1\nline2\nline3\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	created := CreateFeedback(ws, "```suggestion\n    replacement\n```", CreateFeedbackOptions{PullRequest: prID, Commit: "abc123456789", File: "suggested.txt", NewLine: 2, Suggestion: true})
+	if !created.Success {
+		t.Fatalf("CreateFeedback: %s", created.Error.Message)
+	}
+	read := GetFeedback(ws, created.Data.ID)
+	if !read.Success {
+		t.Fatalf("GetFeedback: %s", read.Error.Message)
+	}
+	if res := ApplySuggestion(ws, read.Data); !res.Success {
+		t.Fatalf("ApplySuggestion: %s", res.Error.Message)
+	}
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "line1\n    replacement\nline3\n"; string(data) != want {
+		t.Errorf("file after the apply = %q, want %q", data, want)
+	}
+}
+
+// TestUpdateFeedback_stateOnlyKeepsTheText: an edit of only the review state writes the text of the feedback as it is.
+func TestUpdateFeedback_stateOnlyKeepsTheText(t *testing.T) {
+	ws, prID := feedbackTextFixture(t)
+	const text = "First line\n    an indented second line"
+	created := CreateFeedback(ws, text, CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved})
+	if !created.Success {
+		t.Fatalf("CreateFeedback: %s", created.Error.Message)
+	}
+	state := ReviewStateChangesRequested
+	edited := UpdateFeedback(ws, created.Data.ID, UpdateFeedbackOptions{ReviewState: &state})
+	if !edited.Success {
+		t.Fatalf("UpdateFeedback: %s", edited.Error.Message)
+	}
+	res, err := git.ExecGit(ws.Dir, []string{"log", "-1", "--format=%B", ReviewBranch})
+	if err != nil {
+		t.Fatalf("git log: %v", err)
+	}
+	msg := protocol.ParseMessage(res.Stdout)
+	if msg == nil || msg.Header.Fields["edits"] == "" || msg.Content != text {
+		t.Errorf("the edit is %q, want an edit with the text %q", res.Stdout, text)
+	}
+	if edited.Data.Content != text || edited.Data.ReviewState != state {
+		t.Errorf("the edited feedback has the text %q and the state %q, want %q and %q", edited.Data.Content, edited.Data.ReviewState, text, state)
 	}
 }

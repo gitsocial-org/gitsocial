@@ -749,9 +749,8 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 	return pr
 }
 
-// reviewItemToFeedback converts a ReviewItem to a Feedback.
+// reviewItemToFeedback converts a ReviewItem to a Feedback; Content is the text of the message, with no split and no join.
 func reviewItemToFeedback(item ReviewItem) Feedback {
-	content := joinSubjectBody(protocol.SplitSubjectBody(item.Content))
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 	return Feedback{
 		ID:         id,
@@ -762,7 +761,7 @@ func reviewItemToFeedback(item ReviewItem) Feedback {
 			Email: item.AuthorEmail,
 		},
 		Timestamp: item.Timestamp,
-		Content:   content,
+		Content:   item.Content,
 		PullRequest: protocol.ResolvedRef{
 			RepoURL: item.PullRequestRepoURL,
 			Hash:    item.PullRequestHash,
