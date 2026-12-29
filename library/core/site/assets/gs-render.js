@@ -149,7 +149,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const rows = [];
     for (const m of shown) {
       const mark = markEl(m.check, m.email);
-      if (mark) rows.push(el("div", { class: "meta" }, [mark, " " + markStatement(m.check)]));
+      if (mark) rows.push(el("div", { class: "meta mark-row" }, [mark, " " + markStatement(m.check)]));
     }
     return rows;
   }
@@ -1791,10 +1791,15 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     document.body.append(overlay);
   }
 
-  // fullscreenBtn returns a small expand button that opens getTarget() fullscreen; text, when given, is what the overlay's copy button copies.
+  // fullscreenBtn returns a small expand button that opens the node of getTarget(), which can be a promise, fullscreen; text, when given, is what the overlay's copy button copies.
   function fullscreenBtn(getTarget, text) {
     const b = el("button", { class: "fs-btn", type: "button", "aria-label": "Fullscreen", title: "Fullscreen" }, ["⤢"]);
-    b.addEventListener("click", (ev) => { ev.preventDefault(); ev.stopPropagation(); openFullscreen(getTarget(), { text }); });
+    b.addEventListener("click", (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      const target = getTarget();
+      if (target && typeof target.then === "function") target.then((node) => openFullscreen(node, { text }));
+      else openFullscreen(target, { text });
+    });
     return b;
   }
 
@@ -2765,7 +2770,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
         ...(generated ? [genChip] : []),
         ...(entryFb.length ? [el("span", { class: "chip chip-count" }, [entryFb.length + (entryFb.length === 1 ? " comment" : " comments")])] : []),
         counts,
-        fullscreenBtn(() => body),
+        fullscreenBtn(async () => { if (!f.expanded) await f.expand(); return body; }),
       ]);
       body.style.display = "none";
       const lang = langForPath(entry.path);
@@ -3234,6 +3239,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return fill();
   }
 
+  // TAB_KIND gives the item type and the extension of each list with state chips.
+  const TAB_KIND = { issues: ["issue", "pm"], prs: ["pull-request", "review"], milestones: ["milestone", "pm"], sprints: ["sprint", "pm"] };
+
+  // stateGlyphEl renders the glyph of an item type in a state, tinted as on a card.
+  function stateGlyphEl(type, ext, state) { return typeGlyphEl({ header: { type, state } }, ext); }
+
   // stateMatch returns the test of a state chip: its match, else the state of its key.
   function stateMatch(chip) { return chip.match || ((state) => state === chip.key); }
 
@@ -3258,7 +3269,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     }
     for (const s of states) {
       const n = s.key === "all" ? counts.total : Object.keys(counts.byState).filter(stateMatch(s)).reduce((sum, k) => sum + counts.byState[k], 0);
-      const chip = el("button", { class: "filter-chip", type: "button" }, [s.label + " " + n]);
+      const kind = TAB_KIND[tab];
+      const glyph = kind && s.key !== "all" ? stateGlyphEl(kind[0], kind[1], s.key) : null;
+      const chip = el("button", { class: "filter-chip", type: "button" }, [...(glyph ? [glyph] : []), s.label + " " + n]);
       chip._key = s.key;
       chip.addEventListener("click", () => { filterState[tab] = s.key; render(); });
       chips.push(chip);
@@ -3446,7 +3459,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const head = el("div", { class: "board-col-head" }, []);
     const caret = el("button", { class: "board-col-toggle", type: "button", "aria-label": collapsed ? "Expand column" : "Collapse column" }, [collapsed ? "▸" : "▾"]);
     caret.addEventListener("click", (e) => { e.stopPropagation(); state.toggleCol(col.name, !col.issues.length); onChange(); });
-    head.append(caret, el("span", { class: "board-col-name" }, [col.name + " " + issues.length + (col.wip ? " / " + col.wip : "")]));
+    const glyph = stateGlyphEl("issue", "pm", /(^|\s)state:closed(\s|$)/.test(col.filter || "") ? "closed" : "open");
+    head.append(caret, ...(glyph ? [glyph] : []), el("span", { class: "board-col-name" }, [col.name + " " + issues.length + (col.wip ? " / " + col.wip : "")]));
     if (col.wip && issues.length > col.wip) head.append(el("span", { class: "chip board-wip-over" }, ["over WIP"]));
     const hide = el("button", { class: "board-col-hide", type: "button", "aria-label": "Hide column", title: "Hide column" }, ["✕"]);
     hide.addEventListener("click", (e) => { e.stopPropagation(); state.hideCol(col.name); onChange(); });
@@ -3809,18 +3823,27 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   const GRANS = ["weekly", "monthly", "yearly"];
   const GRAN_NOUN = { weekly: "week", monthly: "month", yearly: "year" };
 
+  // KIND_TYPE gives the item type whose glyph an activity kind has.
+  const KIND_TYPE = { commits: "commit", posts: "post", issues: "issue", milestones: "milestone", sprints: "sprint", prs: "pull-request", reviews: "feedback", releases: "release", memos: "memo" };
+
+  // kindGlyphEl renders the glyph of an activity kind with no tint, or null for a kind with none.
+  function kindGlyphEl(kind) {
+    const g = kind === "tags" ? "⌗" : KIND_TYPE[kind] ? typeGlyph({ header: { type: KIND_TYPE[kind] } }, "") : "";
+    return g ? el("span", { class: "type-glyph", title: KIND_LABELS[kind] || kind }, [g]) : null;
+  }
+
   // analyticsSummary renders the stat grid: total, per-kind totals and the most active period.
   function analyticsSummary(data, mostActive) {
     const wrap = el("div", { class: "analytics-section" }, []);
     wrap.append(el("div", { class: "contrib-head" }, ["Summary"]));
     const grid = el("div", { class: "stat-grid" }, []);
-    const cell = (label, value, valueClass) => grid.append(el("div", { class: "stat-cell" }, [
-      el("div", { class: valueClass || "stat-value" }, [String(value)]),
-      el("div", { class: "stat-label mono" }, [label]),
+    const cell = (label, value, valueClass, kind) => grid.append(el("div", { class: "stat-cell" }, [
+      el("div", { class: valueClass || "stat-value" }, [typeof value === "number" ? value.toLocaleString("en") : String(value)]),
+      el("div", { class: "stat-label mono" }, [...(kindGlyphEl(kind) ? [kindGlyphEl(kind)] : []), label]),
     ]));
     cell("total", data.total);
-    for (const k of data.kinds) cell(KIND_LABELS[k] || k, data.perKind[k] || 0);
-    if (mostActive) cell("most active", mostActive.label, "stat-value-text mono");
+    for (const k of data.kinds) cell(KIND_LABELS[k] || k, data.perKind[k] || 0, "", k);
+    if (mostActive) cell("most active", mostActive.label, "stat-value-text");
     wrap.append(grid);
     return wrap;
   }
@@ -3831,6 +3854,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const chip = (key, label, swatchKind) => {
       const b = el("button", { class: "filter-chip" + (key === selected ? " active" : ""), type: "button" }, []);
       if (swatchKind) b.append(el("span", { class: "legend-swatch akind-" + swatchKind }, []));
+      if (swatchKind && kindGlyphEl(swatchKind)) b.append(kindGlyphEl(swatchKind));
       b.append(label);
       b.addEventListener("click", () => onPick(key));
       return b;
@@ -4063,10 +4087,21 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   // ---- Configuration (#/config) ----
 
   // prefRow renders a labelled preference button showing the current value.
-  function prefRow(labelText, getValue, onToggle) {
+  function prefRow(labelText, getValue, onToggle, getGlyph) {
     const btn = el("button", { class: "pref-btn", type: "button" }, [getValue()]);
-    btn.addEventListener("click", () => { onToggle(); btn.textContent = getValue(); });
-    return el("div", { class: "pref-row" }, [el("span", { class: "pref-label mono" }, [labelText]), btn]);
+    const glyph = el("span", { class: "type-glyph" }, [getGlyph()]);
+    btn.addEventListener("click", () => { onToggle(); btn.textContent = getValue(); glyph.replaceChildren(getGlyph()); });
+    return el("div", { class: "pref-row" }, [el("span", { class: "pref-label mono" }, [glyph, labelText]), btn]);
+  }
+
+  // themeGlyph returns the icon of the theme control of the header, cloned in its present state, else a text glyph.
+  function themeGlyph() {
+    const control = document.getElementById("theme-toggle");
+    const svg = control && control.querySelector ? control.querySelector("svg") : null;
+    if (!svg) return "◐";
+    const copy = svg.cloneNode(true);
+    for (const g of copy.querySelectorAll("[id]")) g.removeAttribute("id");
+    return copy;
   }
 
   // readerPrefsSection renders the reader preferences, driving the same localStorage keys as the header controls.
@@ -4078,16 +4113,18 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const diffMode = () => { try { return localStorage.getItem("diffview") === "split" ? "split" : "unified"; } catch (e) { return "unified"; } };
     wrap.append(prefRow("Theme",
       () => body.classList.contains("dark-mode") ? "dark" : "light",
-      () => clickEl("theme-toggle")));
+      () => clickEl("theme-toggle"), themeGlyph));
     wrap.append(prefRow("Layout width",
       () => body.classList.contains("wide") ? "full width" : "fixed",
-      () => clickEl("width-toggle")));
+      () => clickEl("width-toggle"), () => "↔"));
     wrap.append(prefRow("Sidebar (desktop)",
       () => body.classList.contains("nav-collapsed") ? "collapsed" : "expanded",
-      () => body.classList.contains("nav-collapsed") ? clickEl("nav-handle") : clickEl("nav-collapse")));
+      () => body.classList.contains("nav-collapsed") ? clickEl("nav-handle") : clickEl("nav-collapse"),
+      () => body.classList.contains("nav-collapsed") ? "»" : "«"));
     wrap.append(prefRow("Diff view",
       diffMode,
-      () => { const next = diffMode() === "split" ? "unified" : "split"; try { localStorage.setItem("diffview", next); } catch (e) { /* private mode */ } }));
+      () => { const next = diffMode() === "split" ? "unified" : "split"; try { localStorage.setItem("diffview", next); } catch (e) { /* private mode */ } },
+      () => "⇄"));
     return wrap;
   }
 
@@ -4111,6 +4148,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return wrap;
   }
 
+  // EXT_KIND gives the activity kind whose glyph an extension has.
+  const EXT_KIND = { social: "posts", pm: "issues", review: "prs", release: "releases", memo: "memos" };
+
   // repoConfigSection renders each extension's in-bucket config JSON read-only.
   async function repoConfigSection(ctx) {
     const wrap = el("div", { class: "config-section" }, []);
@@ -4124,7 +4164,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
         detail = el("dl", {}, []);
         for (const k of Object.keys(cfg).sort()) { detail.append(el("dt", {}, [k])); detail.append(el("dd", {}, [String(cfg[k])])); }
       }
-      wrap.append(card({ element: "div", variant: "config-ext", parts: [el("div", { class: "config-ext-head mono" }, [ext]), detail] }));
+      wrap.append(card({ element: "div", variant: "config-ext", parts: [el("div", { class: "config-ext-head mono" }, [...(kindGlyphEl(EXT_KIND[ext]) ? [kindGlyphEl(EXT_KIND[ext])] : []), ext]), detail] }));
     }
     return wrap;
   }
@@ -4586,7 +4626,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   // separation and contrast in both themes against the theme surfaces.
   const GRAPH_LANE_VARS = [
     ["--warn", "#bf8700"], ["--i-blue", "#1a85d4"], ["--open", "#1f9d55"],
-    ["--link", "#404ddd"], ["--danger", "#cf222e"], ["--i-cyan", "#17a5af"],
+    ["--link", "#2060e0"], ["--danger", "#cf222e"], ["--i-cyan", "#17a5af"],
     ["--i-orange", "#d47628"], ["--closed", "#8957e5"],
   ];
   // graphLaneColors resolves the lane palette from the body's computed custom properties.

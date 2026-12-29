@@ -64,7 +64,7 @@
   .share-link:hover, .fs-btn:hover, .copy-btn:hover, .cards-toggle:hover { color: var(--text); background: var(--chip); }
   .pref-btn:hover, .share-link:hover { border-color: var(--link); }
   .filter-chip, .load-more, .board-lane-jump, .facet-chip {
-    background: var(--btn); border: 1px solid var(--line); border-radius: var(--r-pill);
+    background: var(--chip-bg); border: 1px solid var(--line); border-radius: var(--r-pill);
     padding: 0.15rem var(--sp-3); cursor: pointer; font-family: var(--mono); letter-spacing: var(--mono-ls);
     font-size: var(--fs-ui); color: var(--muted); line-height: var(--lh-text);
   }
@@ -93,15 +93,15 @@
   .chip.count.review-ok { color: var(--open); }
   .chip.count.review-no { color: var(--danger); }
   .chip {
-    display: inline-block; background: var(--code-bg); border-radius: var(--r-pill);
-    padding: 0.05rem var(--sp-3); font-size: var(--fs-ui); color: var(--muted);
+    display: inline-block; background: var(--chip-bg); border: 1px solid var(--line); border-radius: var(--r-pill);
+    padding: 0 var(--sp-3); font-size: var(--fs-ui); color: var(--muted);
     font-family: var(--mono); letter-spacing: var(--mono-ls); font-weight: 400;
   }
   a.chip:hover { background: var(--chip-hover); color: var(--text); text-decoration: none; }
   a.chip.state:hover { color: #fff; }
   .chip a { color: inherit; }
   .chip a:hover { color: var(--text); text-decoration: none; }
-  .chip.state { color: #fff; }
+  .chip.state { color: #fff; border-color: transparent; }
   .chip.open { background: var(--open); }
   .chip.closed { background: var(--closed); }
   .chip.merged { background: var(--merged); }
@@ -139,7 +139,7 @@
   .assets-head, .thread-head, .contrib-head, .version-history-head,
   .review-summary-head, .diff-offscreen-head, .pm-members-head, .pm-subissues-head,
   .board-col-head, .board-lane-head,
-  .facet-label, .search-group-head, .config-head, .view-count {
+  .facet-label, .search-group-head, .config-head, .view-count, .stat-label {
     font-family: var(--mono); font-size: var(--fs-ui); color: var(--muted);
     text-transform: uppercase; letter-spacing: 0.05em;
   }
@@ -295,6 +295,9 @@
   /* The reading surface is serif: an item on its own page and a document; a comment in a card stays a card. */
   .detail .markdown:not(.card *), .detail > .body, :where(#gs-page) > p, :where(#gs-page) .readme, :where(#gs-page) .markdown:not(.card *) { font-family: var(--serif); font-size: var(--fs-body); line-height: var(--lh-text); }
   .markdown { margin-top: var(--sp-4); word-break: break-word; }
+  .markdown a { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--link) 35%, transparent); text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+  .markdown a:hover { text-decoration-color: currentColor; }
+  .markdown :is(h1, h2, h3, h4, h5, h6) a { text-decoration: none; }
   .markdown :is(h1, h2, h3, h4, h5, h6) { line-height: var(--lh-text); text-wrap: balance; }
   .markdown h1 { font-size: var(--fs-h1); line-height: var(--lh-title); margin: 1em 0 0.4em; padding-bottom: 0.15em; border-bottom: 1px solid var(--line); }
   .markdown h2 { font-size: var(--fs-h2); line-height: var(--lh-title); margin: 0.9em 0 0.3em; padding-bottom: 0.1em; border-bottom: 1px solid var(--line); }
@@ -314,14 +317,14 @@
   .markdown :is(details, center, div:not([class])) { margin-bottom: 0.75em; }
   .markdown:not(.card *) :is(p:not(:has(img)), ul, ol, blockquote, .admonition):not([align="center"], [align="center"] *, center *),
   .detail > .body, :where(#gs-page) > p:not([class]) { max-width: var(--measure); }
-  /* Mono at 0.78em has the x-height of the serif around it, and at 0.9em that of the sans of a card. */
+  /* Mono at 0.78em has the x-height of the serif around it, and at 0.9em that of the sans of a card and a table. */
   .markdown code {
     font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: 0.78em;
     background: var(--code-bg); border: 1px solid var(--line);
     padding: 0 0.35em; border-radius: 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone;
   }
   .markdown pre {
-    background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel);
+    background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--r-panel);
     padding: var(--sp-3) var(--sp-4); overflow: auto; margin: 0 0 var(--sp-5); font-size: var(--fs-md); line-height: var(--lh-rows);
   }
   .markdown pre code { background: none; border: none; padding: 0; font-size: inherit; }
@@ -354,8 +357,10 @@
     border: 1px solid var(--line); border-radius: 4px; background: var(--chip);
   }
   .markdown table { border-collapse: collapse; margin: 0 0 1em; display: block; overflow: auto; max-width: 100%; }
-  .markdown:not(.card *) table { font-size: 0.9em; }
-  .markdown th, .markdown td { border: 1px solid var(--line); padding: var(--sp-2) var(--sp-3); text-align: left; background: var(--chip); }
+  /* A table is rows to scan, so in prose it has the face and the size of a card. */
+  .markdown:not(.card *) table { font-family: var(--sans); font-size: var(--fs-md); }
+  /* A cell breaks at spaces only, so a narrow column is as wide as its longest word and the table scrolls. */
+  .markdown th, .markdown td { border: 1px solid var(--line); padding: var(--sp-2) var(--sp-3); text-align: left; background: var(--chip); word-break: normal; overflow-wrap: normal; }
   .markdown th { background: color-mix(in srgb, var(--text) 6%, var(--chip)); font-weight: 700; }
   .markdown li.task { list-style: none; margin-left: -1.4em; }
   .markdown li.task input { margin-right: var(--sp-2); }
@@ -439,6 +444,8 @@
   .cards-full .body-clamp:last-child { max-height: none; -webkit-mask-image: none; mask-image: none; }
   .meta { color: var(--muted); font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); display: inline-flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
   .card-head + .meta { display: flex; margin-top: var(--sp-1); }
+  /* The statement of a mark wraps beside its mark. */
+  .meta.mark-row { display: flex; flex-wrap: nowrap; align-items: baseline; }
   .meta + .card-head { margin-top: var(--sp-1); }
   /* The chip row keeps one chip line of height, so the title starts level with or under the glyph. */
   .card > .card-chips { min-height: calc(var(--fs-ui) * var(--lh-text) + 0.1rem); }
@@ -447,9 +454,11 @@
   .meta .author { font-family: var(--sans); letter-spacing: 0; font-size: var(--fs-md); font-weight: 700; color: var(--text); }
   .hash { font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); color: var(--muted); }
   .type-glyph { display: inline-block; width: 1.1em; margin-right: 0.3em; text-align: center; line-height: 1; vertical-align: middle; font-family: var(--mono); letter-spacing: var(--mono-ls); color: var(--muted); }
-  .type-glyph.tg-open { color: var(--open); }
-  .type-glyph.tg-closed { color: var(--closed); }
-  .type-glyph.tg-merged { color: var(--merged); }
+  .filter-chip:has(> .type-glyph) { display: inline-flex; align-items: center; }
+  .filter-chip > .type-glyph, .board-col-head > .type-glyph { font-size: 1.15rem; margin-top: -0.2rem; }
+  .type-glyph.tg-open, .card > .type-glyph.tg-open { color: var(--open); }
+  .type-glyph.tg-closed, .card > .type-glyph.tg-closed { color: var(--closed); }
+  .type-glyph.tg-merged, .card > .type-glyph.tg-merged { color: var(--merged); }
   .card > .type-glyph { color: var(--text); }
   .card .chip { font-weight: 400; }
   .card .subject { font-size: var(--fs-md); font-weight: 400; color: inherit; }
@@ -459,7 +468,7 @@
   .card .body > .markdown { margin-top: 0; }
   .card .markdown > :first-child { margin-top: 0; }
   .card .markdown > :last-child { margin-bottom: 0; }
-  .card .markdown :not(pre) > code { font-size: 0.9em; }
+  .card .markdown :not(pre) > code, .markdown table :not(pre) > code { font-size: 0.9em; }
   .card .markdown pre { font-size: var(--fs-code); }
   .card-chips { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
   .card.feedback { border-left: 3px solid var(--muted); padding-left: var(--sp-3); }
@@ -646,7 +655,7 @@
   .blob-head .breadcrumb { flex: 1 1 auto; margin-bottom: 0; }
   .blob-head .view-modes, .blob-head .blob-meta { margin-bottom: 0; flex: 0 0 auto; }
   .blob {
-    overflow: auto;
+    overflow: auto; background: var(--code-bg);
     font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-code); line-height: var(--lh-rows);
   }
   .blob-row { display: flex; }
@@ -662,7 +671,7 @@
   .raw-body {
     white-space: pre-wrap; word-break: break-word; overflow-x: auto;
     font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-code); line-height: var(--lh-rows);
-    background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel);
+    background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--r-panel);
     padding: var(--pad-panel);
   }
   .fs-btn, .copy-btn { padding: 0.15rem var(--sp-2); line-height: 1; }
@@ -689,6 +698,7 @@
   .fs-close.circle:hover, .fs-copy.circle:hover { opacity: 1; }
   .fs-content { position: absolute; inset: 0; overflow: auto; padding: var(--shell-pad); }
   .fs-content .blob, .fs-content .diff-file-body, .fs-content pre.codeblock { max-width: 100%; }
+  .fs-content > .diff-file-body { border: 1px solid var(--line); border-radius: var(--r-panel); }
   .diff-section { margin-top: var(--sp-5); }
   .diff-head {
     display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
@@ -715,7 +725,7 @@
   .diff-counts { flex: 0 0 auto; display: inline-flex; gap: var(--sp-3); font-size: var(--fs-ui); }
   .cnt-add { color: var(--open); }
   .cnt-del { color: var(--danger); }
-  .diff-file-body { border-top: 1px solid var(--line); overflow: auto; }
+  .diff-file-body { border-top: 1px solid var(--line); overflow: auto; background: var(--code-bg); }
   .diff-hunk-head {
     font-size: var(--fs-ui); color: var(--muted);
     background: var(--link-t1);
@@ -758,8 +768,8 @@
   .diff-expand-icon { opacity: 0.8; }
   .token.comment, .token.prolog, .token.doctype, .token.cdata { color: var(--muted); font-style: italic; }
   .token.punctuation, .token.operator { color: color-mix(in srgb, var(--text) 75%, var(--bg)); }
-  .token.keyword, .token.tag, .token.selector, .token.atrule, .token.important, .token.builtin { color: var(--link); }
-  .token.function, .token.class-name, .token.attr-name, .token.property { color: color-mix(in srgb, var(--link) 78%, var(--text)); }
+  .token.keyword, .token.tag, .token.selector, .token.atrule, .token.important, .token.builtin { color: var(--i-cyan); }
+  .token.function, .token.class-name, .token.attr-name, .token.property { color: color-mix(in srgb, var(--i-cyan) 75%, var(--text)); }
   .token.string, .token.char, .token.attr-value, .token.regex, .token.url { color: var(--warn); }
   .token.number, .token.boolean, .token.constant, .token.symbol { color: color-mix(in srgb, var(--warn) 65%, var(--text)); }
   .token.deleted { color: var(--danger); }
@@ -841,9 +851,9 @@
     flex: 1 1 6rem; min-width: 6rem; background: var(--panel); border: 1px solid var(--line);
     border-radius: var(--r-panel); padding: var(--sp-3); text-align: center;
   }
-  .stat-value { font-size: var(--fs-h3); font-weight: 700; }
-  .stat-value-text { font-size: var(--fs-ui); font-weight: 700; padding-top: var(--sp-2); }
-  .stat-label { font-size: var(--fs-ui); color: var(--muted); margin-top: 0.1rem; }
+  .stat-value, .stat-value-text { font-size: var(--fs-h3); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat-label { margin-top: 0.1rem; }
+  .stat-label .type-glyph, .pref-label .type-glyph, .config-ext-head .type-glyph { margin-right: 0.5em; position: relative; top: -0.12em; }
   .activity-plot { display: flex; align-items: flex-start; gap: var(--sp-2); }
   .activity-plot .activity-chart { flex: 1 1 0; min-width: 0; }
   .activity-yaxis {
@@ -890,6 +900,7 @@
     background: var(--panel); margin-bottom: var(--sp-2);
   }
   .pref-label { font-size: var(--fs-ui); }
+  .pref-label .type-glyph svg { width: 0.75em; height: 0.75em; display: inline-block; }
   .pref-btn { color: var(--text); min-width: 6rem; }
   .config-ext { margin-bottom: var(--sp-3); }
   .config-ext-head { font-weight: 700; margin-bottom: var(--sp-2); }

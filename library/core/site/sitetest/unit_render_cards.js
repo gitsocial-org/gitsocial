@@ -75,8 +75,8 @@ eq([chipText(findClass(versioned, "card-chips")[0]), chipText(findClass(versione
 const parent = GS.issuesBody([item("a", { type: "issue", state: "open", labels: "kind/bug" }, "Parent"), item("b", { type: "issue", state: "open", parent: "#commit:" + H("a") + "@gitmsg/pm" }, "Child")], new Map([[H("a"), { comments: 1 }]]))[0];
 eq(chipText(findClass(findClass(parent, "card").find((c) => textOf(findClass(c, "subject")[0]) === "Parent"), "card-chips")[0]), ["☐ 1 sub", "↩ 1", "kind/bug"], "the sub-issue count leads the chip row, before the counts");
 const chipCounts = (body) => findClass(body, "filter-chip").map(textOf);
-eq(chipCounts(GS.milestonesBody([item("m", { type: "milestone", state: "canceled" }, "v1"), item("n", { type: "milestone", state: "cancel" }, "v2"), item("o", { type: "milestone", state: "open" }, "v3")])[0]), ["All 3", "Open 1", "Closed 0", "Cancelled 2"], "the milestone filter counts each spelling of the canceled state through GSR.isCanceled");
-eq(chipCounts(GS.sprintsBody([item("m", { type: "sprint", state: "planned" }, "S1"), item("n", { type: "sprint", state: "active" }, "S2"), item("o", { type: "sprint" }, "S3"), item("p", { type: "sprint", state: "cancel" }, "S4")])[0]), ["All 4", "Open 3", "Completed 0", "Cancelled 1"], "the sprint filter counts planned, active and no state as open through GSR.isOpen");
+eq(chipCounts(GS.milestonesBody([item("m", { type: "milestone", state: "canceled" }, "v1"), item("n", { type: "milestone", state: "cancel" }, "v2"), item("o", { type: "milestone", state: "open" }, "v3")])[0]), ["All 3", "◇Open 1", "◆Closed 0", "◆Cancelled 2"], "the milestone filter counts each spelling of the canceled state through GSR.isCanceled");
+eq(chipCounts(GS.sprintsBody([item("m", { type: "sprint", state: "planned" }, "S1"), item("n", { type: "sprint", state: "active" }, "S2"), item("o", { type: "sprint" }, "S3"), item("p", { type: "sprint", state: "cancel" }, "S4")])[0]), ["All 4", "◷Open 3", "◵Completed 0", "⊘Cancelled 1"], "the sprint filter counts planned, active and no state as open through GSR.isOpen");
 const groupMarkers = (body) => findClass(body, "card").map((c) => textOf(findClass(c, "subject")[0]) + " " + markerOf(c));
 eq(groupMarkers(GS.milestonesBody([item("m", { type: "milestone" }, "v1"), item("n", { type: "milestone", state: "open" }, "v2")])[0]).sort(), ["v1 ", "v2 "], "a milestone card words no state for no state and open, through GSR.itemState");
 eq(groupMarkers(GS.sprintsBody([item("m", { type: "sprint" }, "S1"), item("n", { type: "sprint", state: "planned" }, "S2"), item("o", { type: "sprint", state: "active" }, "S3")])[0]).sort(), ["S1 ", "S2 ", "S3 active"], "a sprint card words no state for no state and planned");
@@ -463,7 +463,7 @@ async function rest() {
   console.log("=== the state filter bar ===");
   const many = Array.from({ length: 150 }, (_, i) => item("h", { type: "pull-request", state: i < 40 ? "merged" : "open" }, "PR " + i));
   const filtered = GS.filteredListView(many, (it) => GS.prCard(it), "prs", GS.PR_STATES, "No pull requests in this repository.")[0];
-  eq(findClass(filtered, "filter-chip").map(textOf), ["All 150", "Open 110", "Merged 40", "Closed 0"], "each state chip carries its exact count");
+  eq(findClass(filtered, "filter-chip").map(textOf), ["All 150", "△Open 110", "▲Merged 40", "▽Closed 0"], "each state chip carries its exact count");
   ok(findClass(filtered, "filter-chip")[1]._cls.has("active"), "the list opens on the Open filter");
   eq(textOf(findClass(filtered, "load-more")[0]), "Load more (10)", "the open rows page like any other");
   fire(findClass(filtered, "filter-chip")[0], "click");

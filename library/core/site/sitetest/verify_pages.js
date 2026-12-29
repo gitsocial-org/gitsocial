@@ -159,12 +159,12 @@ async function item7() {
   ok("analytics has a Summary section", /Summary/.test(vt));
   ok("analytics stat grid has cells", findClass(viewNode, "stat-cell").length >= 5, "cells=" + findClass(viewNode, "stat-cell").length);
   const stat = {};
-  for (const c of findClass(viewNode, "stat-cell")) stat[textOf(findClass(c, "stat-label")[0])] = Number(textOf(c.firstChild));
+  for (const c of findClass(viewNode, "stat-cell")) stat[textOf(findClass(c, "stat-label")[0]).replace(/^[^A-Za-z]+/, "")] = Number(textOf(c.firstChild).replace(/,/g, ""));
   ok("summary shows per-kind labels, social for every social item", ["total", "commits", "tags", "social", "issues", "milestones", "sprints", "PRs", "reviews", "releases", "memos"].every((k) => k in stat), JSON.stringify(stat));
   ok("summary counts the code commits, and the total is the sum of the kinds", stat.commits > 0 && stat.total === ["commits", "tags", "social", "issues", "milestones", "sprints", "PRs", "reviews", "releases", "memos"].reduce((n, k) => n + stat[k], 0), JSON.stringify(stat));
   ok("summary shows most active period", /most active/.test(vt));
   const nums = findClass(viewNode, "stat-value").map((c) => textOf(c));
-  ok("stat values are numeric", nums.length > 0 && nums.every((n) => /^\d+$/.test(n)), nums.join(","));
+  ok("stat values are numeric", nums.length > 0 && nums.every((n) => /^[\d,]+$/.test(n)), nums.join(","));
   // Activity chart: heading, granularity toggle (monthly default), legend, stacked bars.
   ok("analytics has an Activity heading with period span", /Activity \(\d+ (week|month|year)s?\)/.test(vt), vt.match(/Activity[^\n]*/));
   const granBtns = findClass(viewNode, "gran-btn");

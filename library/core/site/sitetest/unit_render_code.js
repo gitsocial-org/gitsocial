@@ -242,6 +242,14 @@ async function main() {
   fire(findClass(detail, "diff-controls")[0]._children[2], "click");
   eq(document.body._children.filter((c) => c.nodeType === 1 && c._cls && c._cls.has("fs-overlay")).length, 1, "the section's fullscreen control opens an overlay");
   fire(findClass(document.body, "fs-close")[0], "click");
+  fire(fileHead, "click");
+  await tick(10);
+  fire(findClass(fileHead, "fs-btn")[0], "click");
+  await tick(20);
+  const fileOverlay = document.body._children.filter((c) => c.nodeType === 1 && c._cls && c._cls.has("fs-overlay"))[0];
+  ok(!!fileOverlay && findClass(detail, "diff-file-body")[0].style.display === "" && textOf(fileOverlay).indexOf("package new") !== -1,
+    "the fullscreen control of a collapsed file opens the file and shows its rows");
+  if (fileOverlay) fire(findClass(fileOverlay, "fs-close")[0], "click");
 
   console.log("=== the diff view mode toggle ===");
   const modeBtn = findClass(detail, "mode-toggle")[0];

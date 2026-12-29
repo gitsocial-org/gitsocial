@@ -38,10 +38,10 @@
      dark set as --pd-*, both declared here. The theme gates below only remap
      the active tokens onto one set or the other. */
   :root {
-    --pl-bg: #f9f0da; --pl-text: #000000; --pl-link: #404ddd;
-    --pd-bg: #02041b; --pd-text: #d0d5dc; --pd-link: #9483ed;
+    --pl-bg: #f5f0e1; --pl-text: #000000; --pl-link: #2060e0;
+    --pd-bg: #0d0d0d; --pd-text: #d0d5dc; --pd-link: #70a0ff;
     --bg: var(--pl-bg); --text: var(--pl-text); --link: var(--pl-link);
-    --lift: 35%; --lift-hover: 70%; --code-mix: 8%;
+    --lift: 35%; --lift-hover: 70%; --code-tone: white; --code-mix: 50%; --chip-inset: 0%; --line-mix: 18%;
     --open: #1f9d55; --closed: #8957e5; --merged: #8250df;
     --warn: #bf8700; --danger: #cf222e;
     --serif: 'EB Garamond', Georgia, serif;
@@ -110,20 +110,20 @@
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: var(--pd-bg); --text: var(--pd-text); --link: var(--pd-link);
-      --lift: 6%; --lift-hover: 12%; --code-mix: 14%;
+      --lift: 6%; --lift-hover: 12%; --code-tone: black; --code-mix: 100%; --chip-inset: 100%; --line-mix: 23%;
       --i-cyan: var(--pd-i-cyan); --i-yellow: var(--pd-i-yellow); --i-orange: var(--pd-i-orange); --i-indigo: var(--pd-i-indigo);
       --i-green: var(--pd-i-green); --i-blue: var(--pd-i-blue); --i-red: var(--pd-i-red); --i-vermilion: var(--pd-i-vermilion);
     }
   }
   html.dark-mode, body.dark-mode {
     --bg: var(--pd-bg); --text: var(--pd-text); --link: var(--pd-link);
-    --lift: 6%; --lift-hover: 12%; --code-mix: 14%;
+    --lift: 6%; --lift-hover: 12%; --code-tone: black; --code-mix: 100%; --chip-inset: 100%; --line-mix: 23%;
     --i-cyan: var(--pd-i-cyan); --i-yellow: var(--pd-i-yellow); --i-orange: var(--pd-i-orange); --i-indigo: var(--pd-i-indigo);
     --i-green: var(--pd-i-green); --i-blue: var(--pd-i-blue); --i-red: var(--pd-i-red); --i-vermilion: var(--pd-i-vermilion);
   }
   html.light-mode, body.light-mode {
     --bg: var(--pl-bg); --text: var(--pl-text); --link: var(--pl-link);
-    --lift: 35%; --lift-hover: 70%; --code-mix: 8%;
+    --lift: 35%; --lift-hover: 70%; --code-tone: white; --code-mix: 50%; --chip-inset: 0%; --line-mix: 18%;
     --i-cyan: var(--pl-i-cyan); --i-yellow: var(--pl-i-yellow); --i-orange: var(--pl-i-orange); --i-indigo: var(--pl-i-indigo);
     --i-green: var(--pl-i-green); --i-blue: var(--pl-i-blue); --i-red: var(--pl-i-red); --i-vermilion: var(--pl-i-vermilion);
   }
@@ -132,15 +132,16 @@
      INCLUDE their padding, so the content column sits at the same x. */
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    --muted: color-mix(in srgb, var(--text) 68%, var(--bg));
-    --line: color-mix(in srgb, var(--text) 18%, transparent);
+    --muted: color-mix(in srgb, var(--text) 55%, var(--bg));
+    --line: color-mix(in srgb, var(--text) var(--line-mix), transparent);
     --panel: color-mix(in srgb, var(--text) 3%, var(--bg));
     --chip: color-mix(in srgb, white var(--lift), transparent);
     --chip-hover: color-mix(in srgb, white var(--lift-hover), transparent);
-    --code-bg: color-mix(in srgb, var(--text) var(--code-mix), transparent);
+    --code-bg: color-mix(in srgb, var(--code-tone) var(--code-mix), transparent);
     /* Subtle button surface: a slight shift off the page background so a normal
        (border + transparent) button reads as a control, not flat page. */
     --btn: color-mix(in srgb, var(--text) 5%, var(--bg));
+    --chip-bg: color-mix(in srgb, black var(--chip-inset), var(--btn));
     /* Tint scale: three transparent-mix steps per hue (weak / mid / strong),
        the fills every hue-tinted background resolves through. Mixes against
        something other than transparent (hover borders, focus rings, Prism

@@ -638,7 +638,7 @@ async function main() {
   document.body._cls = new Set();
   const config = (await GS.configView(ctx))[0];
   const prefRows = findClass(config, "pref-row").map(text);
-  eq(prefRows, ["Themelight", "Layout widthfixed", "Sidebar (desktop)expanded", "Diff viewunified"], "each reader preference shows its current value");
+  eq(prefRows, ["◐Themelight", "↔Layout widthfixed", "«Sidebar (desktop)expanded", "⇄Diff viewunified"], "each reader preference shows its current value");
   const prefBtns = findClass(config, "pref-btn");
   const clicked = [];
   for (const id of ["theme-toggle", "width-toggle", "nav-collapse", "nav-handle"]) document.getElementById(id).click = () => clicked.push(id);
@@ -653,7 +653,7 @@ async function main() {
   fire(prefBtns[2], "click");
   eq(clicked[3], "nav-handle", "a collapsed sidebar toggles through the handle instead");
   ok(text(config).indexOf("Repository configuration") !== -1, "the repository configuration section renders", text(config));
-  eq(findClass(config, "config-ext-head").map(textOf), ["social", "pm", "review", "release", "memo"], "every extension gets a config card");
+  eq(findClass(config, "config-ext-head").map(textOf), ["•social", "☐pm", "△review", "⏏release", "☞memo"], "every extension gets a config card");
   eq(findClass(config, "meta").map(textOf).filter((t) => t === "defaults").length, 5, "an extension with no pushed config reads as defaults");
   const accentCtx = Object.assign(GS.newContext("http://seeded/"), { siteCustomization: { accent: "red;background:url(https://example.test/x)", accentDark: "#0a7" } });
   const siteSection = findClass((await GS.configView(accentCtx))[0], "config-section").find((s) => text(s).indexOf("Site") === 0);

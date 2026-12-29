@@ -92,9 +92,9 @@
       "margin": "0px",
       "fontSize": "12.8px",
       "fontFamily": "\"IBM Plex Mono\", \"SF Mono\", Consolas, monospace",
-      "color": "srgb(0.31 0.3 0.27)",
+      "color": "srgb(0.43 0.42 0.4)",
       "backgroundColor": "rgba(0, 0, 0, 0)",
-      "borderLeftColor": "srgb(0.31 0.3 0.27)",
+      "borderLeftColor": "srgb(0.43 0.42 0.4)",
       "borderRadius": "0px",
       "lineHeight": "16px",
       "whiteSpace": "normal",
@@ -132,13 +132,13 @@
   ".chip": [
     {
       "shape": "",
-      "padding": "0.8px 9.6px",
+      "padding": "0px 9.6px",
       "margin": "0px",
       "fontSize": "12.8px",
       "fontFamily": "\"IBM Plex Mono\", \"SF Mono\", Consolas, monospace",
-      "color": "srgb(0.31 0.3 0.27)",
-      "backgroundColor": "srgb(0 0 0 / 0.08)",
-      "borderLeftColor": "srgb(0.31 0.3 0.27)",
+      "color": "srgb(0.43 0.42 0.4)",
+      "backgroundColor": "srgb(0.91 0.89 0.84)",
+      "borderLeftColor": "srgb(0 0 0 / 0.18)",
       "borderRadius": "999px",
       "lineHeight": "16px",
       "whiteSpace": "normal",
@@ -148,7 +148,7 @@
       "display": "block",
       "cursor": "pointer",
       "opacity": "1",
-      "borderTopWidth": "0px"
+      "borderTopWidth": "1px"
     }
   ],
   ".subject": [

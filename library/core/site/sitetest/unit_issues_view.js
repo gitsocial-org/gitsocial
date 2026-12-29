@@ -43,7 +43,7 @@ async function main() {
   setHash("#/issues");
   await GS.route(ctx);
   ok("the list has the heading Issues and the List button pressed", h1() === "Issues" && switchState() === "List=true,Board=false", h1() + " " + switchState());
-  ok("the list keeps its state filters", findClass(viewNode, "filter-chip").map(textOf).join(",") === "All 0,Open 0,Closed 0", findClass(viewNode, "filter-chip").map(textOf).join(","));
+  ok("the list keeps its state filters", findClass(viewNode, "filter-chip").map(textOf).join(",") === "All 0,☐Open 0,☑Closed 0", findClass(viewNode, "filter-chip").map(textOf).join(","));
   const board = findClass(viewNode, "view-toggle").find((b) => textOf(b) === "Board");
   fire(board, "click");
   await GS.route(ctx);

@@ -100,7 +100,7 @@ async function main() {
   const chips = findClass(cards[0] || viewNode, "chip").map(textOf);
   ok("the row carries the fork chip", chips.indexOf("⑂ fork") !== -1, chips.join(" | "));
   ok("the fork chip links the fork URL", findClass(cards[0] || viewNode, "chip-prov").some((c) => c.getAttribute("href") === FORK_URL), text(cards[0]));
-  ok("the Open filter counts it", findClass(viewNode, "filter-chip").map(textOf).indexOf("Open 1") !== -1, findClass(viewNode, "filter-chip").map(textOf).join(" | "));
+  ok("the Open filter counts it", findClass(viewNode, "filter-chip").map(textOf).indexOf("△Open 1") !== -1, findClass(viewNode, "filter-chip").map(textOf).join(" | "));
   ok("the list reads no pack", !log.some((u) => u.indexOf(fx.packName) !== -1), log.filter((u) => u.indexOf(base) === 0).join(" | "));
 
   // ---- the fork head diffs against the base ----
