@@ -180,6 +180,8 @@ The two stylesheets have design tokens and component classes, and no CSS framewo
 
 These are the rules for a new or a changed rule. Some older rules do not follow 1, 4 and 5, such as `.heading-row .filter-bar` and the fill of the state chips; a change of such a rule corrects it.
 
+Known limit: a keyword in code has the cyan of the palette with no mix, which has a contrast of about 2.8:1 on the code surface of the light theme, below the 4.5:1 of text.
+
 The bell in the sidebar header of the app opens the panel of [browser notifications](NOTIFICATIONS.md#in-the-browser), on the panel surface and tokens of the sidebar; a generated page shows the bell when the app starts on it.
 
 The tokens are declared once, in `pages-core.css`; `site_pages_tokens_test.go` fails on a spacing value off the scale or a token declared elsewhere. `sitetest/parity_fixtures.json` records the markup and wording that the page layer and the app share. A visual change includes its golden and baseline update in the same commit.

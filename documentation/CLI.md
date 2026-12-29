@@ -177,6 +177,8 @@ A pre-push hook of the repository runs in each `git push` of the command. The CL
 
 With `--json`, a push to one remote prints its result as an object, and a push to more remotes prints an array. A remote that refuses the push has no result, so a failed push to one remote prints `[]`; an s3 remote is the exception, because its site step runs after the failure, and its result has `push` null and the `site` of that step; its error is one `gitsocial: push failed for <remote>: <error>` line on stderr, with exit code 1.
 
+Known limit: with `--all-branches`, a default branch or a head of an open pull request that has the name of a tag is pushed two times, by its full ref and then as `heads/<name>`; the second push sends nothing.
+
 ### gitsocial serve
 
 Shows the site of the workspace in a browser. It starts a loopback bucket in the process, pushes the workspace to it and serves the site app from the bucket. The code branches that it sends are the default branch, the checked-out branch and the heads of open pull requests; the home page shows the default branch. A change to a branch, a tag or a state ref pushes again, and so does a checkout of another branch and each fetch, also with no ref change, so the records of a fetch reach the site; a failed push keeps the last build served. Each push asks the forge and the domain sources for the signature records of the site. It fetches on start and then on the `fetch.auto.interval`, the same sequence as `gitsocial fetch`, so a new item from `origin` or a followed repository reaches the site while it runs; a new commit of a code branch of `origin` shows after you pull it into a local branch that `serve` sends. The site has no HTML pages. Ctrl-C stops it.

@@ -257,6 +257,8 @@ Known limits: a feedback that names a mirror of the repository of the pull reque
 
 Known limits of a signed merge: a key that locks between the test signature and the write leaves a state that the command does not undo. With the fast-forward strategy, the base moved and the pull request stays open: a second `pr merge` completes it. After a squash, a rebase or a merge commit and a failed write of the merge record, the base moved and the pull request stays open: `pr update` does not repair it, and you set the base back by hand. After `pr sync` or a member of `pr rebase-stack`, the head moved and the tips are old: `pr update <ref>` repairs it. A failed close of an issue after the merge gives a warn line. A key that needs a touch or a confirmation for each signature asks one time for each commit of a rebase, plus one time for the test signature of each command and of each member of `pr rebase-stack`.
 
+Known limit of the push after a merge: `review.PushMergedBase` pushes the base branch by its short name, so git refuses the push of a base branch that has the name of a tag, and the merge stays local; push the branch with `gitsocial push`.
+
 | Rule | Test |
 |---|---|
 | Two emails that differ in the case of an ASCII letter or in outer spaces, tabs, carriage returns or newlines are one reviewer | `TestCorpus/latest_verdicts.json`, `TestCorpus/reviewer_key.json`, `TestCorpus/review_summary.json`, `unit_resolve.js`, `TestGetVersionAwareReviews_emailCase` |
