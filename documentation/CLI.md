@@ -487,12 +487,14 @@ gitsocial import pm --state open --limit 100 --dry-run
 ## Scripting
 
 ```bash
-gitsocial pm issue list --labels kind/wontfix --json | jq -r '.[].id' | xargs -I {} gitsocial pm issue close {}
+gitsocial pm issue list --labels kind/wontfix --json | jq -r '.[].ID' | xargs -I {} gitsocial pm issue close {}
 gitsocial review pr list --json | jq -e 'length > 0' >/dev/null && echo "PRs pending review"
 echo "Hello world" | gitsocial social post -          # stdin as the body
 cat CHANGELOG.md | gitsocial release create -
 gitsocial release artifacts latest --json | jq -e '.Current == .Latest' >/dev/null || gitsocial release artifacts latest --update
 ```
+
+The first line reads the key `ID` of each issue of `pm issue list --json`, and `pm issue close` takes its value (`TestScriptingExample_readsAKeyOfTheIssueList`).
 
 `release artifacts latest` shows the version in `artifacts/latest.txt` of the s3 push remote and the version of the release records, and `--update` writes the version of the records to the file. After a retraction of the latest release, run `gitsocial release artifacts latest --update` ([RELEASE.md](RELEASE.md#artifacts)).
 

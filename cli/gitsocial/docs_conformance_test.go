@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,12 +17,12 @@ import (
 
 const cliDocPath = "../../documentation/CLI.md"
 
-// docSection returns the lines of the named "## " section of a markdown file.
-func docSection(t *testing.T, path, heading string) []string {
+// docSection returns the lines of the named "## " section of CLI.md.
+func docSection(t *testing.T, heading string) []string {
 	t.Helper()
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(cliDocPath)
 	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
+		t.Fatalf("read %s: %v", cliDocPath, err)
 	}
 	var lines []string
 	inSection := false
@@ -35,7 +36,7 @@ func docSection(t *testing.T, path, heading string) []string {
 		}
 	}
 	if len(lines) == 0 {
-		t.Fatalf("%s: no %q section, or the layout changed", path, heading)
+		t.Fatalf("%s: no %q section, or the layout changed", cliDocPath, heading)
 	}
 	return lines
 }
@@ -45,7 +46,7 @@ var backtickedToken = regexp.MustCompile("`([^`]+)`")
 func TestGlobalFlagsMatchDocumentation(t *testing.T) {
 	t.Parallel()
 	documented := map[string]bool{}
-	for _, line := range docSection(t, cliDocPath, "Command Structure") {
+	for _, line := range docSection(t, "Command Structure") {
 		for _, name := range docFlagNames(line) {
 			documented[name] = true
 		}
@@ -130,7 +131,7 @@ func TestExitCodesMatchDocumentation(t *testing.T) {
 		ExitNotRepo:     "Not a git repository",
 	}
 	got := map[int]string{}
-	for _, line := range docSection(t, cliDocPath, "Exit Codes") {
+	for _, line := range docSection(t, "Exit Codes") {
 		cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
 		if len(cells) != 2 {
 			continue
@@ -189,7 +190,7 @@ func TestDocumentedEnvVarsAreRead(t *testing.T) {
 	read["GITSOCIAL_PERSONAL_REPO"] = true
 
 	var missing []string
-	for _, line := range docSection(t, cliDocPath, "Environment Variables") {
+	for _, line := range docSection(t, "Environment Variables") {
 		cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
 		if len(cells) != 2 {
 			continue
@@ -206,5 +207,33 @@ func TestDocumentedEnvVarsAreRead(t *testing.T) {
 	sort.Strings(missing)
 	if len(missing) > 0 {
 		t.Errorf("documented in %s but never read by the code: %v", cliDocPath, missing)
+	}
+}
+
+var issueListPipeline = regexp.MustCompile(`^gitsocial pm issue list .*jq -r '\.\[\]\.(\w+)'`)
+
+// TestScriptingExample_readsAKeyOfTheIssueList: the key that the pipeline of the Scripting section reads is a key of pm issue list --json, and pm issue close takes its value.
+func TestScriptingExample_readsAKeyOfTheIssueList(t *testing.T) {
+	key := ""
+	for _, line := range docSection(t, "Scripting") {
+		if match := issueListPipeline.FindStringSubmatch(line); match != nil {
+			key = match[1]
+		}
+	}
+	if key == "" {
+		t.Fatalf("%s: no pm issue list pipeline in the Scripting section, or the layout changed", cliDocPath)
+	}
+	dir, cacheDir, _ := flagFixture(t)
+	stdout, stderr, code := runInProcess(t, dir, cacheDir, "--json", "pm", "issue", "list")
+	var issues []map[string]any
+	if code != ExitSuccess || json.Unmarshal([]byte(stdout), &issues) != nil || len(issues) == 0 {
+		t.Fatalf("pm issue list --json: exit %d, want 0 and one issue or more\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	value, _ := issues[0][key].(string)
+	if value == "" {
+		t.Fatalf("%s reads .[].%s, and an issue of pm issue list --json has no such text key: %s", cliDocPath, key, stdout)
+	}
+	if stdout, stderr, code := runInProcess(t, dir, cacheDir, "pm", "issue", "close", value); code != ExitSuccess {
+		t.Errorf("pm issue close %s: exit %d, want 0\nstdout: %s\nstderr: %s", value, code, stdout, stderr)
 	}
 }
