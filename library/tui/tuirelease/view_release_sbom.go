@@ -50,7 +50,7 @@ func (v *releaseSBOMView) Activate(state *tuicore.State) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		res := release.GetSingleRelease(ws, releaseID)
+		res := release.GetRelease(ws, releaseID)
 		if !res.Success {
 			return releaseSBOMLoadedMsg{}
 		}

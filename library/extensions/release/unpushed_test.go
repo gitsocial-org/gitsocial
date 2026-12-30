@@ -38,8 +38,8 @@ func TestUnpushed_eachReaderAndWriter(t *testing.T) {
 		read func() map[string]bool
 	}{
 		{"GetReleases", func() map[string]bool { return releaseMarks(GetReleases(ws, ws.RepoURL, ReleaseBranch, "", 0).Data...) }},
-		{"GetSingleRelease of a pushed release", func() map[string]bool { return releaseMarks(GetSingleRelease(ws, "1.0.0").Data) }},
-		{"GetSingleRelease", func() map[string]bool { return releaseMarks(GetSingleRelease(ws, "2.0.0").Data) }},
+		{"GetRelease of a pushed release", func() map[string]bool { return releaseMarks(GetRelease(ws, "1.0.0").Data) }},
+		{"GetRelease", func() map[string]bool { return releaseMarks(GetRelease(ws, "2.0.0").Data) }},
 		{"CreateRelease", func() map[string]bool { return releaseMarks(create("Made by the row", "3.0.0")) }},
 		{"EditRelease", func() map[string]bool {
 			return releaseMarks(EditRelease(ws, "2.0.0", EditReleaseOptions{Body: &body}).Data)

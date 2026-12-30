@@ -111,7 +111,7 @@ func showByExtension(cmd *cobra.Command, cfg *Config, ws gitmsg.Workspace, hit c
 		printIssueDetails(cmd.OutOrStdout(), ws, issue)
 		return true, nil
 	case "release":
-		res := release.GetSingleRelease(ws, protocol.CreateRef(protocol.RefTypeCommit, hit.Hash, hit.RepoURL, hit.Branch))
+		res := release.GetRelease(ws, protocol.CreateRef(protocol.RefTypeCommit, hit.Hash, hit.RepoURL, hit.Branch))
 		if !res.Success {
 			return false, nil
 		}
@@ -163,7 +163,7 @@ func hintSharedRef(cmd *cobra.Command, ws gitmsg.Workspace, ref string) {
 
 // showRelease displays a release if the ref matches.
 func showRelease(cmd *cobra.Command, cfg *Config, ref string) (bool, error) {
-	relResult := release.GetSingleRelease(cfg.Workspace, ref)
+	relResult := release.GetRelease(cfg.Workspace, ref)
 	if !relResult.Success {
 		return false, nil
 	}

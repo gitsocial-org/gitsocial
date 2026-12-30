@@ -644,7 +644,7 @@ func newMemoShowCmd() *cobra.Command {
 			syncProjectTier(cmd)
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			res := memo.GetSingleMemo(ws, args[0], memo.ListInherits(ws))
+			res := memo.GetMemo(ws, args[0], memo.ListInherits(ws))
 			if !res.Success {
 				return failResult(cmd, res.Error)
 			}

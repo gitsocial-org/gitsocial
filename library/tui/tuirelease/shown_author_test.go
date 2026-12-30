@@ -25,9 +25,9 @@ func TestReleaseCard_showsTheItemAuthor(t *testing.T) {
 		if err := release.InsertReleaseItem(release.ReleaseItem{RepoURL: c.RepoURL, Hash: c.Hash, Branch: c.Branch, Version: c.Hash}); err != nil {
 			t.Fatalf("InsertReleaseItem() error = %v", err)
 		}
-		res := release.GetSingleRelease(ws, string(c.RepoURL)+"#commit:"+c.Hash+"@"+c.Branch)
+		res := release.GetRelease(ws, string(c.RepoURL)+"#commit:"+c.Hash+"@"+c.Branch)
 		if !res.Success {
-			t.Fatalf("GetSingleRelease(%s) = %s", c.Hash, res.Error.Message)
+			t.Fatalf("GetRelease(%s) = %s", c.Hash, res.Error.Message)
 		}
 		rel := res.Data
 		author := rel.Author.Name + " <" + rel.Author.Email + ">"

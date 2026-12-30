@@ -259,9 +259,9 @@ func TestEditMemo_noopReturnsError(t *testing.T) {
 	}
 
 	// Existing memo must NOT be marked edited.
-	got := GetSingleMemo(gitmsg.Workspace{}, created.Data.ID, nil)
+	got := GetMemo(gitmsg.Workspace{}, created.Data.ID, nil)
 	if !got.Success {
-		t.Fatalf("GetSingleMemo: %s", got.Error.Message)
+		t.Fatalf("GetMemo: %s", got.Error.Message)
 	}
 	if got.Data.IsEdited {
 		t.Error("memo got IsEdited=true after no-op edit (should remain false)")
@@ -290,7 +290,7 @@ func TestEditMemo_createsNewVersion(t *testing.T) {
 		t.Fatalf("Edit: %s", edited.Error.Message)
 	}
 	// Latest version (the canonical) should now show edited content + IsEdited.
-	got := GetSingleMemo(gitmsg.Workspace{}, created.Data.ID, nil)
+	got := GetMemo(gitmsg.Workspace{}, created.Data.ID, nil)
 	if !got.Success {
 		t.Fatalf("Get: %s", got.Error.Message)
 	}
@@ -354,7 +354,7 @@ func TestPromoteMemo_copiesToTargetTier(t *testing.T) {
 	}
 
 	// Source should still exist on the session tier (no edit chain on promote).
-	src := GetSingleMemo(gitmsg.Workspace{}, created.Data.ID, nil)
+	src := GetMemo(gitmsg.Workspace{}, created.Data.ID, nil)
 	if !src.Success {
 		t.Fatalf("source disappeared: %s", src.Error.Message)
 	}
@@ -594,11 +594,11 @@ func safeIdx(s []string, i int) string {
 
 // --- Regression tests for MEMO-REVIEW blockers ---------------------------
 
-// TestGetSingleMemo_projectTierResolves locks in the §2.1 fix: when the
+// TestGetMemo_projectTierResolves locks in the §2.1 fix: when the
 // workspace URL is passed correctly, a project-tier memo resolves to
 // TierProject (and not TierExternal as it would with the previous empty-string
 // argument).
-func TestGetSingleMemo_projectTierResolves(t *testing.T) {
+func TestGetMemo_projectTierResolves(t *testing.T) {
 	setupTestDB(t)
 	freshHome(t)
 	dir := initTestRepo(t)
@@ -611,9 +611,9 @@ func TestGetSingleMemo_projectTierResolves(t *testing.T) {
 		t.Fatalf("CreateMemo: %s", created.Error.Message)
 	}
 
-	res := GetSingleMemo(gitmsg.ReadWorkspace(dir), created.Data.ID, ListInherits(gitmsg.ReadWorkspace(dir)))
+	res := GetMemo(gitmsg.ReadWorkspace(dir), created.Data.ID, ListInherits(gitmsg.ReadWorkspace(dir)))
 	if !res.Success {
-		t.Fatalf("GetSingleMemo: %s", res.Error.Message)
+		t.Fatalf("GetMemo: %s", res.Error.Message)
 	}
 	if res.Data.Tier != TierProject {
 		t.Errorf("tier = %q, want project (§2.1 regression)", res.Data.Tier)
@@ -890,17 +890,17 @@ func TestGetMemoItemByRef_acceptsTildeForm(t *testing.T) {
 	if !strings.HasPrefix(view.ID, "local:~/") {
 		t.Fatalf("expected tilde-form ID, got %q", view.ID)
 	}
-	got := GetSingleMemo(gitmsg.Workspace{}, view.ID, nil)
+	got := GetMemo(gitmsg.Workspace{}, view.ID, nil)
 	if !got.Success {
-		t.Fatalf("GetSingleMemo with tilde-form ID failed: %s", got.Error.Message)
+		t.Fatalf("GetMemo with tilde-form ID failed: %s", got.Error.Message)
 	}
 	if got.Data.Subject != "round-trip" {
 		t.Errorf("subject mismatch: got %q", got.Data.Subject)
 	}
 }
 
-// TestGetSingleMemo_ambiguousPrefix refuses a hash prefix that two memos share and names both hashes.
-func TestGetSingleMemo_ambiguousPrefix(t *testing.T) {
+// TestGetMemo_ambiguousPrefix refuses a hash prefix that two memos share and names both hashes.
+func TestGetMemo_ambiguousPrefix(t *testing.T) {
 	setupTestDB(t)
 	repoURL := "https://example.com/test/ambiguous"
 	hashes := []string{"a1b2c3d4e5f6", "a1f6e5d4c3b2"}
@@ -917,17 +917,17 @@ func TestGetSingleMemo_ambiguousPrefix(t *testing.T) {
 			t.Fatalf("InsertMemoItem: %v", err)
 		}
 	}
-	res := GetSingleMemo(gitmsg.Workspace{}, "a1", nil)
+	res := GetMemo(gitmsg.Workspace{}, "a1", nil)
 	if res.Success || res.Error.Code != "NOT_FOUND" {
-		t.Fatalf("GetSingleMemo() of an ambiguous prefix = %+v, want NOT_FOUND", res)
+		t.Fatalf("GetMemo() of an ambiguous prefix = %+v, want NOT_FOUND", res)
 	}
 	for _, hash := range hashes {
 		if !strings.Contains(res.Error.Message, hash) {
 			t.Errorf("the message should name %s, got %q", hash, res.Error.Message)
 		}
 	}
-	if got := GetSingleMemo(gitmsg.Workspace{}, "a1b", nil); !got.Success || got.Data.Subject != "memo a1b2c3d4e5f6" {
-		t.Errorf("GetSingleMemo() of a prefix matching one memo = %+v", got)
+	if got := GetMemo(gitmsg.Workspace{}, "a1b", nil); !got.Success || got.Data.Subject != "memo a1b2c3d4e5f6" {
+		t.Errorf("GetMemo() of a prefix matching one memo = %+v", got)
 	}
 }
 

@@ -22,9 +22,9 @@ func TestMemo_labelsInTheOrderOfTheMessage(t *testing.T) {
 		t.Fatalf("InsertCommits: %v", err)
 	}
 	processMemoCommit(git.Commit{Hash: "ab1300000001", Message: message, Author: "Ann", Email: "ann@example.test", Timestamp: at}, protocol.ParseMessage(message), repo, MemoBranch)
-	read := GetSingleMemo(gitmsg.Workspace{RepoURL: repo}, string(repo)+"#commit:ab1300000001", nil)
+	read := GetMemo(gitmsg.Workspace{RepoURL: repo}, string(repo)+"#commit:ab1300000001", nil)
 	if !read.Success {
-		t.Fatalf("GetSingleMemo: %s", read.Error.Message)
+		t.Fatalf("GetMemo: %s", read.Error.Message)
 	}
 	if want := []string{"topic/z", "kind/policy", "topic/a"}; !slices.Equal(read.Data.Labels, want) {
 		t.Errorf("labels of the memo = %v, want %v", read.Data.Labels, want)

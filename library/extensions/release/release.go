@@ -256,8 +256,8 @@ func RetractRelease(ws gitmsg.Workspace, releaseRef string) Result[bool] {
 	return result.Ok(true)
 }
 
-// GetSingleRelease returns the release that a text names (findRelease), its tag and its version read in each repository.
-func GetSingleRelease(ws gitmsg.Workspace, releaseRef string) Result[Release] {
+// GetRelease returns the release that a text names (findRelease), its tag and its version read in each repository.
+func GetRelease(ws gitmsg.Workspace, releaseRef string) Result[Release] {
 	item, ferr := findRelease(ws, releaseRef, "", false)
 	if ferr != nil {
 		return result.ErrFrom[Release](ferr)

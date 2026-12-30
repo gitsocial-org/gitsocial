@@ -312,7 +312,7 @@ func (v *releaseEditFormView) Activate(state *tuicore.State) tea.Cmd {
 func (v *releaseEditFormView) loadRelease() tea.Cmd {
 	releaseID, workdir := v.releaseID, v.workdir
 	return func() tea.Msg {
-		result := release.GetSingleRelease(gitmsg.ReadWorkspace(workdir), releaseID)
+		result := release.GetRelease(gitmsg.ReadWorkspace(workdir), releaseID)
 		if !result.Success {
 			return releaseEditFormLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

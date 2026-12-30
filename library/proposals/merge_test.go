@@ -292,7 +292,7 @@ func TestAccept_eachField(t *testing.T) {
 	}
 	getSprint := func(ref string) pm.Sprint { return mustOK(t, "GetSprint", pm.GetSprint(gitmsg.Workspace{}, ref)) }
 	getRelease := func(ref string) release.Release {
-		return mustOK(t, "GetSingleRelease", release.GetSingleRelease(gitmsg.Workspace{}, ref))
+		return mustOK(t, "GetRelease", release.GetRelease(gitmsg.Workspace{}, ref))
 	}
 	getPR := func(ref string) review.PullRequest { return mustOK(t, "GetPR", review.GetPR(gitmsg.Workspace{}, ref)) }
 	issueEdit := func(opts pm.EditIssueOptions) func(gitmsg.Workspace, string) bool {
@@ -505,7 +505,7 @@ func TestAccept_clearedField(t *testing.T) {
 		Artifacts: &none, Checksums: &empty, SignedBy: &empty, SBOM: &empty, ArtifactURL: &empty, Labels: &none,
 	}))
 	accept(rel)
-	if got := mustOK(t, "GetSingleRelease", release.GetSingleRelease(gitmsg.Workspace{}, rel)); len(got.Artifacts)+len(got.Labels) != 0 || got.Checksums+got.SignedBy+got.SBOM+got.ArtifactURL != "" {
+	if got := mustOK(t, "GetRelease", release.GetRelease(gitmsg.Workspace{}, rel)); len(got.Artifacts)+len(got.Labels) != 0 || got.Checksums+got.SignedBy+got.SBOM+got.ArtifactURL != "" {
 		t.Errorf("release after the accept = %+v, want no artifacts, checksums, signer, sbom, url or labels", got)
 	}
 	pr := mustOK(t, "pull request", review.CreatePR(owner(), "PR", "", review.CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true, Reviewers: []string{"carol@test.com"}, Labels: []string{"ready"}})).ID

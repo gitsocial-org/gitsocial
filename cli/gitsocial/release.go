@@ -269,7 +269,7 @@ release of any repository in the cache, with or without a leading v.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			result := release.GetSingleRelease(ws, args[0])
+			result := release.GetRelease(ws, args[0])
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}
@@ -664,7 +664,7 @@ func newReleaseSBOMCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			res := release.GetSingleRelease(ws, args[0])
+			res := release.GetRelease(ws, args[0])
 			if !res.Success {
 				return failResult(cmd, res.Error)
 			}

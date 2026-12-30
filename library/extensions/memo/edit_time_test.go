@@ -33,7 +33,7 @@ func TestMemoEdits_lastWriteIsLatest(t *testing.T) {
 			t.Fatalf("RetractMemo: %s", r.Error.Message)
 		}
 		times = append(times, tip())
-		if got := GetSingleMemo(ws, created.Data.ID, nil); got.Success && !got.Data.IsRetracted {
+		if got := GetMemo(ws, created.Data.ID, nil); got.Success && !got.Data.IsRetracted {
 			t.Errorf("run %d: memo = %+v, want the retraction as the latest version", run, got.Data)
 		}
 		testutil.CheckVersionTimes(t, "memo", times)

@@ -254,7 +254,7 @@ func TestEditMemo_sessionOfAnotherSession(t *testing.T) {
 	if res := EditMemo(ws, created.Data.ID, EditMemoOptions{Subject: &subject}); !res.Success || res.Data.Subject != subject {
 		t.Errorf("EditMemo from session s2 = %+v, want the edited subject", res)
 	}
-	if got := GetSingleMemo(ws, created.Data.ID, nil); !got.Success || got.Data.Subject != subject {
+	if got := GetMemo(ws, created.Data.ID, nil); !got.Success || got.Data.Subject != subject {
 		t.Errorf("the memo after the edit = %+v, want the subject %q", got, subject)
 	}
 	os.Unsetenv("MEMO_SESSION_ID")
@@ -262,7 +262,7 @@ func TestEditMemo_sessionOfAnotherSession(t *testing.T) {
 	if res := RetractMemo(ws, created.Data.ID); !res.Success {
 		t.Fatalf("RetractMemo with no session ID: %s", res.Error.Message)
 	}
-	if got := GetSingleMemo(ws, created.Data.ID, nil); got.Success && !got.Data.IsRetracted {
+	if got := GetMemo(ws, created.Data.ID, nil); got.Success && !got.Data.IsRetracted {
 		t.Errorf("the memo after the retract = %+v, want it retracted", got)
 	}
 	if after, _ := os.ReadDir(dir); len(after) != len(entries) {

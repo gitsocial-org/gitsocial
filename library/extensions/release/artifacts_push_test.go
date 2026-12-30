@@ -441,8 +441,8 @@ func TestReleaseWrites_textOfTwoReleases(t *testing.T) {
 		if _, ok := stub.object("bucket/repo/artifacts/1.0.0/app.tar.gz"); ok {
 			t.Errorf("push %s wrote an object, want no write", text)
 		}
-		if show := GetSingleRelease(ws, text); !show.Success {
-			t.Errorf("GetSingleRelease(%s) = %+v, want the first release", text, show)
+		if show := GetRelease(ws, text); !show.Success {
+			t.Errorf("GetRelease(%s) = %+v, want the first release", text, show)
 		}
 	}
 }

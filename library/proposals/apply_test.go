@@ -131,7 +131,7 @@ func TestApplyRelease(t *testing.T) {
 	if res := release.EditRelease(gitmsg.ReadWorkspace(alice), relRef, release.EditReleaseOptions{Version: &newVersion}); !res.Success {
 		t.Fatalf("EditRelease: %s", res.Error.Message)
 	}
-	if got := release.GetSingleRelease(gitmsg.Workspace{}, relRef); !got.Success || got.Data.Version != "1.0.0" {
+	if got := release.GetRelease(gitmsg.Workspace{}, relRef); !got.Success || got.Data.Version != "1.0.0" {
 		t.Fatalf("pre-accept: want version 1.0.0 (proposal inert), got success=%v version=%q", got.Success, got.Data.Version)
 	}
 
@@ -139,7 +139,7 @@ func TestApplyRelease(t *testing.T) {
 	if out := applyProposal(gitmsg.ReadWorkspace(bob), proposalRef); !out.Success || out.Data.Ext != "release" {
 		t.Fatalf("applyProposal: success=%v ext=%q err=%s", out.Success, out.Data.Ext, out.Error.Message)
 	}
-	if got := release.GetSingleRelease(gitmsg.Workspace{}, relRef); !got.Success || got.Data.Version != "1.0.1" {
+	if got := release.GetRelease(gitmsg.Workspace{}, relRef); !got.Success || got.Data.Version != "1.0.1" {
 		t.Fatalf("post-accept: want version 1.0.1, got success=%v version=%q", got.Success, got.Data.Version)
 	}
 }
@@ -169,7 +169,7 @@ func TestApplyRelease_tagOfAnotherRelease(t *testing.T) {
 	if after, _ := git.ReadRef(bob, "refs/heads/"+release.ReleaseBranch); after != tip {
 		t.Errorf("the refused accept wrote %s, want no write", after)
 	}
-	if got := release.GetSingleRelease(gitmsg.Workspace{}, relRef); !got.Success || got.Data.Tag != "v3.0.0" {
+	if got := release.GetRelease(gitmsg.Workspace{}, relRef); !got.Success || got.Data.Tag != "v3.0.0" {
 		t.Errorf("the release after the refused accept = %+v, want the tag v3.0.0", got)
 	}
 }

@@ -26,7 +26,7 @@ func TestReleaseEdits_lastWriteIsLatest(t *testing.T) {
 			}
 			times = append(times, testutil.TipAuthorTime(t, workdir, branch))
 		}
-		if got := GetSingleRelease(gitmsg.ReadWorkspace(workdir), created.Data.ID); !got.Success || got.Data.Body != second {
+		if got := GetRelease(gitmsg.ReadWorkspace(workdir), created.Data.ID); !got.Success || got.Data.Body != second {
 			t.Errorf("run %d: release body = %q, want %q of the last edit", run, got.Data.Body, second)
 		}
 		testutil.CheckVersionTimes(t, "release", times)

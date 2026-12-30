@@ -36,7 +36,7 @@ func TestReleaseUpdate_writesNoOrigin(t *testing.T) {
 		if got := tipOrigin(t, workdir, ReleaseBranch); got != nil {
 			t.Errorf("edit %d wrote the origin fields %+v, want none", n+1, got)
 		}
-		rel := GetSingleRelease(gitmsg.ReadWorkspace(workdir), created.Data.ID).Data
+		rel := GetRelease(gitmsg.ReadWorkspace(workdir), created.Data.ID).Data
 		if want := time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC); rel.Author.Name != "Rita" || rel.Author.Email != "rita@example.test" || !rel.Timestamp.Equal(want) {
 			t.Errorf("after edit %d the release shows %+v at %s, want Rita at %s", n+1, rel.Author, rel.Timestamp, want)
 		}

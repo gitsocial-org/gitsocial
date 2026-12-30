@@ -93,7 +93,7 @@ func (v *releaseDetailView) loadRelease(releaseID string) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		res := release.GetSingleRelease(ws, releaseID)
+		res := release.GetRelease(ws, releaseID)
 		if !res.Success {
 			return releaseDetailLoadedMsg{}
 		}

@@ -126,7 +126,7 @@ func (v *memoDetailView) loadMemo(id string) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		res := memo.GetSingleMemo(ws, id, memo.ListInherits(ws))
+		res := memo.GetMemo(ws, id, memo.ListInherits(ws))
 		if !res.Success {
 			return memoDetailLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}

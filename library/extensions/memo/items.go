@@ -306,8 +306,8 @@ func getMemos(ws gitmsg.Workspace, q memoQuery) Result[[]Memo] {
 	return result.Ok(memos)
 }
 
-// GetSingleMemo retrieves a single memo by reference.
-func GetSingleMemo(ws gitmsg.Workspace, memoRef string, inheritedURLs []protocol.RepoID) Result[Memo] {
+// GetMemo retrieves a single memo by reference.
+func GetMemo(ws gitmsg.Workspace, memoRef string, inheritedURLs []protocol.RepoID) Result[Memo] {
 	item, err := memoItemByRef(ws, memoRef, inheritedURLs, false)
 	if err != nil {
 		return result.Err[Memo]("NOT_FOUND", notFoundMessage("memo not found: "+memoRef, err))

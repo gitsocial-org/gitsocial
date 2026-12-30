@@ -309,8 +309,8 @@ func TestRetractRelease_readsRetractedWithoutSync(t *testing.T) {
 		t.Fatalf("RetractRelease() failed: %s", res.Error.Message)
 	}
 
-	if single := GetSingleRelease(gitmsg.Workspace{}, created.Data.ID); single.Success {
-		t.Errorf("GetSingleRelease() serves the retracted release %s", created.Data.ID)
+	if single := GetRelease(gitmsg.Workspace{}, created.Data.ID); single.Success {
+		t.Errorf("GetRelease() serves the retracted release %s", created.Data.ID)
 	}
 	listed := GetReleases(gitmsg.Workspace{}, "", "", "", 10)
 	if !listed.Success {
@@ -355,7 +355,7 @@ func TestRetractRelease_notFound(t *testing.T) {
 	}
 }
 
-func TestGetSingleRelease_byID(t *testing.T) {
+func TestGetRelease_byID(t *testing.T) {
 	setupTestDB(t)
 	repoURL := "https://github.com/test/singlerel"
 	hash := "5e1f1d123456"
@@ -364,16 +364,16 @@ func TestGetSingleRelease_byID(t *testing.T) {
 	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Tag: "v1.0.0", Version: "1.0.0"})
 
 	id := protocol.CreateRef(protocol.RefTypeCommit, hash, protocol.RepoID(repoURL), branch)
-	res := GetSingleRelease(gitmsg.Workspace{}, id)
+	res := GetRelease(gitmsg.Workspace{}, id)
 	if !res.Success {
-		t.Fatalf("GetSingleRelease() failed: %s", res.Error.Message)
+		t.Fatalf("GetRelease() failed: %s", res.Error.Message)
 	}
 	if res.Data.Tag != "v1.0.0" {
 		t.Errorf("Tag = %q, want v1.0.0", res.Data.Tag)
 	}
 }
 
-func TestGetSingleRelease_byTag(t *testing.T) {
+func TestGetRelease_byTag(t *testing.T) {
 	setupTestDB(t)
 	repoURL := "https://github.com/test/singletag"
 	hash := "singletag123"
@@ -381,16 +381,16 @@ func TestGetSingleRelease_byTag(t *testing.T) {
 	insertReleaseTestCommit(t, repoURL, hash)
 	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Tag: "v3.0.0", Version: "3.0.0"})
 
-	res := GetSingleRelease(gitmsg.Workspace{}, "v3.0.0")
+	res := GetRelease(gitmsg.Workspace{}, "v3.0.0")
 	if !res.Success {
-		t.Fatalf("GetSingleRelease() failed: %s", res.Error.Message)
+		t.Fatalf("GetRelease() failed: %s", res.Error.Message)
 	}
 	if res.Data.Tag != "v3.0.0" {
 		t.Errorf("Tag = %q, want v3.0.0", res.Data.Tag)
 	}
 }
 
-func TestGetSingleRelease_byVersion(t *testing.T) {
+func TestGetRelease_byVersion(t *testing.T) {
 	setupTestDB(t)
 	repoURL := "https://github.com/test/singlever"
 	hash := "singlever123"
@@ -398,16 +398,16 @@ func TestGetSingleRelease_byVersion(t *testing.T) {
 	insertReleaseTestCommit(t, repoURL, hash)
 	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Tag: "v4.0.0", Version: "4.0.0"})
 
-	res := GetSingleRelease(gitmsg.Workspace{}, "4.0.0")
+	res := GetRelease(gitmsg.Workspace{}, "4.0.0")
 	if !res.Success {
-		t.Fatalf("GetSingleRelease() failed: %s", res.Error.Message)
+		t.Fatalf("GetRelease() failed: %s", res.Error.Message)
 	}
 	if res.Data.Version != "4.0.0" {
 		t.Errorf("Version = %q, want 4.0.0", res.Data.Version)
 	}
 }
 
-func TestGetSingleRelease_byRefWithoutBranch(t *testing.T) {
+func TestGetRelease_byRefWithoutBranch(t *testing.T) {
 	setupTestDB(t)
 	repoURL := "https://github.com/test/singlepfx"
 	hash := "5e1f9f123456"
@@ -415,14 +415,14 @@ func TestGetSingleRelease_byRefWithoutBranch(t *testing.T) {
 	insertReleaseTestCommit(t, repoURL, hash)
 	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Tag: "v5.0.0"})
 
-	res := GetSingleRelease(gitmsg.Workspace{}, protocol.CreateRef(protocol.RefTypeCommit, hash, protocol.RepoID(repoURL), ""))
+	res := GetRelease(gitmsg.Workspace{}, protocol.CreateRef(protocol.RefTypeCommit, hash, protocol.RepoID(repoURL), ""))
 	if !res.Success {
-		t.Fatalf("GetSingleRelease() failed: %s", res.Error.Message)
+		t.Fatalf("GetRelease() failed: %s", res.Error.Message)
 	}
 }
 
-// TestGetSingleRelease_ambiguousPrefix refuses a prefix that two releases share, unless a tag matches the ref.
-func TestGetSingleRelease_ambiguousPrefix(t *testing.T) {
+// TestGetRelease_ambiguousPrefix refuses a prefix that two releases share, unless a tag matches the ref.
+func TestGetRelease_ambiguousPrefix(t *testing.T) {
 	setupTestDB(t)
 	repoURL := "https://example.com/test/ambiguous"
 	hashes := []string{"a1b2c3d4e5f6", "a1f6e5d4c3b2"}
@@ -432,9 +432,9 @@ func TestGetSingleRelease_ambiguousPrefix(t *testing.T) {
 			t.Fatalf("InsertReleaseItem() error = %v", err)
 		}
 	}
-	res := GetSingleRelease(gitmsg.Workspace{}, "a1")
+	res := GetRelease(gitmsg.Workspace{}, "a1")
 	if res.Success || res.Error.Code != "NOT_FOUND" {
-		t.Fatalf("GetSingleRelease() of an ambiguous prefix = %+v, want NOT_FOUND", res)
+		t.Fatalf("GetRelease() of an ambiguous prefix = %+v, want NOT_FOUND", res)
 	}
 	for _, hash := range hashes {
 		if !strings.Contains(res.Error.Message, hash) {
@@ -445,16 +445,16 @@ func TestGetSingleRelease_ambiguousPrefix(t *testing.T) {
 	if err := InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: "c0c0c0c0c0c0", Branch: releaseTestBranch, Tag: "a1"}); err != nil {
 		t.Fatalf("InsertReleaseItem() error = %v", err)
 	}
-	if got := GetSingleRelease(gitmsg.Workspace{}, "a1"); !got.Success || got.Data.Tag != "a1" {
-		t.Errorf("GetSingleRelease() of a tag that is also an ambiguous prefix = %+v, want tag a1", got)
+	if got := GetRelease(gitmsg.Workspace{}, "a1"); !got.Success || got.Data.Tag != "a1" {
+		t.Errorf("GetRelease() of a tag that is also an ambiguous prefix = %+v, want tag a1", got)
 	}
 }
 
-func TestGetSingleRelease_notFound(t *testing.T) {
+func TestGetRelease_notFound(t *testing.T) {
 	setupTestDB(t)
-	res := GetSingleRelease(gitmsg.Workspace{}, "nonexistent")
+	res := GetRelease(gitmsg.Workspace{}, "nonexistent")
 	if res.Success {
-		t.Error("GetSingleRelease() should fail for non-existent release")
+		t.Error("GetRelease() should fail for non-existent release")
 	}
 	if res.Error.Code != "NOT_FOUND" {
 		t.Errorf("Error.Code = %q, want NOT_FOUND", res.Error.Code)
@@ -569,13 +569,13 @@ func TestSaveReleaseConfig_update(t *testing.T) {
 	}
 }
 
-func TestGetSingleRelease_queryError(t *testing.T) {
+func TestGetRelease_queryError(t *testing.T) {
 	cache.Reset()
 	t.Cleanup(func() {
 		cache.Reset()
 		cache.Open(testCacheDir)
 	})
-	res := GetSingleRelease(gitmsg.Workspace{}, "anything")
+	res := GetRelease(gitmsg.Workspace{}, "anything")
 	if res.Success {
 		t.Error("should fail when cache is not initialized")
 	}
@@ -829,8 +829,8 @@ func TestReleaseEdit_byTagOrVersion(t *testing.T) {
 	if res := RetractRelease(ws, "2.0.0"); !res.Success {
 		t.Errorf("RetractRelease(2.0.0) = %+v, want a retraction", res.Error)
 	}
-	if res := GetSingleRelease(ws, "v2.0.0"); res.Success {
-		t.Errorf("GetSingleRelease(v2.0.0) after the retraction = %+v, want none", res.Data)
+	if res := GetRelease(ws, "v2.0.0"); res.Success {
+		t.Errorf("GetRelease(v2.0.0) after the retraction = %+v, want none", res.Data)
 	}
 	if res := RetractRelease(ws, "3.0.0"); res.Success || res.Error.Code != "NOT_FOUND" {
 		t.Errorf("RetractRelease(3.0.0) of a followed repository = %+v, want NOT_FOUND", res)

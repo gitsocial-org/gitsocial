@@ -42,7 +42,7 @@ func TestMemoUpdate_writesNoOrigin(t *testing.T) {
 		if got := tipOrigin(t, repoDir, branch); got != nil {
 			t.Errorf("edit %d wrote the origin fields %+v, want none", n+1, got)
 		}
-		memo := GetSingleMemo(gitmsg.ReadWorkspace(workdir), created.Data.ID, nil).Data
+		memo := GetMemo(gitmsg.ReadWorkspace(workdir), created.Data.ID, nil).Data
 		if want := time.Date(2024, 2, 1, 0, 0, 0, 0, time.UTC); memo.Author.Name != "Mona" || memo.Author.Email != "mona@example.test" || !memo.Timestamp.Equal(want) {
 			t.Errorf("after edit %d the memo shows %+v at %s, want Mona at %s", n+1, memo.Author, memo.Timestamp, want)
 		}

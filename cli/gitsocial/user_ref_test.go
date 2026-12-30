@@ -117,7 +117,7 @@ func TestItemReaders_fullReferenceNamesItsRepository(t *testing.T) {
 		"issue":     string(pm.GetIssue(ws, ref("issue")).Data.Repository),
 		"milestone": string(pm.GetMilestone(ws, ref("milestone")).Data.Repository),
 		"sprint":    string(pm.GetSprint(ws, ref("sprint")).Data.Repository),
-		"release":   string(release.GetSingleRelease(ws, ref("release")).Data.Repository),
+		"release":   string(release.GetRelease(ws, ref("release")).Data.Repository),
 		"pr":        string(review.GetPR(ws, ref("pr")).Data.Repository),
 	}
 	for kind, repo := range got {

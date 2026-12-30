@@ -203,7 +203,7 @@ func (v *memoFormView) Activate(state *tuicore.State) tea.Cmd {
 		return nil
 	}
 	ws := gitmsg.ReadWorkspace(v.workdir)
-	res := memo.GetSingleMemo(ws, memoID, memo.ListInherits(ws))
+	res := memo.GetMemo(ws, memoID, memo.ListInherits(ws))
 	if !res.Success {
 		v.DetachForm()
 		return nil
