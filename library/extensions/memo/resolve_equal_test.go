@@ -41,14 +41,14 @@ type equalMemos struct {
 	Listed, Live, Expired []string
 }
 
-// readEqualMemos reads the memos of a repository through GetMemos with the expired ones, with none and with them alone.
+// readEqualMemos reads the memos of a repository through getMemos with the expired ones, with none and with them alone.
 func readEqualMemos(t *testing.T, repo string) equalMemos {
 	t.Helper()
-	read := func(q MemoQuery) []string {
+	read := func(q memoQuery) []string {
 		q.RepoURL, q.Branch = protocol.RepoID(repo), MemoBranch
-		res := GetMemos(gitmsg.Workspace{Today: equalToday}, q)
+		res := getMemos(gitmsg.Workspace{Today: equalToday}, q)
 		if !res.Success {
-			t.Fatalf("GetMemos(%+v) failed: %s", q, res.Error.Message)
+			t.Fatalf("getMemos(%+v) failed: %s", q, res.Error.Message)
 		}
 		out := make([]string, 0, len(res.Data))
 		for _, m := range res.Data {
@@ -57,7 +57,7 @@ func readEqualMemos(t *testing.T, repo string) equalMemos {
 		slices.Sort(out)
 		return out
 	}
-	return equalMemos{Listed: read(MemoQuery{IncludeExpired: true}), Live: read(MemoQuery{}), Expired: read(MemoQuery{OnlyExpired: true})}
+	return equalMemos{Listed: read(memoQuery{IncludeExpired: true}), Live: read(memoQuery{}), Expired: read(memoQuery{OnlyExpired: true})}
 }
 
 // resolveEqualMemos returns what resolve gives for the memos of the entries of a case.
@@ -81,7 +81,7 @@ func resolveEqualMemos(entries []resolve.Entry, repo string) equalMemos {
 	return out
 }
 
-// TestCacheEqualsResolve_memo: for each memo case of items.json, in each order of testutil.ArrivalOrders through the fetch path with the memo processors, GetMemos gives the memos of resolve.ItemType, and its expiry filter on a given date the memos that resolve.Expired names.
+// TestCacheEqualsResolve_memo: for each memo case of items.json, in each order of testutil.ArrivalOrders through the fetch path with the memo processors, getMemos gives the memos of resolve.ItemType, and its expiry filter on a given date the memos that resolve.Expired names.
 func TestCacheEqualsResolve_memo(t *testing.T) {
 	raw, err := os.ReadFile("../../core/resolve/testdata/corpus/items.json")
 	if err != nil {

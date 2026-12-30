@@ -181,7 +181,7 @@ func TestSyncAllTierReposToCache_syncsSessionRepo(t *testing.T) {
 	}
 
 	path, _ := SessionRepoPath(sessionID)
-	sessItems, err := GetMemoItems(gitmsg.Workspace{}, MemoQuery{RepoURL: LocalRepoURL(path), Branch: MemoBranch})
+	sessItems, err := getMemoItems(gitmsg.Workspace{}, memoQuery{RepoURL: LocalRepoURL(path), Branch: MemoBranch})
 	if err != nil || len(sessItems) == 0 {
 		t.Errorf("session memos not in cache after sweep (err %v, n=%d)", err, len(sessItems))
 	}

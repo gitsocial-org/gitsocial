@@ -50,8 +50,8 @@ const baseSelectFromView = `
 	FROM memo_items_resolved v
 `
 
-// MemoQuery configures GetMemos filtering.
-type MemoQuery struct {
+// memoQuery configures getMemos filtering.
+type memoQuery struct {
 	RepoURL            protocol.RepoID
 	Branch             string
 	PersonalURL        protocol.RepoID   // anchor for tier ordering (priority 1 — personal)
@@ -120,9 +120,9 @@ func memoRefGroups(ws gitmsg.Workspace, inheritedURLs []protocol.RepoID) [][]pro
 	return [][]protocol.RepoID{repoURLsForTier(ws, TierSession, personalURL, inheritedURLs, "", true), {personalURL}, {ws.RepoURL}, inheritedURLs}
 }
 
-// GetMemoItems queries memo items with the given filters, ordered by tier
+// getMemoItems queries memo items with the given filters, ordered by tier
 // priority then recency.
-func GetMemoItems(ws gitmsg.Workspace, q MemoQuery) ([]MemoItem, error) {
+func getMemoItems(ws gitmsg.Workspace, q memoQuery) ([]MemoItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]MemoItem, error) {
 		var args []interface{}
 		var where []string
@@ -293,9 +293,9 @@ func sessionDirPrefix() string {
 	return strings.TrimRight(dir, "/") + "/%"
 }
 
-// GetMemos returns memos matching the given query as a Result.
-func GetMemos(ws gitmsg.Workspace, q MemoQuery) Result[[]Memo] {
-	items, err := GetMemoItems(ws, q)
+// getMemos returns memos matching the given query as a Result.
+func getMemos(ws gitmsg.Workspace, q memoQuery) Result[[]Memo] {
+	items, err := getMemoItems(ws, q)
 	if err != nil {
 		return result.Err[[]Memo]("QUERY_FAILED", err.Error())
 	}

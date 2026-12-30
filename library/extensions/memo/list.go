@@ -30,7 +30,7 @@ func ListMemos(ws gitmsg.Workspace, opts ListOptions) Result[[]Memo] {
 	}
 	inheritedURLs := ListInherits(ws)
 
-	q := MemoQuery{
+	q := memoQuery{
 		PersonalURL:    personalURL,
 		InheritedURLs:  inheritedURLs,
 		Branch:         MemoBranch,
@@ -68,7 +68,7 @@ func ListMemos(ws gitmsg.Workspace, opts ListOptions) Result[[]Memo] {
 	// IncludeExternal && Tier == "": leave TierRepoURLs unset so every cached
 	// gitmsg/memo row surfaces alongside the local tiers.
 
-	return GetMemos(ws, q)
+	return getMemos(ws, q)
 }
 
 // defaultVisibleTierURLs returns the repo_url set for the default merge:

@@ -231,7 +231,7 @@ func sessionStats(ws gitmsg.Workspace, path string) (int, []SessionMemoSummary) 
 		return 0, nil
 	}
 	repoURL := LocalRepoURL(path)
-	items, err := GetMemoItems(ws, MemoQuery{
+	items, err := getMemoItems(ws, memoQuery{
 		RepoURL: repoURL,
 		Branch:  MemoBranch,
 	})

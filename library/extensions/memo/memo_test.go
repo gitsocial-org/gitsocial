@@ -644,9 +644,9 @@ func TestGCSession_clearsCacheRows(t *testing.T) {
 		t.Fatalf("SessionRepoPath: %v", err)
 	}
 	sessionRepoURL := LocalRepoURL(path)
-	preGC, err := GetMemoItems(gitmsg.Workspace{}, MemoQuery{RepoURL: sessionRepoURL})
+	preGC, err := getMemoItems(gitmsg.Workspace{}, memoQuery{RepoURL: sessionRepoURL})
 	if err != nil {
-		t.Fatalf("pre-gc GetMemoItems: %v", err)
+		t.Fatalf("pre-gc getMemoItems: %v", err)
 	}
 	if len(preGC) == 0 {
 		t.Fatal("session memo not in cache before GC")
@@ -656,9 +656,9 @@ func TestGCSession_clearsCacheRows(t *testing.T) {
 		t.Fatalf("GCSession: %s", gc.Error.Message)
 	}
 
-	postGC, err := GetMemoItems(gitmsg.Workspace{}, MemoQuery{RepoURL: sessionRepoURL})
+	postGC, err := getMemoItems(gitmsg.Workspace{}, memoQuery{RepoURL: sessionRepoURL})
 	if err != nil {
-		t.Fatalf("post-gc GetMemoItems: %v", err)
+		t.Fatalf("post-gc getMemoItems: %v", err)
 	}
 	if len(postGC) != 0 {
 		t.Errorf("memo_items rows for gc'd session still present: %d", len(postGC))
