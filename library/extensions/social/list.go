@@ -118,7 +118,7 @@ func AddRepositoryToList(ws gitmsg.Workspace, listID, typed, branch string, allB
 	// A clean member after an old one that the loop removed is the answer of a success.
 	rewritten := false
 	for _, repo := range data.Repositories {
-		if protocol.ParseRepositoryID(repo).Repository != identity {
+		if protocol.ParseMemberRef(repo).Repository != identity {
 			continue
 		}
 		part, _, _ := strings.Cut(repo, "#branch:")
@@ -133,7 +133,7 @@ func AddRepositoryToList(ws gitmsg.Workspace, listID, typed, branch string, allB
 		if err := gitmsg.RemoveListMember(ws.Dir, socialExtension, listID, repo); err != nil {
 			return failureWithDetails[string]("GIT_ERROR", "update list", err), false
 		}
-		branch, stripped, rewritten = protocol.ParseRepositoryID(repo).Branch, true, true
+		branch, stripped, rewritten = protocol.ParseMemberRef(repo).Branch, true, true
 		repoRef = string(clean) + "#branch:" + branch
 	}
 
@@ -157,11 +157,11 @@ func RemoveRepositoryFromList(ws gitmsg.Workspace, listID, typed string) Result[
 	}
 
 	// Any spelling removes the member: both sides compare as identities, and a branch in the argument picks that member.
-	target := protocol.ParseRepositoryID(typed)
+	target := protocol.ParseMemberRef(typed)
 	_, wantBranch, _ := strings.Cut(typed, "#branch:")
 	var foundRef string
 	for _, repo := range data.Repositories {
-		member := protocol.ParseRepositoryID(repo)
+		member := protocol.ParseMemberRef(repo)
 		if member.Repository == target.Repository && (wantBranch == "" || member.Branch == wantBranch) {
 			foundRef = repo
 			break

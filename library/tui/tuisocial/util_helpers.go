@@ -41,7 +41,7 @@ func getFollowStatus(text string, lists []social.List, followerSet map[protocol.
 func isRepoInAnyList(repoURL protocol.RepoID, lists []social.List) bool {
 	for _, list := range lists {
 		for _, repo := range list.Repositories {
-			id := protocol.ParseRepositoryID(repo)
+			id := protocol.ParseMemberRef(repo)
 			if id.Repository == repoURL {
 				return true
 			}
@@ -58,7 +58,7 @@ func getListNamesForRepo(repoURL protocol.RepoID, lists []social.List, excludeLi
 			continue
 		}
 		for _, repo := range list.Repositories {
-			id := protocol.ParseRepositoryID(repo)
+			id := protocol.ParseMemberRef(repo)
 			if id.Repository == repoURL {
 				names = append(names, list.Name)
 				break

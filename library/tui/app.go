@@ -1636,7 +1636,7 @@ func (m Model) fetchAddedRepo(member string) tea.Cmd {
 			return tuisocial.RepoFetchedAfterAddMsg{RepoURL: member, Err: fmt.Errorf("cache open: %w", err)}
 		}
 		// Parse repo URL to extract base URL and branch
-		id := protocol.ParseRepositoryID(member)
+		id := protocol.ParseMemberRef(member)
 		// Fetch complete history (regardless of what's already cached)
 		result := client.FetchRepository(gitmsg.ReadWorkspace(m.workdir), cacheDir, social.MemberAddress(member), id.Branch)
 		if !result.Success {

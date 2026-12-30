@@ -41,7 +41,7 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) (gitmsg.Wor
 			continue
 		}
 		for _, repoRef := range list.Repositories {
-			id := protocol.ParseRepositoryID(repoRef)
+			id := protocol.ParseMemberRef(repoRef)
 			if id.Repository == "" {
 				continue
 			}
@@ -90,7 +90,7 @@ func RepositoryAddress(ws gitmsg.Workspace, identity protocol.RepoID) protocol.A
 	if lists := GetLists(ws); lists.Success {
 		for _, list := range lists.Data {
 			for _, repoRef := range list.Repositories {
-				if protocol.ParseRepositoryID(repoRef).Repository == identity {
+				if protocol.ParseMemberRef(repoRef).Repository == identity {
 					return MemberAddress(repoRef)
 				}
 			}
@@ -167,7 +167,7 @@ func syncListsToCache(ws gitmsg.Workspace, lists []List) bool {
 	for _, list := range lists {
 		repos := make([]cache.ListRepository, 0, len(list.Repositories))
 		for _, repoRef := range list.Repositories {
-			id := protocol.ParseRepositoryID(repoRef)
+			id := protocol.ParseMemberRef(repoRef)
 			repos = append(repos, cache.ListRepository{ListID: list.ID, RepoURL: id.Repository, Branch: id.Branch, AddedAt: ws.Now})
 		}
 		cached = append(cached, cache.CachedList{ID: list.ID, Name: list.Name, Version: list.Version, CreatedAt: ws.Now, UpdatedAt: ws.Now, Repositories: repos})
@@ -197,7 +197,7 @@ func checkIfRepoFollowsWorkspace(ws gitmsg.Workspace, storageDir string, repoURL
 			continue
 		}
 		for _, repoRef := range data.Repositories {
-			id := protocol.ParseRepositoryID(repoRef)
+			id := protocol.ParseMemberRef(repoRef)
 			if id.Repository == ws.RepoURL {
 				followedAt, commitHash, found := gitmsg.FindListAdditionTime(storageDir, socialExtension, listName, ws.RepoURL)
 				if !found {
@@ -239,7 +239,7 @@ func storeExternalRepoLists(storageDir string, repoURL protocol.RepoID, cachedAt
 		commitHash, _ := git.ReadRef(storageDir, "refs/gitmsg/"+socialExtension+"/lists/"+listName)
 		repos := make([]cache.ListRepository, 0, len(data.Repositories))
 		for _, repoRef := range data.Repositories {
-			id := protocol.ParseRepositoryID(repoRef)
+			id := protocol.ParseMemberRef(repoRef)
 			repos = append(repos, cache.ListRepository{ListID: data.ID, RepoURL: id.Repository, Branch: id.Branch})
 		}
 		cached = append(cached, cache.ExternalRepoList{ListID: data.ID, Name: data.Name, Version: data.Version, CommitHash: commitHash, CachedAt: cachedAt, Repositories: repos})

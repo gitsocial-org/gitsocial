@@ -249,7 +249,7 @@ func (v *listReposView) activateSelected() tea.Cmd {
 	if len(v.repos) == 0 || v.cursor >= len(v.repos) {
 		return nil
 	}
-	id := protocol.ParseRepositoryID(v.repos[v.cursor])
+	id := protocol.ParseMemberRef(v.repos[v.cursor])
 	return func() tea.Msg {
 		return tuicore.NavigateMsg{
 			Location: tuicore.LocRepository(id.Repository, id.Branch),
@@ -293,7 +293,7 @@ func (v *listReposView) handleKey(msg tea.KeyPressMsg, _ *tuicore.State) tea.Cmd
 		}
 	case "enter":
 		if len(v.repos) > 0 && v.cursor < len(v.repos) {
-			id := protocol.ParseRepositoryID(v.repos[v.cursor])
+			id := protocol.ParseMemberRef(v.repos[v.cursor])
 			return func() tea.Msg {
 				return tuicore.NavigateMsg{
 					Location: tuicore.LocRepository(id.Repository, id.Branch),
@@ -399,7 +399,7 @@ func (v *listReposView) Render(state *tuicore.State) string {
 	} else {
 		for i, repo := range v.repos {
 			selected := i == v.cursor
-			id := protocol.ParseRepositoryID(repo)
+			id := protocol.ParseMemberRef(repo)
 			status := getFollowStatus(string(id.Repository), v.allLists, v.followerSet)
 			listNames := getListNamesForRepo(id.Repository, v.allLists, v.list.ID)
 			prefix := "  "

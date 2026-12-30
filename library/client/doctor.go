@@ -200,7 +200,7 @@ func checkRemotes(ws gitmsg.Workspace) []DoctorCheck {
 			removal = "gitsocial memo inherit remove"
 		}
 		for _, member := range list.Repositories {
-			id := protocol.ParseRepositoryID(member).Repository
+			id := protocol.ParseMemberRef(member).Repository
 			members[id] = true
 			add(id, "list "+list.ID, removal, string(social.MemberAddress(member)))
 		}

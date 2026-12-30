@@ -40,7 +40,7 @@ func getRepositoriesByList(ws gitmsg.Workspace, listID string) Result[[]Reposito
 
 	repos := make([]Repository, 0, len(data.Repositories))
 	for _, repoRef := range data.Repositories {
-		id := protocol.ParseRepositoryID(repoRef)
+		id := protocol.ParseMemberRef(repoRef)
 		url, branch := id.Repository, id.Branch
 		repo := Repository{
 			ID:     string(url),
@@ -72,7 +72,7 @@ func getAllRepositories(ws gitmsg.Workspace) Result[[]Repository] {
 	repoMap := make(map[string]*Repository)
 	for _, list := range listsResult.Data {
 		for _, repoRef := range list.Repositories {
-			id := protocol.ParseRepositoryID(repoRef)
+			id := protocol.ParseMemberRef(repoRef)
 			url, branch := id.Repository, id.Branch
 			if existing, ok := repoMap[string(url)]; ok {
 				existing.Lists = append(existing.Lists, list.ID)
@@ -135,7 +135,7 @@ func GetRelatedRepositories(ws gitmsg.Workspace, targetURL protocol.RepoID) Resu
 	repoBranch := make(map[protocol.RepoID]string)
 	for _, list := range listsResult.Data {
 		for _, repoRef := range list.Repositories {
-			id := protocol.ParseRepositoryID(repoRef)
+			id := protocol.ParseMemberRef(repoRef)
 			if id.Repository == "" {
 				continue
 			}

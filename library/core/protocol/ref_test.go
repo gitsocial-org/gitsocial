@@ -255,7 +255,7 @@ func TestCreateRef_ParseRef_Roundtrip(t *testing.T) {
 	}
 }
 
-func TestParseRepositoryID(t *testing.T) {
+func TestParseMemberRef(t *testing.T) {
 	tests := []struct {
 		name       string
 		input      string
@@ -290,7 +290,7 @@ func TestParseRepositoryID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := ParseRepositoryID(tt.input)
+			got := ParseMemberRef(tt.input)
 			if got.Repository != RepoID(tt.wantRepo) {
 				t.Errorf("Repository = %q, want %q", got.Repository, tt.wantRepo)
 			}

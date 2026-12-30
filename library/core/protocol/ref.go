@@ -226,23 +226,23 @@ func ResolveRefWithDefaults(refStr string, defaultRepoURL RepoID, defaultBranch 
 	return ResolvedRef{RepoURL: repoURL, Hash: parsed.Value, Branch: branch}
 }
 
-type RepositoryID struct {
+type MemberRef struct {
 	Repository RepoID
 	Branch     string
 }
 
-// ParseRepositoryID parses a repository identifier into URL and branch.
-func ParseRepositoryID(identifier string) RepositoryID {
+// ParseMemberRef parses a repository identifier into URL and branch.
+func ParseMemberRef(identifier string) MemberRef {
 	if strings.Contains(identifier, "#branch:") {
 		parts := strings.SplitN(identifier, "#branch:", 2)
 		if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
-			return RepositoryID{
+			return MemberRef{
 				Repository: NormalizeURL(parts[0]),
 				Branch:     parts[1],
 			}
 		}
 	}
-	return RepositoryID{
+	return MemberRef{
 		Repository: NormalizeURL(identifier),
 		Branch:     "main",
 	}
