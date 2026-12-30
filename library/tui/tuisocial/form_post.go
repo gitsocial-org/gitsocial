@@ -216,7 +216,7 @@ func (v *postFormView) Activate(state *tuicore.State) tea.Cmd {
 			return func() tea.Msg { return tuicore.NavigateMsg{Action: tuicore.NavBack} }
 		}
 		prefill = postFormData{
-			Body:   res.Data.CleanContent,
+			Body:   res.Data.Content,
 			Labels: append([]string(nil), res.Data.Labels...),
 		}
 	}

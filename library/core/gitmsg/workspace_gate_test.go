@@ -218,7 +218,6 @@ func fieldAllowed() map[string]string {
 		"library/core/site.ForkPull.Dir":              "the bare clone that holds the head of a fork pull request",
 		"library/core/site.sitePageList.Dir":          "the directory of a list page on the site",
 		"library/extensions/social.Display.UserEmail": "a key of the --json output of a post, empty in the CLI; the TUI sets it from the value of its load",
-		"library/extensions/social.Display.Workdir":   "a key of the --json output of a post, no longer written",
 	}
 }
 

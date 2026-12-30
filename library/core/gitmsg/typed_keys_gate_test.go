@@ -264,7 +264,6 @@ func keyStructsFrozen() []string {
 		"library/extensions/social.Display",
 		"library/extensions/social.LogEntry",
 		"library/extensions/social.Notification",
-		"library/extensions/social.Post",
 		"library/extensions/social.SocialItem",
 		"library/import.ImportPR",
 		"library/import.avatarAuthor",

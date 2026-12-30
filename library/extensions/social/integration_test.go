@@ -106,8 +106,8 @@ func TestPostCRUD(t *testing.T) {
 		if post.ID == "" {
 			t.Error("ID should not be empty")
 		}
-		if !post.IsWorkspacePost {
-			t.Error("IsWorkspacePost should be true")
+		if !post.Display.IsWorkspacePost {
+			t.Error("Display.IsWorkspacePost should be true")
 		}
 	})
 

@@ -29,17 +29,13 @@ type SocialItem struct {
 	ReplyToHash     string
 	ReplyToBranch   string
 	// Derived from core_commits via JOIN
-	Origin      *protocol.Origin
-	Branch      string
-	Content     string
-	AuthorName  string
-	AuthorEmail string
-	EditorName  string
-	EditorEmail string
-	// Latest edit commit's ref, whose marks identity.VerifiedItemBatch reads.
-	EditRepoURL      protocol.RepoID
-	EditHash         string
-	EditBranch       string
+	Origin           *protocol.Origin
+	Branch           string
+	Content          string
+	AuthorName       string
+	AuthorEmail      string
+	EditorName       string
+	EditorEmail      string
 	Timestamp        time.Time
 	EditOf           string
 	IsRetracted      bool
@@ -86,7 +82,6 @@ var baseSelectFromView = `
 	       v.is_virtual, v.is_retracted, v.has_edits,
 	       v.stale_since,
 	       v.editor_name, v.editor_email,
-	       v.edit_repo_url, v.edit_hash, v.edit_branch,
 	       COALESCE(v.labels, ''),
 	       COALESCE(v.action, ''),
 	       (sf.repo_url IS NOT NULL) as follows_workspace,
@@ -113,7 +108,6 @@ var baseDirectSelect = `
 	       c.has_edits,
 	       c.stale_since,
 	       c.resolved_editor_name, c.resolved_editor_email,
-	       c.resolved_edit_repo_url, c.resolved_edit_hash, c.resolved_edit_branch,
 	       COALESCE(c.labels, ''),
 	       COALESCE(c.action, ''),
 	       (sf.repo_url IS NOT NULL),
@@ -910,11 +904,10 @@ func scanResolvedRows(rows *sql.Rows) ([]SocialItem, error) {
 func scanResolvedRow(s cache.RowScanner, extra ...any) (*SocialItem, error) {
 	var item SocialItem
 	var ts, message, originalMessage, staleSince, editorName, editorEmail sql.NullString
-	var editRepoURL, replyToRepoURL sql.Null[protocol.RepoID]
-	var editHash, editBranch sql.NullString
+	var replyToRepoURL sql.Null[protocol.RepoID]
 	var labelsStr, originalHash, originalBranch, replyToHash, replyToBranch, editOf sql.NullString
 	var isVirtual, isRetracted, hasEdits, followsWorkspace, hasProposed int
-	dest := append(make([]any, 0, 32+len(extra)),
+	dest := append(make([]any, 0, 29+len(extra)),
 		&item.RepoURL, &item.Hash, &item.Branch,
 		&item.AuthorName, &item.AuthorEmail, &message, &originalMessage, &ts,
 		&item.Type,
@@ -923,7 +916,6 @@ func scanResolvedRow(s cache.RowScanner, extra ...any) (*SocialItem, error) {
 		&editOf, &item.Comments, &item.Reposts, &item.Quotes,
 		&isVirtual, &isRetracted, &hasEdits, &staleSince,
 		&editorName, &editorEmail,
-		&editRepoURL, &editHash, &editBranch,
 		&labelsStr,
 		&item.Action,
 		&followsWorkspace, &hasProposed,
@@ -951,9 +943,6 @@ func scanResolvedRow(s cache.RowScanner, extra ...any) (*SocialItem, error) {
 	}
 	item.EditorName = editorName.String
 	item.EditorEmail = editorEmail.String
-	item.EditRepoURL = editRepoURL.V
-	item.EditHash = editHash.String
-	item.EditBranch = editBranch.String
 	item.IsVirtual = isVirtual == 1
 	item.IsRetracted = isRetracted == 1
 	item.IsEdited = hasEdits == 1
@@ -1001,15 +990,11 @@ func SocialItemToPost(item SocialItem) Post {
 		Timestamp:         item.Timestamp,
 		Content:           content,
 		Type:              postType,
-		CleanContent:      content,
 		OriginalPostID:    originalPostID,
 		ParentCommentID:   parentCommentID,
 		EditOf:            item.EditOf,
 		EditorName:        item.EditorName,
 		EditorEmail:       item.EditorEmail,
-		EditRepoURL:       item.EditRepoURL,
-		EditHash:          item.EditHash,
-		EditBranch:        item.EditBranch,
 		IsRetracted:       item.IsRetracted,
 		IsProposal:        item.IsProposal,
 		HistoryNumber:     item.HistoryNumber,

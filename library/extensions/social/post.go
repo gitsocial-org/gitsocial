@@ -161,17 +161,15 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 	labels, origin := storedLabelsAndOrigin(stored)
 
 	return success(Post{
-		ID:              protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
-		Repository:      repoURL,
-		Branch:          branch,
-		Author:          author,
-		Timestamp:       authorTime,
-		Content:         content,
-		Type:            PostTypePost,
-		CleanContent:    content,
-		Labels:          labels,
-		Origin:          origin,
-		IsWorkspacePost: true,
+		ID:         protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
+		Repository: repoURL,
+		Branch:     branch,
+		Author:     author,
+		Timestamp:  authorTime,
+		Content:    content,
+		Type:       PostTypePost,
+		Labels:     labels,
+		Origin:     origin,
 		Display: Display{
 			CommitHash:      hash,
 			IsWorkspacePost: true,

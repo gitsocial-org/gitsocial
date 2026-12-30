@@ -50,27 +50,21 @@ type Display struct {
 	Badge            string
 	UserEmail        string // Current user's email for own-post detection in rendering
 	ShowEmail        bool   // Whether to show email in card header
-	Workdir          string // a key of the --json output of a post, no longer written
 }
 
 type Post struct {
-	ID              string
-	Repository      protocol.RepoID
-	Branch          string
-	Author          resolve.Author
-	Timestamp       time.Time
-	Content         string
-	Type            PostType
-	CleanContent    string
-	OriginalPostID  string
-	ParentCommentID string
-	EditOf          string
-	EditorName      string
-	EditorEmail     string
-	// Latest edit commit's ref, whose marks identity.VerifiedItemBatch reads.
-	EditRepoURL      protocol.RepoID
-	EditHash         string
-	EditBranch       string
+	ID               string
+	Repository       protocol.RepoID
+	Branch           string
+	Author           resolve.Author
+	Timestamp        time.Time
+	Content          string
+	Type             PostType
+	OriginalPostID   string
+	ParentCommentID  string
+	EditOf           string
+	EditorName       string
+	EditorEmail      string
 	IsRetracted      bool
 	IsProposal       bool   // in a history, an edit of another repository than that of the item
 	HistoryNumber    int    `json:",omitempty"` // in a history, the number of resolve.HistoryLabels
@@ -79,10 +73,8 @@ type Post struct {
 	HasProposedEdits bool
 	Depth            int
 	Interactions     Interactions
-	Remote           string
 	IsVirtual        bool
 	IsStale          bool
-	IsWorkspacePost  bool
 	Display          Display
 	// OriginalExtension and OriginalType come from the GitMsg-Ref, for cross-extension navigation.
 	OriginalExtension string

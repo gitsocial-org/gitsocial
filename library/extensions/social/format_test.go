@@ -402,15 +402,28 @@ func TestFormatLogs(t *testing.T) {
 	}
 }
 
-// TestPostJSON_keepsTheDisplayKeys checks that the --json output of a post keeps the keys UserEmail and Workdir of its display, as main gives them.
-func TestPostJSON_keepsTheDisplayKeys(t *testing.T) {
+// TestPostJSON_hasNoDeadKeys checks that the --json output of a post has no key that no reader has: the copy of its text, the workspace mark outside the display, the remote, the edit key and the directory of the display; the display keeps UserEmail and IsWorkspacePost.
+func TestPostJSON_hasNoDeadKeys(t *testing.T) {
 	data, err := json.Marshal(Post{})
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}
-	for _, key := range []string{`"UserEmail":""`, `"Workdir":""`} {
-		if !strings.Contains(string(data), key) {
-			t.Errorf("JSON of a post = %s, want the display key %s", data, key)
+	var post map[string]any
+	if err := json.Unmarshal(data, &post); err != nil {
+		t.Fatalf("Unmarshal() error = %v", err)
+	}
+	for _, key := range []string{"CleanContent", "IsWorkspacePost", "Remote", "EditRepoURL", "EditHash", "EditBranch"} {
+		if _, ok := post[key]; ok {
+			t.Errorf("JSON of a post has the key %s, want none", key)
+		}
+	}
+	display, _ := post["Display"].(map[string]any)
+	if _, ok := display["Workdir"]; ok {
+		t.Errorf("JSON of the display of a post has the key Workdir, want none")
+	}
+	for _, key := range []string{"UserEmail", "IsWorkspacePost"} {
+		if _, ok := display[key]; !ok {
+			t.Errorf("JSON of the display of a post = %v, want the key %s", display, key)
 		}
 	}
 }
