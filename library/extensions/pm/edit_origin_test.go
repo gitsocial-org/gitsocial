@@ -21,8 +21,8 @@ type shownItem struct {
 	origin *protocol.Origin
 }
 
-// TestPMUpdate_writesNoOrigin: two local edits of an imported issue, milestone and sprint write no origin field, and the item keeps its shown author, time and origin.
-func TestPMUpdate_writesNoOrigin(t *testing.T) {
+// TestPMEdit_writesNoOrigin: two local edits of an imported issue, milestone and sprint write no origin field, and the item keeps its shown author, time and origin.
+func TestPMEdit_writesNoOrigin(t *testing.T) {
 	start, end := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2024, 1, 14, 0, 0, 0, 0, time.UTC)
 	for _, kind := range []struct {
 		name   string

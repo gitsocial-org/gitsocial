@@ -20,8 +20,8 @@ func tipOrigin(t *testing.T, dir, branch string) *protocol.Origin {
 	return protocol.ExtractOrigin(&msg.Header)
 }
 
-// TestReleaseUpdate_writesNoOrigin: two local edits of an imported release write no origin field, and the release keeps its shown author, time and origin.
-func TestReleaseUpdate_writesNoOrigin(t *testing.T) {
+// TestReleaseEdit_writesNoOrigin: two local edits of an imported release write no origin field, and the release keeps its shown author, time and origin.
+func TestReleaseEdit_writesNoOrigin(t *testing.T) {
 	setupTestDB(t)
 	workdir := initTestRepo(t)
 	origin := protocol.Origin{AuthorEmail: "rita@example.test", AuthorName: "Rita", Platform: "github", Time: "2024-03-01T00:00:00Z", URL: "https://forge.example.test/o/r/releases/tag/v1.0.0"}

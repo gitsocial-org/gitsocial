@@ -26,8 +26,8 @@ func tipOrigin(t *testing.T, dir, branch string) *protocol.Origin {
 	return protocol.ExtractOrigin(&msg.Header)
 }
 
-// TestReviewUpdate_writesNoOrigin: two local edits of an imported pull request write no origin field, and the pull request keeps its shown author, time and origin.
-func TestReviewUpdate_writesNoOrigin(t *testing.T) {
+// TestReviewEdit_writesNoOrigin: two local edits of an imported pull request write no origin field, and the pull request keeps its shown author, time and origin.
+func TestReviewEdit_writesNoOrigin(t *testing.T) {
 	setupTestDB(t)
 	dir, _ := pushedFeatureRepo(t)
 	created := CreatePR(gitmsg.ReadWorkspace(dir), "Add feature", "", CreatePROptions{Base: "main", Head: "feature", Origin: &importedPROrigin})

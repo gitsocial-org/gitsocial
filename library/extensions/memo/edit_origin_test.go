@@ -20,8 +20,8 @@ func tipOrigin(t *testing.T, dir, branch string) *protocol.Origin {
 	return protocol.ExtractOrigin(&msg.Header)
 }
 
-// TestMemoUpdate_writesNoOrigin: two local edits of an imported memo write no origin field, the memo keeps its shown author, time and origin, and a promote, which writes a new first version, keeps the origin fields.
-func TestMemoUpdate_writesNoOrigin(t *testing.T) {
+// TestMemoEdit_writesNoOrigin: two local edits of an imported memo write no origin field, the memo keeps its shown author, time and origin, and a promote, which writes a new first version, keeps the origin fields.
+func TestMemoEdit_writesNoOrigin(t *testing.T) {
 	setupTestDB(t)
 	freshHome(t)
 	workdir := initTestRepo(t)
