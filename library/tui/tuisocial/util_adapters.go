@@ -586,7 +586,7 @@ func makeGetNotificationsFunc(showEmailFn func() bool) tuicore.GetNotificationsF
 					items = append(items, item)
 					meta = append(meta, tuicore.NotificationMeta{
 						RepoURL:   n.ActorRepo,
-						Hash:      sn.CommitHash,
+						Hash:      sn.Hash,
 						Branch:    sn.Branch,
 						Type:      n.Type,
 						ActorRepo: n.ActorRepo,

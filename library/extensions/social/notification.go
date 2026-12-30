@@ -229,15 +229,15 @@ func getFollowNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notificatio
 				authorName = protocol.GetFullDisplayName(string(repoURL))
 			}
 			notifications = append(notifications, Notification{
-				ID:         string(repoURL + "#follow"),
-				Type:       NotificationTypeFollow,
-				ActorRepo:  repoURL,
-				Branch:     branch,
-				ListID:     listID,
-				CommitHash: commitHash,
-				Actor:      resolve.Author{Name: authorName, Email: authorEmail},
-				Timestamp:  ts,
-				IsRead:     isRead == 1,
+				ID:        string(repoURL + "#follow"),
+				Type:      NotificationTypeFollow,
+				ActorRepo: repoURL,
+				Branch:    branch,
+				ListID:    listID,
+				Hash:      commitHash,
+				Actor:     resolve.Author{Name: authorName, Email: authorEmail},
+				Timestamp: ts,
+				IsRead:    isRead == 1,
 			})
 		}
 		return notifications, rows.Err()

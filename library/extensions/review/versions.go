@@ -23,7 +23,7 @@ import (
 type PRVersion struct {
 	Number      int               `json:"number,omitempty"` // the version number from 1; none for a proposal
 	Label       string            `json:"label"`
-	CommitHash  string            `json:"commit_hash"`
+	Hash        string            `json:"commit_hash"`
 	RepoURL     protocol.RepoID   `json:"repo_url"`
 	Branch      string            `json:"branch"`
 	AuthorName  string            `json:"author_name"`
@@ -120,7 +120,7 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 		v := PRVersion{
 			Number:      label.Number,
 			Label:       label.Label,
-			CommitHash:  r.Hash,
+			Hash:        r.Hash,
 			RepoURL:     r.RepoURL,
 			Branch:      r.Branch,
 			AuthorName:  r.AuthorName,
@@ -189,7 +189,7 @@ func versionRow(versions []PRVersion, value string) (PRVersion, *result.Error) {
 	prefix = prefix[:min(len(prefix), 12)]
 	var rows []PRVersion
 	for _, v := range versions {
-		if strings.HasPrefix(v.CommitHash, prefix) {
+		if strings.HasPrefix(v.Hash, prefix) {
 			rows = append(rows, v)
 		}
 	}
@@ -323,7 +323,7 @@ func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionA
 
 // countsForReview reports whether a review can be of the version: a version of the owner, or an accepted proposal.
 func countsForReview(v PRVersion) bool {
-	return !v.IsProposal || cache.ProposalState(protocol.CommitKey{RepoURL: v.RepoURL, Hash: v.CommitHash}) == cache.ProposalAccepted
+	return !v.IsProposal || cache.ProposalState(protocol.CommitKey{RepoURL: v.RepoURL, Hash: v.Hash}) == cache.ProposalAccepted
 }
 
 // currentVersionOf returns the index of the last version that a review can be of, so a pending or declined proposal is never the current version.

@@ -20,7 +20,7 @@ func TestMessageVersionItem_rowOfTheCache(t *testing.T) {
 	}
 	key := protocol.CommitKey{RepoURL: repo, Hash: hash}
 	for branch, want := range map[string]string{"gitmsg/social": "gitmsg/social", "": "gitmsg/social"} {
-		item := MessageVersionItem{Version: VersionOnItsRow(gitmsg.MessageVersion{RepoURL: repo, CommitHash: hash, Branch: branch})}
+		item := MessageVersionItem{Version: VersionOnItsRow(gitmsg.MessageVersion{RepoURL: repo, Hash: hash, Branch: branch})}
 		if got := item.Row(); got != (cache.RowKey{CommitKey: key, Branch: want}) {
 			t.Errorf("Row() of a version under %q = %+v, want the row under %s", branch, got, want)
 		}

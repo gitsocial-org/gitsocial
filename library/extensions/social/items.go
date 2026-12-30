@@ -806,7 +806,7 @@ func getEditHistory(ws gitmsg.Workspace, key protocol.CommitKey) ([]SocialItem, 
 		replyTo := parseSocialRefField(v.Fields["reply-to"], v.RepoURL, v.Branch)
 		items = append(items, SocialItem{
 			RepoURL:         v.RepoURL,
-			Hash:            v.CommitHash,
+			Hash:            v.Hash,
 			Branch:          v.Branch,
 			Type:            v.Type,
 			Content:         v.Content,

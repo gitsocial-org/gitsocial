@@ -20,7 +20,7 @@ func (m messageVersion) RenderDetail(int) string { return m.Version.Content }
 func TestVersionLabel_proposal(t *testing.T) {
 	owner, fork := protocol.RepoID("https://example.invalid/owner/repo"), protocol.RepoID("https://example.invalid/fork/repo")
 	row := func(hash string, repo protocol.RepoID, editOf string) gitmsg.MessageVersion {
-		return gitmsg.MessageVersion{ID: string(repo) + "#commit:" + hash + "@gitmsg/pm", CommitHash: hash, RepoURL: repo, IsProposal: repo != owner, Branch: "gitmsg/pm", AuthorName: "A", Timestamp: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Content: hash, EditOf: editOf}
+		return gitmsg.MessageVersion{ID: string(repo) + "#commit:" + hash + "@gitmsg/pm", Hash: hash, RepoURL: repo, IsProposal: repo != owner, Branch: "gitmsg/pm", AuthorName: "A", Timestamp: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Content: hash, EditOf: editOf}
 	}
 	edit := "#commit:aaaaaaaaaaaa@gitmsg/pm"
 	rows := []gitmsg.MessageVersion{row("dddddddddddd", fork, edit), row("cccccccccccc", owner, edit), row("bbbbbbbbbbbb", fork, edit), row("aaaaaaaaaaaa", owner, "")}

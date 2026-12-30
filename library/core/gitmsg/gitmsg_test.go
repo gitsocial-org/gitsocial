@@ -789,10 +789,10 @@ func TestFormatHistory_single(t *testing.T) {
 	t.Parallel()
 	versions := []MessageVersion{
 		{
-			CommitHash: "aabbccdd1234",
-			Branch:     "main",
-			Timestamp:  time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
-			Content:    "Hello world",
+			Hash:      "aabbccdd1234",
+			Branch:    "main",
+			Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
+			Content:   "Hello world",
 		},
 	}
 
@@ -809,17 +809,17 @@ func TestFormatHistory_multiple(t *testing.T) {
 	t.Parallel()
 	versions := []MessageVersion{
 		{
-			CommitHash: "edit12345678",
-			Branch:     "main",
-			Timestamp:  time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC),
-			Content:    "Edited content",
-			EditOf:     "#commit:aabbccdd1234@main",
+			Hash:      "edit12345678",
+			Branch:    "main",
+			Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC),
+			Content:   "Edited content",
+			EditOf:    "#commit:aabbccdd1234@main",
 		},
 		{
-			CommitHash: "aabbccdd1234",
-			Branch:     "main",
-			Timestamp:  time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
-			Content:    "Original content",
+			Hash:      "aabbccdd1234",
+			Branch:    "main",
+			Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
+			Content:   "Original content",
 		},
 	}
 
@@ -833,7 +833,7 @@ func TestFormatHistory_retracted(t *testing.T) {
 	t.Parallel()
 	versions := []MessageVersion{
 		{
-			CommitHash:  "aabbccdd1234",
+			Hash:        "aabbccdd1234",
 			Branch:      "main",
 			Timestamp:   time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 			Content:     "Deleted content",
@@ -851,10 +851,10 @@ func TestFormatHistory_longHash(t *testing.T) {
 	t.Parallel()
 	versions := []MessageVersion{
 		{
-			CommitHash: "aabbccdd1234567890",
-			Branch:     "main",
-			Timestamp:  time.Now(),
-			Content:    "Content",
+			Hash:      "aabbccdd1234567890",
+			Branch:    "main",
+			Timestamp: time.Now(),
+			Content:   "Content",
 		},
 	}
 
@@ -867,9 +867,9 @@ func TestFormatHistory_longHash(t *testing.T) {
 func TestFormatHistory_threeVersions(t *testing.T) {
 	t.Parallel()
 	versions := []MessageVersion{
-		{CommitHash: "cccccccccccc", Branch: "main", Timestamp: time.Now(), Content: "V3", EditOf: "ref"},
-		{CommitHash: "bbbbbbbbbbbb", Branch: "main", Timestamp: time.Now().Add(-time.Hour), Content: "V2", EditOf: "ref"},
-		{CommitHash: "aaaaaaaaaaaa", Branch: "main", Timestamp: time.Now().Add(-2 * time.Hour), Content: "V1"},
+		{Hash: "cccccccccccc", Branch: "main", Timestamp: time.Now(), Content: "V3", EditOf: "ref"},
+		{Hash: "bbbbbbbbbbbb", Branch: "main", Timestamp: time.Now().Add(-time.Hour), Content: "V2", EditOf: "ref"},
+		{Hash: "aaaaaaaaaaaa", Branch: "main", Timestamp: time.Now().Add(-2 * time.Hour), Content: "V1"},
 	}
 
 	result := FormatHistory(versions)
@@ -884,10 +884,10 @@ func TestFormatHistory_proposal(t *testing.T) {
 	owner, fork := protocol.RepoID("https://example.invalid/owner/repo"), protocol.RepoID("https://example.invalid/fork/repo")
 	at := func(h int) time.Time { return time.Date(2026, 1, 1, h, 0, 0, 0, time.UTC) }
 	versions := []MessageVersion{
-		{CommitHash: "dddddddddddd", Branch: "gitmsg/pm", RepoURL: fork, IsProposal: true, Timestamp: at(4), Content: "P2", EditOf: string(owner) + "#commit:aaaaaaaaaaaa@gitmsg/pm"},
-		{CommitHash: "cccccccccccc", Branch: "gitmsg/pm", RepoURL: owner, Timestamp: at(3), Content: "V2", EditOf: "#commit:aaaaaaaaaaaa@gitmsg/pm"},
-		{CommitHash: "bbbbbbbbbbbb", Branch: "gitmsg/pm", RepoURL: fork, IsProposal: true, Timestamp: at(2), Content: "P1", EditOf: string(owner) + "#commit:aaaaaaaaaaaa@gitmsg/pm"},
-		{CommitHash: "aaaaaaaaaaaa", Branch: "gitmsg/pm", RepoURL: owner, Timestamp: at(1), Content: "V1"},
+		{Hash: "dddddddddddd", Branch: "gitmsg/pm", RepoURL: fork, IsProposal: true, Timestamp: at(4), Content: "P2", EditOf: string(owner) + "#commit:aaaaaaaaaaaa@gitmsg/pm"},
+		{Hash: "cccccccccccc", Branch: "gitmsg/pm", RepoURL: owner, Timestamp: at(3), Content: "V2", EditOf: "#commit:aaaaaaaaaaaa@gitmsg/pm"},
+		{Hash: "bbbbbbbbbbbb", Branch: "gitmsg/pm", RepoURL: fork, IsProposal: true, Timestamp: at(2), Content: "P1", EditOf: string(owner) + "#commit:aaaaaaaaaaaa@gitmsg/pm"},
+		{Hash: "aaaaaaaaaaaa", Branch: "gitmsg/pm", RepoURL: owner, Timestamp: at(1), Content: "V1"},
 	}
 	for i, label := range resolve.HistoryLabels([]bool{true, false, true, false}, true) {
 		versions[i].Number, versions[i].Label = label.Number, label.Label
@@ -1362,9 +1362,9 @@ func TestGetHistory_orderAndFixedFields(t *testing.T) {
 		}
 		got := make([]string, 0, len(versions))
 		for _, v := range versions {
-			got = append(got, v.CommitHash)
+			got = append(got, v.Hash)
 			if v.Type != "post" || v.Fields["type"] != "post" {
-				t.Errorf("reverse=%v: version %s has type %q, field %q, want post", reverse, v.CommitHash, v.Type, v.Fields["type"])
+				t.Errorf("reverse=%v: version %s has type %q, field %q, want post", reverse, v.Hash, v.Type, v.Fields["type"])
 			}
 		}
 		if strings.Join(got, ",") != strings.Join(want, ",") {

@@ -20,7 +20,7 @@ func TestHistoryDiff_proposalAgainstTheBaseline(t *testing.T) {
 		if name == "v1" {
 			editOf = ""
 		}
-		return messageVersion{MessageVersionItem{Version: gitmsg.MessageVersion{ID: name, RepoURL: repo, IsProposal: repo == fork, CommitHash: name, Branch: "gitmsg/pm", Timestamp: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), EditOf: editOf}}}
+		return messageVersion{MessageVersionItem{Version: gitmsg.MessageVersion{ID: name, RepoURL: repo, IsProposal: repo == fork, Hash: name, Branch: "gitmsg/pm", Timestamp: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), EditOf: editOf}}}
 	}
 	cases := []struct {
 		name string

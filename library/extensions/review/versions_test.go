@@ -238,14 +238,14 @@ func TestComparePRVersions_namesARow(t *testing.T) {
 		{"proposal", result.InvalidArgument, ""},
 	} {
 		res := ComparePRVersions(ws, t.TempDir(), prID, row.value, "2")
-		got, text := res.Data.From.CommitHash, ""
+		got, text := res.Data.From.Hash, ""
 		if !res.Success {
 			got, text = res.Error.Code, res.Error.Message
 		}
 		if got != row.want || !strings.Contains(text, row.text) {
 			t.Errorf("ComparePRVersions(%q) = %s %q, want %s with %q", row.value, got, text, row.want, row.text)
 		}
-		if res.Success && (res.Data.To.CommitHash != "0e9900000001" || res.Data.RangeDiff != "") {
+		if res.Success && (res.Data.To.Hash != "0e9900000001" || res.Data.RangeDiff != "") {
 			t.Errorf("ComparePRVersions(%q) to = %+v, want version 2 with no range-diff", row.value, res.Data)
 		}
 	}

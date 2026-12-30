@@ -501,15 +501,15 @@ func draftReadyNotif(ws gitmsg.Workspace, pr PullRequest, edit PRVersion, unread
 	if resolve.PersonKey(actorEmail) == userKey {
 		return notifications.Notification{}, false
 	}
-	isRead := isNotificationRead(edit.RepoURL, edit.CommitHash)
+	isRead := isNotificationRead(edit.RepoURL, edit.Hash)
 	if unreadOnly && isRead {
 		return notifications.Notification{}, false
 	}
 	rn := ReviewNotification{
-		ID:          protocol.CreateRef(protocol.RefTypeCommit, edit.CommitHash, edit.RepoURL, edit.Branch),
+		ID:          protocol.CreateRef(protocol.RefTypeCommit, edit.Hash, edit.RepoURL, edit.Branch),
 		Type:        "pr-ready",
 		RepoURL:     edit.RepoURL,
-		Hash:        edit.CommitHash,
+		Hash:        edit.Hash,
 		Branch:      edit.Branch,
 		PRSubject:   pr.Subject,
 		PullRequest: pullRequestRef(protocol.ResolvedRef{RepoURL: pr.Repository, Hash: protocol.ParseRef(pr.ID).Value, Branch: pr.Branch}),
@@ -520,7 +520,7 @@ func draftReadyNotif(ws gitmsg.Workspace, pr PullRequest, edit PRVersion, unread
 	}
 	return notifications.Notification{
 		RepoURL:   edit.RepoURL,
-		Hash:      edit.CommitHash,
+		Hash:      edit.Hash,
 		Branch:    edit.Branch,
 		Type:      "pr-ready",
 		Source:    "review",

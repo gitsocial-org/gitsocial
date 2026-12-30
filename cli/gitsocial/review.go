@@ -699,8 +699,8 @@ the diff is of the last two versions. With --json, from and to are the
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, map[string]interface{}{
-					"from":       result.Data.From.CommitHash,
-					"to":         result.Data.To.CommitHash,
+					"from":       result.Data.From.Hash,
+					"to":         result.Data.To.Hash,
 					"range_diff": result.Data.RangeDiff,
 				})
 			} else {

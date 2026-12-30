@@ -169,17 +169,17 @@ const (
 )
 
 type Notification struct {
-	ID         string
-	Type       NotificationType
-	Item       *Post
-	TargetID   string
-	Actor      resolve.Author
-	ActorRepo  protocol.RepoID
-	Branch     string
-	ListID     string
-	CommitHash string
-	Timestamp  time.Time
-	IsRead     bool
+	ID        string
+	Type      NotificationType
+	Item      *Post
+	TargetID  string
+	Actor     resolve.Author
+	ActorRepo protocol.RepoID
+	Branch    string
+	ListID    string
+	Hash      string
+	Timestamp time.Time
+	IsRead    bool
 	// OriginalSubject is the first line of the original of a comment, repost or quote, "" when the original is not in the cache.
 	OriginalSubject string
 }

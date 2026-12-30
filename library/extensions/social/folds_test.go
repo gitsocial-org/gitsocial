@@ -86,3 +86,18 @@ func TestFetch_keepsTheOptionsOfItsCaller(t *testing.T) {
 		t.Errorf("Parallel of the caller after a fetch = %d, want 0 as given", opts.Parallel)
 	}
 }
+
+// TestNotificationJSON_hashKey: the JSON of a social notification has the hash of its commit under the key Hash, and no key CommitHash at its top level.
+func TestNotificationJSON_hashKey(t *testing.T) {
+	data, err := json.Marshal(Notification{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]any
+	if err := json.Unmarshal(data, &keys); err != nil {
+		t.Fatal(err)
+	}
+	if _, old := keys["CommitHash"]; old || keys["Hash"] != "" {
+		t.Errorf("JSON of a social notification = %s, want the key Hash and no key CommitHash", data)
+	}
+}

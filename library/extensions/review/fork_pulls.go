@@ -126,7 +126,7 @@ func OpenForkPulls(ws gitmsg.Workspace, cacheDir string) ([]site.ForkPull, error
 		}
 		commits := make([]string, len(versions.Data))
 		for i, v := range versions.Data {
-			commits[i] = v.CommitHash
+			commits[i] = v.Hash
 		}
 		head := ""
 		if branch := forkHeadBranch(pr); branch != "" {

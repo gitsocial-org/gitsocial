@@ -48,7 +48,7 @@ func (v MessageVersionItem) AuthorDisplay(showEmail bool) string {
 
 // Row returns the row of the version, as the load gave it.
 func (v MessageVersionItem) Row() cache.RowKey {
-	return cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: v.Version.RepoURL, Hash: v.Version.CommitHash}, Branch: v.Version.Branch}
+	return cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: v.Version.RepoURL, Hash: v.Version.Hash}, Branch: v.Version.Branch}
 }
 
 // VersionOnItsRow gives a version with no branch the branch of the live row of the cache; a load calls it, never a render.
@@ -56,7 +56,7 @@ func VersionOnItsRow(version gitmsg.MessageVersion) gitmsg.MessageVersion {
 	if version.Branch != "" {
 		return version
 	}
-	if row, ok, err := cache.LiveRow(protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash}); err == nil && ok {
+	if row, ok, err := cache.LiveRow(protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.Hash}); err == nil && ok {
 		version.Branch = row.Branch
 	}
 	return version
@@ -84,7 +84,7 @@ func (v MessageVersionItem) subject() string {
 
 // RenderListEntry renders a compact list entry for this version.
 func (v MessageVersionItem) RenderListEntry(number int, label string, selected bool, width int) string {
-	hash := v.Version.CommitHash
+	hash := v.Version.Hash
 	if len(hash) > 12 {
 		hash = hash[:12]
 	}
@@ -144,7 +144,7 @@ func LoadMessageHistory(ctx HistoryLoadContext, extBranch string, wrap func(Mess
 		items[i] = wrap(MessageVersionItem{
 			Version:   VersionOnItsRow(version),
 			ShowEmail: ctx.ShowEmail,
-			Proposal:  ProposalState(ctx.Owned, ctx.Workspace.RepoURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash}),
+			Proposal:  ProposalState(ctx.Owned, ctx.Workspace.RepoURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.Hash}),
 		})
 	}
 	return items, nil

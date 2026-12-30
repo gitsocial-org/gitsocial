@@ -27,7 +27,7 @@ type prVersionItem struct {
 // GetID returns the version's commit ref, matching the IDs the history-diff
 // loader emits via gitmsg.GetHistory so the diff route resolves the pair.
 func (v prVersionItem) GetID() string {
-	return protocol.CreateRef(protocol.RefTypeCommit, v.Version.CommitHash, v.Version.RepoURL, v.Version.Branch)
+	return protocol.CreateRef(protocol.RefTypeCommit, v.Version.Hash, v.Version.RepoURL, v.Version.Branch)
 }
 
 // GetTimestamp returns the version's creation time.
@@ -53,7 +53,7 @@ func (v prVersionItem) AuthorDisplay(showEmail bool) string {
 
 // Row returns the row of the version that review.GetPRVersions read, or the live row of the cache for a version with no branch.
 func (v prVersionItem) Row() cache.RowKey {
-	key := protocol.CommitKey{RepoURL: v.Version.RepoURL, Hash: v.Version.CommitHash}
+	key := protocol.CommitKey{RepoURL: v.Version.RepoURL, Hash: v.Version.Hash}
 	if v.Version.Branch == "" {
 		if row, ok, err := cache.LiveRow(key); err == nil && ok {
 			return row
@@ -150,7 +150,7 @@ func loadPRHistory(ctx tuicore.HistoryLoadContext) ([]tuicore.VersionItem, error
 		items[len(res.Data)-1-i] = prVersionItem{
 			Version:   version,
 			ShowEmail: ctx.ShowEmail,
-			Proposal:  tuicore.ProposalState(ctx.Owned, ctx.Workspace.RepoURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash})}
+			Proposal:  tuicore.ProposalState(ctx.Owned, ctx.Workspace.RepoURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.Hash})}
 	}
 	return items, nil
 }

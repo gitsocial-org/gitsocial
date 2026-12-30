@@ -29,7 +29,7 @@ func TestPostHistory_rowsCarryTheLabels(t *testing.T) {
 	got, want := make([]string, len(posts)), make([]string, len(versions))
 	for i := range posts {
 		got[i] = fmt.Sprintf("%s %d %s", posts[i].Display.CommitHash, posts[i].HistoryNumber, posts[i].HistoryLabel)
-		want[i] = fmt.Sprintf("%s %d %s", versions[i].CommitHash, versions[i].Number, versions[i].Label)
+		want[i] = fmt.Sprintf("%s %d %s", versions[i].Hash, versions[i].Number, versions[i].Label)
 	}
 	if strings.Join(got, ", ") != strings.Join(want, ", ") || want[0] != "dddddddddddd 2 current" {
 		t.Errorf("the post rows = %q, want the rows of the history %q", got, want)

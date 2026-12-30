@@ -15,7 +15,7 @@ import (
 
 type MessageVersion struct {
 	ID          string
-	CommitHash  string
+	Hash        string
 	Branch      string
 	RepoURL     protocol.RepoID
 	AuthorName  string
@@ -111,7 +111,7 @@ func readHistoryVersion(db *sql.DB, query string, args ...any) (MessageVersion, 
 	ts, _ := time.Parse(time.RFC3339, timestamp) // zero-time fallback acceptable for display
 	v := MessageVersion{
 		ID:          protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, rowBranch),
-		CommitHash:  hash,
+		Hash:        hash,
 		Branch:      rowBranch,
 		RepoURL:     repoURL,
 		AuthorName:  authorName,
@@ -139,7 +139,7 @@ func FormatHistory(versions []MessageVersion) string {
 	}
 	var parts []string
 	for _, v := range versions {
-		commitID := v.CommitHash
+		commitID := v.Hash
 		if len(commitID) > 12 {
 			commitID = commitID[:12]
 		}

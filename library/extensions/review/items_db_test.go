@@ -727,7 +727,7 @@ func TestGetPRVersions_movedCanonical(t *testing.T) {
 	if !res.Success {
 		t.Fatalf("GetPRVersions() failed: %s", res.Error.Message)
 	}
-	if len(res.Data) != 2 || res.Data[0].CommitHash != prHash || res.Data[1].CommitHash != editHash {
+	if len(res.Data) != 2 || res.Data[0].Hash != prHash || res.Data[1].Hash != editHash {
 		t.Fatalf("GetPRVersions() = %+v, want the original and one edit", res.Data)
 	}
 	if res.Data[0].Branch != "main" || res.Data[1].Branch != "main" {
