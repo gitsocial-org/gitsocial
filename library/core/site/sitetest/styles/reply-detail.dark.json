@@ -198,7 +198,7 @@
       "fontFamily": "\"IBM Plex Mono\", \"SF Mono\", Consolas, monospace",
       "color": "srgb(0.47 0.48 0.5)",
       "backgroundColor": "srgb(0 0 0)",
-      "borderLeftColor": "srgb(0.82 0.84 0.86 / 0.23)",
+      "borderLeftColor": "srgb(0.82 0.84 0.86 / 0.33)",
       "borderRadius": "999px",
       "lineHeight": "16px",
       "whiteSpace": "normal",

@@ -39,9 +39,9 @@
      the active tokens onto one set or the other. */
   :root {
     --pl-bg: #f5f0e1; --pl-text: #000000; --pl-link: #2060e0;
-    --pd-bg: #0d0d0d; --pd-text: #d0d5dc; --pd-link: #70a0ff;
+    --pd-bg: #111111; --pd-text: #f5f5f5; --pd-link: #70a0ff;
     --bg: var(--pl-bg); --text: var(--pl-text); --link: var(--pl-link);
-    --lift: 35%; --lift-hover: 70%; --code-tone: white; --code-mix: 50%; --chip-inset: 0%; --line-mix: 18%;
+    --lift: 35%; --lift-hover: 70%; --code-tone: white; --code-mix: 50%; --chip-inset: 0%; --line-mix: 18%; --chip-line-mix: 18%; --diff-mix: 14%;
     --open: #1f9d55; --closed: #8957e5; --merged: #8250df;
     --warn: #bf8700; --danger: #cf222e;
     --serif: 'EB Garamond', Georgia, serif;
@@ -110,20 +110,20 @@
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: var(--pd-bg); --text: var(--pd-text); --link: var(--pd-link);
-      --lift: 6%; --lift-hover: 12%; --code-tone: black; --code-mix: 100%; --chip-inset: 100%; --line-mix: 23%;
+      --lift: 6%; --lift-hover: 12%; --code-tone: black; --code-mix: 100%; --chip-inset: 100%; --line-mix: 23%; --chip-line-mix: 33%; --diff-mix: 30%;
       --i-cyan: var(--pd-i-cyan); --i-yellow: var(--pd-i-yellow); --i-orange: var(--pd-i-orange); --i-indigo: var(--pd-i-indigo);
       --i-green: var(--pd-i-green); --i-blue: var(--pd-i-blue); --i-red: var(--pd-i-red); --i-vermilion: var(--pd-i-vermilion);
     }
   }
   html.dark-mode, body.dark-mode {
     --bg: var(--pd-bg); --text: var(--pd-text); --link: var(--pd-link);
-    --lift: 6%; --lift-hover: 12%; --code-tone: black; --code-mix: 100%; --chip-inset: 100%; --line-mix: 23%;
+    --lift: 6%; --lift-hover: 12%; --code-tone: black; --code-mix: 100%; --chip-inset: 100%; --line-mix: 23%; --chip-line-mix: 33%; --diff-mix: 30%;
     --i-cyan: var(--pd-i-cyan); --i-yellow: var(--pd-i-yellow); --i-orange: var(--pd-i-orange); --i-indigo: var(--pd-i-indigo);
     --i-green: var(--pd-i-green); --i-blue: var(--pd-i-blue); --i-red: var(--pd-i-red); --i-vermilion: var(--pd-i-vermilion);
   }
   html.light-mode, body.light-mode {
     --bg: var(--pl-bg); --text: var(--pl-text); --link: var(--pl-link);
-    --lift: 35%; --lift-hover: 70%; --code-tone: white; --code-mix: 50%; --chip-inset: 0%; --line-mix: 18%;
+    --lift: 35%; --lift-hover: 70%; --code-tone: white; --code-mix: 50%; --chip-inset: 0%; --line-mix: 18%; --chip-line-mix: 18%; --diff-mix: 14%;
     --i-cyan: var(--pl-i-cyan); --i-yellow: var(--pl-i-yellow); --i-orange: var(--pl-i-orange); --i-indigo: var(--pl-i-indigo);
     --i-green: var(--pl-i-green); --i-blue: var(--pl-i-blue); --i-red: var(--pl-i-red); --i-vermilion: var(--pl-i-vermilion);
   }
@@ -142,6 +142,7 @@
        (border + transparent) button reads as a control, not flat page. */
     --btn: color-mix(in srgb, var(--text) 5%, var(--bg));
     --chip-bg: color-mix(in srgb, black var(--chip-inset), var(--btn));
+    --chip-line: color-mix(in srgb, var(--text) var(--chip-line-mix), transparent);
     /* Tint scale: three transparent-mix steps per hue (weak / mid / strong),
        the fills every hue-tinted background resolves through. Mixes against
        something other than transparent (hover borders, focus rings, Prism
@@ -158,6 +159,9 @@
     --warn-t1: color-mix(in srgb, var(--warn) 16%, transparent);
     --warn-t2: color-mix(in srgb, var(--warn) 20%, transparent);
     --warn-t3: color-mix(in srgb, var(--warn) 34%, transparent);
+    /* The added and the deleted rows of a diff, stronger on the black code surface of the dark theme. */
+    --diff-add: color-mix(in srgb, var(--open) var(--diff-mix), transparent);
+    --diff-del: color-mix(in srgb, var(--danger) var(--diff-mix), transparent);
     background: var(--bg); color: var(--text);
     /* The base is the sans, to scan: lists, cards and controls. The reading surface, an item's own text and a
        document, takes the serif in pages-full.css; the frame and the data take the mono. */
