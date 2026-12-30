@@ -4,7 +4,6 @@ package memo
 import (
 	"database/sql"
 	"errors"
-	"sort"
 	"strings"
 	"time"
 
@@ -15,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // MemoItem is a memo as stored in / read from the cache.
@@ -327,16 +327,6 @@ func notFoundMessage(missing string, err error) string {
 func MemoItemToMemo(ws gitmsg.Workspace, item MemoItem, inheritedURLs []protocol.RepoID) Memo {
 	subject, body := protocol.SplitSubjectBody(item.Content)
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
-	var labels []string
-	if item.Labels != "" {
-		for _, l := range strings.Split(item.Labels, ",") {
-			l = strings.TrimSpace(l)
-			if l != "" {
-				labels = append(labels, l)
-			}
-		}
-		sort.Strings(labels)
-	}
 	return Memo{
 		ID:          id,
 		Repository:  item.RepoURL,
@@ -346,7 +336,7 @@ func MemoItemToMemo(ws gitmsg.Workspace, item MemoItem, inheritedURLs []protocol
 		Timestamp:   item.Timestamp,
 		Subject:     subject,
 		Body:        body,
-		Labels:      labels,
+		Labels:      text.SplitCSV(item.Labels),
 		IsEdited:    item.IsEdited,
 		IsRetracted: item.IsRetracted,
 		IsVirtual:   item.IsVirtual,

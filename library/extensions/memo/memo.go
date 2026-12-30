@@ -260,10 +260,7 @@ func validateLabels(labels []string) error {
 	return nil
 }
 
-// labelsEqual returns true when two label slices contain the same set of
-// labels after trimming and ignoring duplicates and order. Memo.Labels is
-// already normalized (sorted, deduped, trimmed via social.JoinLabels); the user-
-// supplied slice in opts.Labels might not be, so we normalize both sides.
+// labelsEqual reports whether two label lists hold the same labels, with no outer spaces, duplicates or order: the labels of a memo are in the order of its message, and the writer sorts those that it writes.
 func labelsEqual(a, b []string) bool {
 	return social.JoinLabels(a) == social.JoinLabels(b)
 }
