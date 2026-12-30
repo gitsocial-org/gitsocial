@@ -151,7 +151,7 @@
   ],
   ".thread-head": [
     {
-      "shape": "span > button.cards-toggle",
+      "shape": "span",
       "padding": "0px",
       "margin": "14.4px 0px 9.6px",
       "fontSize": "12.8px",

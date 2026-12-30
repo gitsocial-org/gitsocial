@@ -273,6 +273,26 @@
       "cursor": "auto",
       "opacity": "1",
       "borderTopWidth": "0px"
+    },
+    {
+      "shape": "span",
+      "padding": "0px",
+      "margin": "14.4px 0px 9.6px",
+      "fontSize": "12.8px",
+      "fontFamily": "\"IBM Plex Mono\", \"SF Mono\", Consolas, monospace",
+      "color": "srgb(0.56 0.56 0.56)",
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "borderLeftColor": "srgb(0.56 0.56 0.56)",
+      "borderRadius": "0px",
+      "lineHeight": "16px",
+      "whiteSpace": "normal",
+      "wordBreak": "normal",
+      "fontWeight": "400",
+      "fontStyle": "normal",
+      "display": "flex",
+      "cursor": "auto",
+      "opacity": "1",
+      "borderTopWidth": "0px"
     }
   ],
   ".avatar": [
