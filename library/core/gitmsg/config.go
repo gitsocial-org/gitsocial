@@ -224,21 +224,6 @@ func SetExtConfigValue(workdir, ext, key, value string) error {
 	return WriteExtConfig(workdir, ext, config)
 }
 
-// DeleteExtConfigKey removes a config key from an extension.
-func DeleteExtConfigKey(workdir, ext, key string) error {
-	config, err := ReadExtConfig(workdir, ext)
-	if err != nil {
-		return err
-	}
-	if config == nil {
-		return nil
-	}
-
-	delete(config, key)
-
-	return WriteExtConfig(workdir, ext, config)
-}
-
 // IsStructuredConfigValue reports whether a stored config value is a JSON object or array, which no text edit replaces.
 func IsStructuredConfigValue(value interface{}) bool {
 	switch value.(type) {

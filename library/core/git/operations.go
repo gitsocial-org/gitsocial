@@ -938,12 +938,6 @@ func CreateCommitTree(workdir, message, parent string) (string, error) {
 	return CommitTree(workdir, commit)
 }
 
-// BranchExists checks if a branch exists in the repository.
-func BranchExists(workdir, branch string) bool {
-	_, err := ExecGit(workdir, []string{"rev-parse", "--verify", "refs/heads/" + branch})
-	return err == nil
-}
-
 // CommitExists reports whether a commit object is present in the repository.
 func CommitExists(workdir, rev string) bool {
 	if rev == "" {

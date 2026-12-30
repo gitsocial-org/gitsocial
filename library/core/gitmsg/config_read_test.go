@@ -180,16 +180,13 @@ func TestReadExtConfig_failedReadIsNotStored(t *testing.T) {
 	}
 }
 
-// TestSetExtConfigValue_refusesAnUnreadableConfig: a set and a delete over a config that cannot be read give the error and write nothing.
+// TestSetExtConfigValue_refusesAnUnreadableConfig: a set over a config that cannot be read gives the error and writes nothing.
 func TestSetExtConfigValue_refusesAnUnreadableConfig(t *testing.T) {
 	t.Parallel()
 	for name, dir := range damagedConfigDirs(t) {
 		before, _ := git.ReadRef(dir, extConfigRef("social"))
 		if err := SetExtConfigValue(dir, "social", "note", "x"); err == nil || !strings.Contains(err.Error(), "refs/gitmsg/social/config") {
 			t.Errorf("%s: SetExtConfigValue() error = %v, want the error of the read", name, err)
-		}
-		if err := DeleteExtConfigKey(dir, "social", "branch"); err == nil || !strings.Contains(err.Error(), "refs/gitmsg/social/config") {
-			t.Errorf("%s: DeleteExtConfigKey() error = %v, want the error of the read", name, err)
 		}
 		if after, _ := git.ReadRef(dir, extConfigRef("social")); after != before {
 			t.Errorf("%s: the config ref moved from %s to %s", name, before, after)

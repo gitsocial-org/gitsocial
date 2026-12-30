@@ -393,36 +393,6 @@ func TestSetExtConfigValue_existing(t *testing.T) {
 	}
 }
 
-func TestDeleteExtConfigKey(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-
-	WriteExtConfig(dir, "social", map[string]interface{}{
-		"branch": "gitmsg/social",
-		"extra":  "data",
-	})
-
-	err := DeleteExtConfigKey(dir, "social", "extra")
-	if err != nil {
-		t.Fatalf("DeleteExtConfigKey() error = %v", err)
-	}
-
-	_, ok := GetExtConfigValue(dir, "social", "extra")
-	if ok {
-		t.Error("key should be deleted")
-	}
-}
-
-func TestDeleteExtConfigKey_noConfig(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-
-	err := DeleteExtConfigKey(dir, "nonexistent", "key")
-	if err != nil {
-		t.Errorf("DeleteExtConfigKey() should not error on missing config, got %v", err)
-	}
-}
-
 func TestListExtConfig(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)

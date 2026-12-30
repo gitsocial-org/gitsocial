@@ -95,14 +95,6 @@ func ExtractOrigin(header *Header) *Origin {
 	return &Origin{AuthorEmail: authorEmail, AuthorName: authorName, Platform: platform, Time: t, URL: url}
 }
 
-// IsMessageType checks if a header matches extension and type.
-func IsMessageType(header *Header, ext, msgType string) bool {
-	if header == nil {
-		return false
-	}
-	return header.Ext == ext && header.Fields["type"] == msgType
-}
-
 // SplitSubjectBody splits content into a subject (first line) and body (rest).
 func SplitSubjectBody(content string) (subject, body string) {
 	content = strings.TrimSpace(content)

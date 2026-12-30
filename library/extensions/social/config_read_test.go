@@ -64,7 +64,7 @@ func TestCreatePost_refusesABrokenConfigRef(t *testing.T) {
 	if res.Success || res.Error.Code != "CONFIG_ERROR" || !strings.Contains(res.Error.Message, "refs/gitmsg/social/config") {
 		t.Errorf("CreatePost() over a broken config ref = %+v, want CONFIG_ERROR that names the ref", res.Error)
 	}
-	if git.BranchExists(workdir, "gitmsg/social") {
+	if tip, _ := git.ReadRef(workdir, "refs/heads/gitmsg/social"); tip != "" {
 		t.Error("CreatePost() wrote the default branch gitmsg/social")
 	}
 }

@@ -307,18 +307,6 @@ func TestWriteRefFrom_staleOldValue(t *testing.T) {
 	}
 }
 
-func TestBranchExists(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-
-	if !BranchExists(dir, "main") {
-		t.Error("BranchExists(main) should be true")
-	}
-	if BranchExists(dir, "nonexistent") {
-		t.Error("BranchExists(nonexistent) should be false")
-	}
-}
-
 func TestListLocalBranches(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
@@ -459,7 +447,7 @@ func TestCreateCommitOnBranch(t *testing.T) {
 	if hash == "" {
 		t.Error("hash should not be empty")
 	}
-	if !BranchExists(dir, "feature") {
+	if tip, _ := ReadRef(dir, "refs/heads/feature"); tip == "" {
 		t.Error("feature branch should exist after CreateCommitOnBranch")
 	}
 }

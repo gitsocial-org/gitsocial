@@ -388,7 +388,7 @@ func TestSyncMirrorBranches_eachBranchOfTheForge(t *testing.T) {
 	if got := tip("refs/heads/diverge"); !strings.HasPrefix(localCommit, got) {
 		t.Errorf("diverge = %q, want the local commit %q", got, localCommit)
 	}
-	if git.BranchExists(mirror, "gitmsg/social") || git.BranchExists(mirror, "HEAD") {
+	if tip("refs/heads/gitmsg/social") != "" || tip("refs/heads/HEAD") != "" {
 		t.Error("a gitmsg branch or HEAD was created")
 	}
 	if _, err := os.Stat(filepath.Join(mirror, "c2")); err != nil || run(mirror, "status", "--porcelain") != "" {
@@ -453,7 +453,7 @@ func TestSyncMirrorBranches_defaultOnly(t *testing.T) {
 		if tip, _ := git.ReadRef(dir, "refs/heads/dev"); tip != before {
 			t.Errorf("dev = %q, want %q: the checked-out branch is not the default", tip, before)
 		}
-		if git.BranchExists(dir, "other") {
+		if tip, _ := git.ReadRef(dir, "refs/heads/other"); tip != "" {
 			t.Error("other was created, want only the default branch in a default-only sync")
 		}
 	})
@@ -467,7 +467,7 @@ func TestSyncMirrorBranches_defaultOnly(t *testing.T) {
 		if tip, _ := git.ReadRef(dir, "refs/heads/trunk"); tip == "" || !strings.HasPrefix(next, tip) {
 			t.Errorf("trunk = %q, want the origin tip %s: the checked-out branch stands in for the default", tip, next)
 		}
-		if git.BranchExists(dir, "dev") {
+		if tip, _ := git.ReadRef(dir, "refs/heads/dev"); tip != "" {
 			t.Error("dev was created, want only the checked-out branch in a default-only sync")
 		}
 	})
