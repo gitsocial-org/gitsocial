@@ -725,16 +725,21 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 	subject, body := protocol.SplitSubjectBody(item.Content)
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 	pr := PullRequest{
-		ID:         id,
-		Repository: item.RepoURL,
-		Branch:     item.Branch,
-		Author: resolve.Author{
-			Name:  item.AuthorName,
-			Email: item.AuthorEmail,
+		ItemHead: resolve.ItemHead{
+			ID:         id,
+			Repository: item.RepoURL,
+			Branch:     item.Branch,
+			Author: resolve.Author{
+				Name:  item.AuthorName,
+				Email: item.AuthorEmail,
+			},
+			Timestamp:   item.Timestamp,
+			Subject:     subject,
+			Body:        body,
+			Labels:      parseCSV(item.Labels),
+			IsEdited:    item.IsEdited,
+			IsRetracted: item.IsRetracted,
 		},
-		Timestamp:        item.Timestamp,
-		Subject:          subject,
-		Body:             body,
 		State:            PRState(resolve.ItemState(item.State)),
 		IsDraft:          resolve.IsDraft(item.State, strconv.FormatBool(item.Draft)),
 		MergeBase:        item.MergeBase,
@@ -746,10 +751,7 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 		DependsOn:        parseCSV(item.DependsOn),
 		Closes:           parseCSV(item.Closes),
 		Reviewers:        parseCSV(item.Reviewers),
-		Labels:           parseCSV(item.Labels),
-		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,
-		IsRetracted:      item.IsRetracted,
 		Comments:         item.Comments,
 	}
 	pr.Origin = item.Origin
@@ -777,17 +779,23 @@ func reviewItemToFeedback(item ReviewItem) Feedback {
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 	subject, body := protocol.SplitSubjectBody(item.Content)
 	return Feedback{
-		ID:         id,
-		Repository: item.RepoURL,
-		Branch:     item.Branch,
-		Author: resolve.Author{
-			Name:  item.AuthorName,
-			Email: item.AuthorEmail,
+		ItemHead: resolve.ItemHead{
+			ID:         id,
+			Repository: item.RepoURL,
+			Branch:     item.Branch,
+			Author: resolve.Author{
+				Name:  item.AuthorName,
+				Email: item.AuthorEmail,
+			},
+			Timestamp:   item.Timestamp,
+			Subject:     subject,
+			Body:        body,
+			Labels:      text.SplitCSV(item.Labels),
+			Origin:      item.Origin,
+			IsEdited:    item.IsEdited,
+			IsRetracted: item.IsRetracted,
 		},
-		Timestamp:   item.Timestamp,
 		Content:     item.Content,
-		Subject:     subject,
-		Body:        body,
 		PullRequest: item.PullRequest,
 		Commit:      item.CommitRef,
 		File:        item.File,
@@ -797,10 +805,6 @@ func reviewItemToFeedback(item ReviewItem) Feedback {
 		NewLineEnd:  item.NewLineEnd,
 		ReviewState: ReviewState(item.ReviewState),
 		Suggestion:  item.Suggestion,
-		Labels:      text.SplitCSV(item.Labels),
-		Origin:      item.Origin,
-		IsEdited:    item.IsEdited,
-		IsRetracted: item.IsRetracted,
 		Comments:    item.Comments,
 	}
 }

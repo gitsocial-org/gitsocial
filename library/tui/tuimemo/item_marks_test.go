@@ -6,6 +6,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
@@ -15,7 +16,7 @@ func TestMemoCard_hiddenEditorNoMark(t *testing.T) {
 	testutil.OpenTempCache(t, "")
 	const repo = protocol.RepoID("https://example.test/team/up")
 	edited, plain := testutil.EditedByAnother(t, cache.Commit{RepoURL: repo, Branch: "gitmsg/memo"}, "memo", "memo")
-	verified := memosVerified([]memo.Memo{{ID: edited, Repository: repo}, {ID: plain, Repository: repo}})
+	verified := memosVerified([]memo.Memo{{ItemHead: resolve.ItemHead{ID: edited, Repository: repo}}, {ItemHead: resolve.ItemHead{ID: plain, Repository: repo}}})
 	if verified[0] != "" {
 		t.Errorf("edited memo: author mark %q, want none", verified[0])
 	}

@@ -175,9 +175,11 @@ func resolveParentIssue(issue *pm.Issue) *pm.Issue {
 		return &p
 	}
 	return &pm.Issue{
-		ID:         protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch),
-		Repository: ref.RepoURL,
-		Branch:     ref.Branch,
+		ItemHead: resolve.ItemHead{
+			ID:         protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch),
+			Repository: ref.RepoURL,
+			Branch:     ref.Branch,
+		},
 	}
 }
 

@@ -17,7 +17,7 @@ func TestSocialCards_markTheUserOfTheValue(t *testing.T) {
 	const me = "me@example.com"
 	ws := gitmsg.Workspace{RepoURL: "https://example.com/owner/repo", Email: me}
 	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
-	post := social.Post{ID: "#commit:aaa111222333@gitmsg/social", Author: resolve.Author{Name: "Me", Email: me}, Type: social.PostTypePost, Timestamp: at, Content: "text"}
+	post := social.Post{ItemHead: resolve.ItemHead{ID: "#commit:aaa111222333@gitmsg/social", Author: resolve.Author{Name: "Me", Email: me}, Timestamp: at}, Type: social.PostTypePost, Content: "text"}
 	timeline := func() tuicore.DisplayItem {
 		v := newTimelineView("", false)
 		v.Update(TimelineLoadedMsg{Workspace: ws, Posts: []social.Post{post}}, &tuicore.State{})

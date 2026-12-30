@@ -313,7 +313,7 @@ func TestSortThreadTree_empty(t *testing.T) {
 
 func TestSortThreadTree_noChildren(t *testing.T) {
 	posts := []Post{
-		{ID: "root-id", Content: "Root post"},
+		{ItemHead: resolve.ItemHead{ID: "root-id"}, Content: "Root post"},
 	}
 	result := sortThreadTree("root-id", posts)
 	if len(result) != 0 {
@@ -324,9 +324,9 @@ func TestSortThreadTree_noChildren(t *testing.T) {
 func TestSortThreadTree_directChildren(t *testing.T) {
 	now := time.Now()
 	posts := []Post{
-		{ID: "#commit:aa0000000001", Content: "Root"},
-		{ID: "#commit:aa0000000002", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Timestamp: now.Add(-1 * time.Hour), Content: "First"},
-		{ID: "#commit:aa0000000003", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Timestamp: now, Content: "Second"},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000001"}, Content: "Root"},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000002", Timestamp: now.Add(-1 * time.Hour)}, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Content: "First"},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000003", Timestamp: now}, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Content: "Second"},
 	}
 
 	result := sortThreadTree("#commit:aa0000000001", posts)
@@ -343,9 +343,9 @@ func TestSortThreadTree_directChildren(t *testing.T) {
 func TestSortThreadTree_nestedChildren(t *testing.T) {
 	now := time.Now()
 	posts := []Post{
-		{ID: "#commit:aa0000000001", Content: "Root"},
-		{ID: "#commit:aa0000000002", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Timestamp: now.Add(-1 * time.Hour), Content: "Comment"},
-		{ID: "#commit:aa0000000004", ReplyTo: &protocol.ResolvedRef{Hash: "aa0000000002"}, Timestamp: now, Content: "Reply"},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000001"}, Content: "Root"},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000002", Timestamp: now.Add(-1 * time.Hour)}, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Content: "Comment"},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000004", Timestamp: now}, ReplyTo: &protocol.ResolvedRef{Hash: "aa0000000002"}, Content: "Reply"},
 	}
 
 	result := sortThreadTree("#commit:aa0000000001", posts)
@@ -363,8 +363,8 @@ func TestSortThreadTree_nestedChildren(t *testing.T) {
 func TestSortThreadTree_reposts_not_grouped(t *testing.T) {
 	now := time.Now()
 	posts := []Post{
-		{ID: "#commit:aa0000000001", Content: "Root"},
-		{ID: "#commit:aa0000000005", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Type: PostTypeRepost, Timestamp: now, Content: ""},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000001"}, Content: "Root"},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000005", Timestamp: now}, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Type: PostTypeRepost, Content: ""},
 	}
 
 	result := sortThreadTree("#commit:aa0000000001", posts)
@@ -377,9 +377,9 @@ func TestSortThreadTree_reposts_not_grouped(t *testing.T) {
 func TestSortThreadTree_deduplicates(t *testing.T) {
 	now := time.Now()
 	posts := []Post{
-		{ID: "#commit:aa0000000001", Content: "Root"},
-		{ID: "#commit:aa0000000002", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Timestamp: now, Content: "Comment"},
-		{ID: "#commit:aa0000000002", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Timestamp: now, Content: "Comment"}, // duplicate
+		{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000001"}, Content: "Root"},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000002", Timestamp: now}, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Content: "Comment"},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000002", Timestamp: now}, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Content: "Comment"}, // duplicate
 	}
 
 	result := sortThreadTree("#commit:aa0000000001", posts)
@@ -440,9 +440,9 @@ func TestSortThreadTree_branchAgnostic(t *testing.T) {
 	root := repo + "#commit:aaaa00000001@main"
 	child := repo + "#commit:aaaa00000002@gitmsg/social"
 	posts := []Post{
-		{ID: child, Original: &protocol.ResolvedRef{RepoURL: repo, Hash: "aaaa00000001", Branch: "feature/x"}, Timestamp: now.Add(-time.Hour)},
-		{ID: repo + "#commit:aaaa00000002@main", Original: &protocol.ResolvedRef{RepoURL: repo, Hash: "aaaa00000001", Branch: "feature/x"}, Timestamp: now.Add(-time.Hour), IsStale: true},
-		{ID: repo + "#commit:aaaa00000003@gitmsg/social", Original: &protocol.ResolvedRef{RepoURL: repo, Hash: "aaaa00000001", Branch: "main"}, ReplyTo: &protocol.ResolvedRef{RepoURL: repo, Hash: "aaaa00000002"}, Timestamp: now},
+		{ItemHead: resolve.ItemHead{ID: child, Timestamp: now.Add(-time.Hour)}, Original: &protocol.ResolvedRef{RepoURL: repo, Hash: "aaaa00000001", Branch: "feature/x"}},
+		{ItemHead: resolve.ItemHead{ID: repo + "#commit:aaaa00000002@main", Timestamp: now.Add(-time.Hour)}, Original: &protocol.ResolvedRef{RepoURL: repo, Hash: "aaaa00000001", Branch: "feature/x"}, IsStale: true},
+		{ItemHead: resolve.ItemHead{ID: repo + "#commit:aaaa00000003@gitmsg/social", Timestamp: now}, Original: &protocol.ResolvedRef{RepoURL: repo, Hash: "aaaa00000001", Branch: "main"}, ReplyTo: &protocol.ResolvedRef{RepoURL: repo, Hash: "aaaa00000002"}},
 	}
 	result := sortThreadTree(root, posts)
 	if len(result) != 2 {
@@ -469,11 +469,11 @@ func TestSortThreadTree_oldestFirstThenHashAtEachDepth(t *testing.T) {
 	now := time.Now()
 	root := "#commit:aa0000000001"
 	posts := []Post{
-		{ID: "#commit:bbbb00000001", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Timestamp: now, Interactions: Interactions{Comments: 10}},
-		{ID: "#commit:aaaa00000002", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Timestamp: now},
-		{ID: "#commit:aaaa00000001", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Timestamp: now.Add(-time.Hour), Interactions: Interactions{Comments: 1}},
-		{ID: "#commit:cccc00000002", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, ReplyTo: &protocol.ResolvedRef{Hash: "bbbb00000001"}, Timestamp: now.Add(time.Hour)},
-		{ID: "#commit:cccc00000001", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, ReplyTo: &protocol.ResolvedRef{Hash: "bbbb00000001"}, Timestamp: now.Add(time.Hour)},
+		{ItemHead: resolve.ItemHead{ID: "#commit:bbbb00000001", Timestamp: now}, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Interactions: Interactions{Comments: 10}},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aaaa00000002", Timestamp: now}, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aaaa00000001", Timestamp: now.Add(-time.Hour)}, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Interactions: Interactions{Comments: 1}},
+		{ItemHead: resolve.ItemHead{ID: "#commit:cccc00000002", Timestamp: now.Add(time.Hour)}, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, ReplyTo: &protocol.ResolvedRef{Hash: "bbbb00000001"}},
+		{ItemHead: resolve.ItemHead{ID: "#commit:cccc00000001", Timestamp: now.Add(time.Hour)}, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, ReplyTo: &protocol.ResolvedRef{Hash: "bbbb00000001"}},
 	}
 	result := sortThreadTree(root, posts)
 	got := make([]string, 0, len(result))
@@ -489,7 +489,7 @@ func TestSortThreadTree_oldestFirstThenHashAtEachDepth(t *testing.T) {
 // TestSortThreadTree_absentParent: a comment whose reply-to names no post of the input answers the root.
 func TestSortThreadTree_absentParent(t *testing.T) {
 	posts := []Post{
-		{ID: "#commit:aaaa00000001", Type: PostTypeComment, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, ReplyTo: &protocol.ResolvedRef{Hash: "dead00000001"}},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aaaa00000001"}, Type: PostTypeComment, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, ReplyTo: &protocol.ResolvedRef{Hash: "dead00000001"}},
 	}
 	result := sortThreadTree("#commit:aa0000000001", posts)
 	if len(result) != 1 || result[0].Depth != 1 {
@@ -502,9 +502,9 @@ func TestSortThreadTree_cycle(t *testing.T) {
 	now := time.Now()
 	root := "#commit:aa0000000001"
 	posts := []Post{
-		{ID: "#commit:aaaa00000001", Type: PostTypeComment, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, ReplyTo: &protocol.ResolvedRef{Hash: "aaaa00000002"}, Timestamp: now},
-		{ID: "#commit:aaaa00000002", Type: PostTypeComment, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, ReplyTo: &protocol.ResolvedRef{Hash: "aaaa00000001"}, Timestamp: now.Add(time.Second)},
-		{ID: "#commit:aaaa00000003", Type: PostTypeComment, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, ReplyTo: &protocol.ResolvedRef{Hash: "aaaa00000002"}, Timestamp: now.Add(2 * time.Second)},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aaaa00000001", Timestamp: now}, Type: PostTypeComment, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, ReplyTo: &protocol.ResolvedRef{Hash: "aaaa00000002"}},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aaaa00000002", Timestamp: now.Add(time.Second)}, Type: PostTypeComment, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, ReplyTo: &protocol.ResolvedRef{Hash: "aaaa00000001"}},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aaaa00000003", Timestamp: now.Add(2 * time.Second)}, Type: PostTypeComment, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, ReplyTo: &protocol.ResolvedRef{Hash: "aaaa00000002"}},
 	}
 	result := sortThreadTree(root, posts)
 	got := make([]string, 0, len(result))

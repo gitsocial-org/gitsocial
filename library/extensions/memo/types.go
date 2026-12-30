@@ -4,7 +4,6 @@ package memo
 import (
 	"encoding/json"
 	"strings"
-	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -21,20 +20,10 @@ type Result[T any] = result.Result[T]
 // cache lookups round-trip; MarshalJSON tilde-collapses both fields on
 // serialization so JSON exports don't leak the OS username.
 type Memo struct {
-	ID          string
-	Repository  protocol.RepoID
-	Branch      string
-	Tier        Tier
-	Author      resolve.Author
-	Timestamp   time.Time
-	Subject     string
-	Body        string
-	Labels      []string
-	IsEdited    bool
-	IsRetracted bool
-	IsVirtual   bool
-	IsStale     bool
-	Origin      *protocol.Origin
+	resolve.ItemHead
+	Tier      Tier
+	IsVirtual bool
+	IsStale   bool
 }
 
 // MarshalJSON tilde-collapses Repository and the URL portion of ID so JSON

@@ -49,7 +49,7 @@ func TestPRDetailKeys_targetOfTheWorkspace(t *testing.T) {
 		return v
 	}
 	for _, c := range cases {
-		pr := review.PullRequest{ID: c.repo + "#commit:abcdef012345@gitmsg/review", Repository: protocol.RepoID(c.repo), State: review.PRStateOpen, Base: c.base, Head: "#branch:feature"}
+		pr := review.PullRequest{ItemHead: resolve.ItemHead{ID: c.repo + "#commit:abcdef012345@gitmsg/review", Repository: protocol.RepoID(c.repo)}, State: review.PRStateOpen, Base: c.base, Head: "#branch:feature"}
 		if got := press(pr, 'M').choice.IsActive(); got != c.merge {
 			t.Errorf("%s: merge key = %v, want %v", c.name, got, c.merge)
 		}
@@ -75,7 +75,7 @@ func TestPRDetailStaleMarker_headOfTheWorkspace(t *testing.T) {
 	}
 	v := newPRDetailView(dir)
 	v.ws = ws
-	v.pr = &review.PullRequest{Repository: ws.RepoURL, State: review.PRStateOpen, Head: "#branch:feature", HeadTip: "aaa111222333"}
+	v.pr = &review.PullRequest{ItemHead: resolve.ItemHead{Repository: ws.RepoURL}, State: review.PRStateOpen, Head: "#branch:feature", HeadTip: "aaa111222333"}
 	v.observation = &review.PRObservation{HeadExists: true, HeadTip: "bbb222333444"}
 	if got := v.tipStaleMarker("head", v.pr.HeadTip); !strings.Contains(got, "updated to #bbb222333444") {
 		t.Errorf("marker = %q, want the updated marker", got)
@@ -90,17 +90,17 @@ func TestPRViews_personKey(t *testing.T) {
 	if got, want := mineAfterTheKey(t, "Form-Test@Example.COM"); len(got) != 1 || got[0] != want {
 		t.Errorf("pull requests after the mine key = %v, want the 1 %s of the user", got, want)
 	}
-	if !prToCardWithOptions(review.PullRequest{Author: mine}, prToCardOptions{UserEmail: user}).Header.IsMe {
+	if !prToCardWithOptions(review.PullRequest{ItemHead: resolve.ItemHead{Author: mine}}, prToCardOptions{UserEmail: user}).Header.IsMe {
 		t.Error("pull request card has no me mark")
 	}
-	if !feedbackToCard(review.Feedback{Author: mine}, user, false, false, nil).Header.IsMe {
+	if !feedbackToCard(review.Feedback{ItemHead: resolve.ItemHead{Author: mine}}, user, false, false, nil).Header.IsMe {
 		t.Error("feedback card has no me mark")
 	}
 	v := newPRDetailView(t.TempDir())
 	v.SetSize(120, 80)
 	v.ws = gitmsg.Workspace{Email: "dave@example.com"}
-	v.pr = &review.PullRequest{ID: "#commit:aaa000000001", State: review.PRStateOpen}
-	v.reviews = []review.Feedback{{ID: "#commit:fb0000000001", Author: mine, Content: "Looks good"}}
+	v.pr = &review.PullRequest{ItemHead: resolve.ItemHead{ID: "#commit:aaa000000001"}, State: review.PRStateOpen}
+	v.reviews = []review.Feedback{{ItemHead: resolve.ItemHead{ID: "#commit:fb0000000001", Author: mine}, Content: "Looks good"}}
 	v.versionReviews = []review.VersionAwareReview{{ReviewerEmail: "BOB@example.com", Stale: true, ReviewedLabel: "v1"}}
 	v.buildSections()
 	if got := v.sectionList.View(); !strings.Contains(got, "reviewed v1 [stale]") {
@@ -112,8 +112,8 @@ func TestPRViews_personKey(t *testing.T) {
 func TestPRDetail_secondPullRequestOfAnotherRepository(t *testing.T) {
 	dir := formTestRepo(t, "https://forge.example/team/app.git")
 	ws := gitmsg.ReadWorkspace(dir)
-	first := review.PullRequest{ID: string(ws.RepoURL) + "#commit:abcdef012345@gitmsg/review", Repository: ws.RepoURL, State: review.PRStateOpen, Base: "#branch:main", Head: "#branch:feature"}
-	second := review.PullRequest{ID: "https://forge.example/other/app#commit:fedcba543210@gitmsg/review", Repository: "https://forge.example/other/app", State: review.PRStateOpen, Base: "#branch:main", Head: "#branch:feature"}
+	first := review.PullRequest{ItemHead: resolve.ItemHead{ID: string(ws.RepoURL) + "#commit:abcdef012345@gitmsg/review", Repository: ws.RepoURL}, State: review.PRStateOpen, Base: "#branch:main", Head: "#branch:feature"}
+	second := review.PullRequest{ItemHead: resolve.ItemHead{ID: "https://forge.example/other/app#commit:fedcba543210@gitmsg/review", Repository: "https://forge.example/other/app"}, State: review.PRStateOpen, Base: "#branch:main", Head: "#branch:feature"}
 	v := newPRDetailView(dir)
 	v.SetSize(120, 40)
 	state := &tuicore.State{Width: 120, Height: 40, Registry: tuicore.NewRegistry(), Router: tuicore.NewRouter(tuicore.LocReviewPRDetail(first.ID))}
@@ -174,7 +174,7 @@ func TestPRDetailTexts_nameTheKeysOfTheBindings(t *testing.T) {
 	ws := gitmsg.ReadWorkspace(dir)
 	v := newPRDetailView(dir)
 	v.ws = ws
-	v.pr = &review.PullRequest{Repository: ws.RepoURL, State: review.PRStateOpen, Head: "#branch:feature", HeadTip: "aaa111222333"}
+	v.pr = &review.PullRequest{ItemHead: resolve.ItemHead{Repository: ws.RepoURL}, State: review.PRStateOpen, Head: "#branch:feature", HeadTip: "aaa111222333"}
 	v.observation = &review.PRObservation{HeadExists: true, HeadTip: "bbb222333444"}
 	actions, update := bindingKey(v.Bindings(), "actions"), bindingKey(v.buildActionChoices(), "update tips")
 	if want := "press " + actions + ", then " + update; actions == "" || update == "" || !strings.Contains(v.tipStaleMarker("head", v.pr.HeadTip), want) {
@@ -185,7 +185,7 @@ func TestPRDetailTexts_nameTheKeysOfTheBindings(t *testing.T) {
 	if cmd := v.Update(tea.KeyPressMsg{Code: rune(update[0]), Text: update}, state); cmd == nil || v.choice.IsActive() {
 		t.Errorf("%s then %s gives no command, want the update of the tips", actions, update)
 	}
-	v.pr = &review.PullRequest{Repository: "https://forge.example/other/app", State: review.PRStateOpen, Head: "#branch:feature", HeadTip: "aaa111222333"}
+	v.pr = &review.PullRequest{ItemHead: resolve.ItemHead{Repository: "https://forge.example/other/app"}, State: review.PRStateOpen, Head: "#branch:feature", HeadTip: "aaa111222333"}
 	if got := v.tipStaleMarker("head", v.pr.HeadTip); !strings.Contains(got, "updated to #bbb222333444") || strings.Contains(got, "press") {
 		t.Errorf("marker of a pull request of another repository = %q, want the new tip with no key", got)
 	}

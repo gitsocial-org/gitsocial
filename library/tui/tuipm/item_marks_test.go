@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -42,7 +43,7 @@ func TestMilestoneCard_hiddenEditorNoMark(t *testing.T) {
 	testutil.OpenTempCache(t, "")
 	const repo = "https://example.test/team/up"
 	edited, plain := testutil.EditedByAnother(t, cache.Commit{RepoURL: repo, Branch: "gitmsg/pm"}, "pm", "milestone")
-	items := milestonesToItems([]pm.Milestone{{ID: edited, Repository: repo}, {ID: plain, Repository: repo}}, "", false, repo)
+	items := milestonesToItems([]pm.Milestone{{ItemHead: resolve.ItemHead{ID: edited, Repository: repo}}, {ItemHead: resolve.ItemHead{ID: plain, Repository: repo}}}, "", false, repo)
 	if got := items[0].(tuicore.Item).VerifiedEmail; got != "" {
 		t.Errorf("edited milestone: author mark %q, want none", got)
 	}
@@ -56,7 +57,7 @@ func TestSprintCard_hiddenEditorNoMark(t *testing.T) {
 	testutil.OpenTempCache(t, "")
 	const repo = "https://example.test/team/up"
 	edited, plain := testutil.EditedByAnother(t, cache.Commit{RepoURL: repo, Branch: "gitmsg/pm"}, "pm", "sprint")
-	items := sprintsToItems([]pm.Sprint{{ID: edited, Repository: repo}, {ID: plain, Repository: repo}}, "", false, repo)
+	items := sprintsToItems([]pm.Sprint{{ItemHead: resolve.ItemHead{ID: edited, Repository: repo}}, {ItemHead: resolve.ItemHead{ID: plain, Repository: repo}}}, "", false, repo)
 	if got := items[0].(tuicore.Item).VerifiedEmail; got != "" {
 		t.Errorf("edited sprint: author mark %q, want none", got)
 	}

@@ -15,7 +15,7 @@ import (
 
 // TestPRCard_subjectKeepsTheEmail: the pull request card prints the email of the author mark after its subject for each value of display.show_email, and the editor text holds the email only with the setting on, before the mark.
 func TestPRCard_subjectKeepsTheEmail(t *testing.T) {
-	pr := review.PullRequest{ID: "p", Subject: "Fix", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}, State: review.PRStateOpen, IsEdited: true, Editor: &resolve.Author{Name: "Bob", Email: "bob@example.test"}}
+	pr := review.PullRequest{ItemHead: resolve.ItemHead{ID: "p", Subject: "Fix", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}, IsEdited: true}, State: review.PRStateOpen, Editor: &resolve.Author{Name: "Bob", Email: "bob@example.test"}}
 	for _, show := range []bool{false, true} {
 		item := tuicore.NewItem("p", "review", "pull-request", time.Time{}, prItemData{PR: pr, ShowEmail: show})
 		item.VerifiedEmail, item.EditorVerifiedEmail = "ann@example.test", "bob@example.test"

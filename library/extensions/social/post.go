@@ -160,17 +160,19 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 	subject, body := protocol.SplitSubjectBody(content)
 
 	return success(Post{
-		ID:         protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
-		Repository: repoURL,
-		Branch:     branch,
-		Author:     author,
-		Timestamp:  authorTime,
-		Content:    content,
-		Subject:    subject,
-		Body:       body,
-		Type:       PostTypePost,
-		Labels:     labels,
-		Origin:     origin,
+		ItemHead: resolve.ItemHead{
+			ID:         protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
+			Repository: repoURL,
+			Branch:     branch,
+			Author:     author,
+			Timestamp:  authorTime,
+			Subject:    subject,
+			Body:       body,
+			Labels:     labels,
+			Origin:     origin,
+		},
+		Content: content,
+		Type:    PostTypePost,
 		Display: Display{
 			CommitHash:      hash,
 			IsWorkspacePost: true,

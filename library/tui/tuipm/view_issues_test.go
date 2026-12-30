@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -209,7 +210,7 @@ func TestIssuesList_keysOfTheView(t *testing.T) {
 	sendListKey(view, state, "j")
 	sendListKey(view, state, "j")
 	newest := seedListRows(t, issueKind, listRow{index: 9, state: "open", author: "bob@example.com"})[9]
-	runList(view, state, view.Update(issueCreatedMsg{Issue: pm.Issue{ID: newest}}, state))
+	runList(view, state, view.Update(issueCreatedMsg{Issue: pm.Issue{ItemHead: resolve.ItemHead{ID: newest}}}, state))
 	if first, _ := view.GetItemAt(0); first != newest || !strings.HasSuffix(view.Title(), "· 1/6") {
 		t.Errorf("after a new issue: first row %s, title %q; want the new issue and row 1 of 6", first, view.Title())
 	}

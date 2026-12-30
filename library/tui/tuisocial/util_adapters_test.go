@@ -29,8 +29,8 @@ import (
 
 func TestPostItem_ItemType_RegularPost(t *testing.T) {
 	post := social.Post{
-		ID:   "post123",
-		Type: social.PostTypePost,
+		ItemHead: resolve.ItemHead{ID: "post123"},
+		Type:     social.PostTypePost,
 	}
 	item := tuicore.NewItem(post.ID, "social", string(post.Type), time.Now(), post)
 	itemType := item.ItemType()
@@ -44,8 +44,8 @@ func TestPostItem_ItemType_RegularPost(t *testing.T) {
 
 func TestPostItem_ItemType_Comment(t *testing.T) {
 	post := social.Post{
-		ID:   "comment123",
-		Type: social.PostTypeComment,
+		ItemHead: resolve.ItemHead{ID: "comment123"},
+		Type:     social.PostTypeComment,
 	}
 	item := tuicore.NewItem(post.ID, "social", string(post.Type), time.Now(), post)
 	itemType := item.ItemType()
@@ -59,7 +59,7 @@ func TestPostItem_ItemType_Comment(t *testing.T) {
 
 func TestPostItem_ItemType_CommentOnPMIssue(t *testing.T) {
 	post := social.Post{
-		ID:                "comment456",
+		ItemHead:          resolve.ItemHead{ID: "comment456"},
 		Type:              social.PostTypeComment,
 		OriginalExtension: "pm",
 		OriginalType:      "issue",
@@ -78,7 +78,7 @@ func TestPostItem_ItemType_CommentOnPMIssue(t *testing.T) {
 
 func TestPostItem_ItemType_CommentOnPMMilestone(t *testing.T) {
 	post := social.Post{
-		ID:                "comment789",
+		ItemHead:          resolve.ItemHead{ID: "comment789"},
 		Type:              social.PostTypeComment,
 		OriginalExtension: "pm",
 		OriginalType:      "milestone",
@@ -98,7 +98,7 @@ func TestPostItem_ItemType_CommentOnPMMilestone(t *testing.T) {
 func TestPostItem_ItemType_Repost(t *testing.T) {
 	// Reposts should always navigate to social detail, even if original is from another extension
 	post := social.Post{
-		ID:                "repost123",
+		ItemHead:          resolve.ItemHead{ID: "repost123"},
 		Type:              social.PostTypeRepost,
 		OriginalExtension: "pm", // This shouldn't matter for reposts
 		OriginalType:      "issue",
@@ -117,8 +117,8 @@ func TestPostItem_ItemType_Repost(t *testing.T) {
 
 func TestPostItem_ItemType_Quote(t *testing.T) {
 	post := social.Post{
-		ID:   "quote123",
-		Type: social.PostTypeQuote,
+		ItemHead: resolve.ItemHead{ID: "quote123"},
+		Type:     social.PostTypeQuote,
 	}
 	item := tuicore.NewItem(post.ID, "social", string(post.Type), time.Now(), post)
 	itemType := item.ItemType()
@@ -149,7 +149,7 @@ func TestNavTargetIntegration(t *testing.T) {
 	// Test that the registered nav targets work correctly
 
 	// Social post -> /social/detail
-	post := social.Post{ID: "abc123", Type: social.PostTypePost}
+	post := social.Post{ItemHead: resolve.ItemHead{ID: "abc123"}, Type: social.PostTypePost}
 	socialItem := tuicore.NewItem(post.ID, "social", string(post.Type), time.Now(), post)
 	loc := tuicore.GetNavTarget(socialItem)
 	if loc.Path != "/social/detail" {
@@ -159,7 +159,7 @@ func TestNavTargetIntegration(t *testing.T) {
 	// Comment on PM issue -> should use PM nav target (if registered)
 	// Note: PM targets are registered in tuipm init(), so we test the ItemType here
 	pmComment := social.Post{
-		ID:                "def456",
+		ItemHead:          resolve.ItemHead{ID: "def456"},
 		Type:              social.PostTypeComment,
 		OriginalExtension: "pm",
 		OriginalType:      "issue",
@@ -201,9 +201,9 @@ func (activityProvider) GetNotifications(ws gitmsg.Workspace, _ notifications.Fi
 // activityAssignPost returns the timeline post of an assign of an issue.
 func activityAssignPost() social.Post {
 	return social.Post{
-		ID: "https://github.com/a/b#commit:ed0000000001@gitmsg/pm", Repository: "https://github.com/a/b", Branch: "gitmsg/pm",
-		Type: social.PostTypePost, HeaderExt: "pm", HeaderType: "issue", Action: "assigned",
-		EditOf: "#commit:a55000000001@gitmsg/pm", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
+		ItemHead: resolve.ItemHead{ID: "https://github.com/a/b#commit:ed0000000001@gitmsg/pm", Repository: "https://github.com/a/b", Branch: "gitmsg/pm", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)},
+		Type:     social.PostTypePost, HeaderExt: "pm", HeaderType: "issue", Action: "assigned",
+		EditOf: "#commit:a55000000001@gitmsg/pm",
 	}
 }
 
@@ -242,8 +242,8 @@ func TestPostCards_renderRunsNoGit(t *testing.T) {
 	}
 	prID := protocol.CreateRef(protocol.RefTypeCommit, hash, fork, "gitmsg/review")
 	posts := []social.Post{
-		{ID: prID, Repository: fork, Branch: "gitmsg/review", Type: social.PostTypePost, HeaderExt: "review", HeaderType: "pull-request"},
-		{ID: "#commit:dddddddddddd", Type: social.PostTypeComment, Original: &protocol.ResolvedRef{RepoURL: fork, Hash: hash, Branch: "gitmsg/review"}},
+		{ItemHead: resolve.ItemHead{ID: prID, Repository: fork, Branch: "gitmsg/review"}, Type: social.PostTypePost, HeaderExt: "review", HeaderType: "pull-request"},
+		{ItemHead: resolve.ItemHead{ID: "#commit:dddddddddddd"}, Type: social.PostTypeComment, Original: &protocol.ResolvedRef{RepoURL: fork, Hash: hash, Branch: "gitmsg/review"}},
 	}
 	MarkUnpushedHeads(gitmsg.Workspace{Dir: t.TempDir(), RepoURL: "https://forge.example/team/app"}, posts)
 	items := postsToItems(posts, "", false)
@@ -294,7 +294,7 @@ func TestMarkUnpushedHeads_gitProcessesDoNotGrowWithThePosts(t *testing.T) {
 			}); err != nil {
 				t.Fatalf("insert observation: %v", err)
 			}
-			posts = append(posts, social.Post{ID: protocol.CreateRef(protocol.RefTypeCommit, hash, repo, review.ReviewBranch), Repository: repo, Branch: review.ReviewBranch, Type: social.PostTypePost, HeaderExt: "review", HeaderType: "pull-request"})
+			posts = append(posts, social.Post{ItemHead: resolve.ItemHead{ID: protocol.CreateRef(protocol.RefTypeCommit, hash, repo, review.ReviewBranch), Repository: repo, Branch: review.ReviewBranch}, Type: social.PostTypePost, HeaderExt: "review", HeaderType: "pull-request"})
 		}
 		ws := gitmsg.ReadWorkspace(dir)
 		var calls atomic.Int32
@@ -363,7 +363,7 @@ func TestListPosts_loadMarksTheUnpushedHead(t *testing.T) {
 
 // TestPostToCard_meByKey: the me mark of a post card finds the user in another case of the email.
 func TestPostToCard_meByKey(t *testing.T) {
-	if !PostToCardWithOptions(social.Post{Author: resolve.Author{Email: "Bob@Example.com"}}, nil, PostToCardOptions{UserEmail: "bob@example.com"}).Header.IsMe {
+	if !PostToCardWithOptions(social.Post{ItemHead: resolve.ItemHead{Author: resolve.Author{Email: "Bob@Example.com"}}}, nil, PostToCardOptions{UserEmail: "bob@example.com"}).Header.IsMe {
 		t.Error("post card has no me mark")
 	}
 }

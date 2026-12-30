@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -84,7 +85,7 @@ func TestPRCreatedText_namesTheTarget(t *testing.T) {
 		"https://forge.example/team/app#branch:main": "Created: Fix, for https://forge.example/team/app",
 		"": "Created: Fix",
 	} {
-		if got := prCreatedText(review.PullRequest{Subject: "Fix", Repository: own, Base: base}); got != want {
+		if got := prCreatedText(review.PullRequest{ItemHead: resolve.ItemHead{Subject: "Fix", Repository: own}, Base: base}); got != want {
 			t.Errorf("base %q: %q, want %q", base, got, want)
 		}
 	}
@@ -94,8 +95,8 @@ func TestPRCreatedText_namesTheTarget(t *testing.T) {
 func TestPREditForm_startsWithTheReference(t *testing.T) {
 	const base, head = "https://forge.example/team/app#branch:main", "https://forge.example/fork/app#branch:feature"
 	for _, pr := range []review.PullRequest{
-		{Repository: "https://forge.example/fork/app", Base: base, Head: head},
-		{Repository: "https://forge.example/fork/app", Base: "#branch:main", Head: "#branch:feature"},
+		{ItemHead: resolve.ItemHead{Repository: "https://forge.example/fork/app"}, Base: base, Head: head},
+		{ItemHead: resolve.ItemHead{Repository: "https://forge.example/fork/app"}, Base: "#branch:main", Head: "#branch:feature"},
 	} {
 		form := newPREditForm(t.TempDir(), pr, prFormDataMsg{})
 		wantBase, wantHead := pr.Base, pr.Head

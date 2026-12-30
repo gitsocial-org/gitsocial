@@ -74,7 +74,7 @@ func TestPostHistory_labelsOfTheLoaders(t *testing.T) {
 
 // TestPostHistory_badgeShowsTheEmail: a verified row of the history shows the email after the name, also with the email setting off, and one time with it on; a row with no mark follows the setting.
 func TestPostHistory_badgeShowsTheEmail(t *testing.T) {
-	post := social.Post{ID: "https://example.test/team/up#commit:c0de00000006", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}, Timestamp: time.Unix(0, 0).UTC()}
+	post := social.Post{ItemHead: resolve.ItemHead{ID: "https://example.test/team/up#commit:c0de00000006", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}, Timestamp: time.Unix(0, 0).UTC()}}
 	post.Display.IsVerified = true
 	for _, showEmail := range []bool{false, true} {
 		got := ansiCodes.ReplaceAllString((postVersionItem{Post: post, ShowEmail: showEmail}).RenderListEntry(1, "current", false, 120), "")

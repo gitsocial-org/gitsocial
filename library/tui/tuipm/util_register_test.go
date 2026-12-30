@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -91,12 +92,12 @@ func TestDimmed_milestoneAndSprintRowsOfTheLists(t *testing.T) {
 		item tuicore.DisplayItem
 		want bool
 	}{
-		{"open milestone", milestonesToItems([]pm.Milestone{{ID: "#commit:aaa000000001", State: pm.StateOpen}}, "", false, "")[0], false},
-		{"closed milestone", milestonesToItems([]pm.Milestone{{ID: "#commit:aaa000000002", State: pm.StateClosed}}, "", false, "")[0], true},
-		{"canceled milestone", milestonesToItems([]pm.Milestone{{ID: "#commit:aaa000000003", State: pm.StateCancelled}}, "", false, "")[0], true},
-		{"active sprint", sprintsToItems([]pm.Sprint{{ID: "#commit:bbb000000001", State: pm.SprintStateActive}}, "", false, "")[0], false},
-		{"completed sprint", sprintsToItems([]pm.Sprint{{ID: "#commit:bbb000000002", State: pm.SprintStateCompleted}}, "", false, "")[0], true},
-		{"canceled sprint", sprintsToItems([]pm.Sprint{{ID: "#commit:bbb000000003", State: pm.SprintStateCancelled}}, "", false, "")[0], true},
+		{"open milestone", milestonesToItems([]pm.Milestone{{ItemHead: resolve.ItemHead{ID: "#commit:aaa000000001"}, State: pm.StateOpen}}, "", false, "")[0], false},
+		{"closed milestone", milestonesToItems([]pm.Milestone{{ItemHead: resolve.ItemHead{ID: "#commit:aaa000000002"}, State: pm.StateClosed}}, "", false, "")[0], true},
+		{"canceled milestone", milestonesToItems([]pm.Milestone{{ItemHead: resolve.ItemHead{ID: "#commit:aaa000000003"}, State: pm.StateCancelled}}, "", false, "")[0], true},
+		{"active sprint", sprintsToItems([]pm.Sprint{{ItemHead: resolve.ItemHead{ID: "#commit:bbb000000001"}, State: pm.SprintStateActive}}, "", false, "")[0], false},
+		{"completed sprint", sprintsToItems([]pm.Sprint{{ItemHead: resolve.ItemHead{ID: "#commit:bbb000000002"}, State: pm.SprintStateCompleted}}, "", false, "")[0], true},
+		{"canceled sprint", sprintsToItems([]pm.Sprint{{ItemHead: resolve.ItemHead{ID: "#commit:bbb000000003"}, State: pm.SprintStateCancelled}}, "", false, "")[0], true},
 		{"bare closed milestone", tuicore.NewItem("#commit:aaa000000004", "pm", "milestone", time.Time{}, pm.Milestone{State: pm.StateClosed}), true},
 	} {
 		if got := c.item.IsDimmed(); got != c.want {

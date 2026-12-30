@@ -97,8 +97,8 @@ func TestCLI_detailOfACopyHasNoMark(t *testing.T) {
 	const id, adopts = "https://example.test/team/up#commit:c0de00000004@gitmsg/pm", "https://example.test/ann/fork#commit:a11000000004@gitmsg/pm"
 	ann, maint := resolve.Author{Name: "Ann", Email: "ann@example.test"}, &resolve.Author{Name: "Maintainer", Email: "maint@example.test"}
 	var issue, pr bytes.Buffer
-	printIssueDetails(&issue, gitmsg.Workspace{}, pm.Issue{ID: id, Repository: "https://example.test/team/up", Author: ann, Adopts: adopts, Adopter: maint})
-	printPRDetails(&pr, gitmsg.Workspace{RepoURL: "https://example.test/team/up"}, review.PullRequest{ID: id, Repository: "https://example.test/team/up", Author: ann, Adopts: adopts, Adopter: maint}, false)
+	printIssueDetails(&issue, gitmsg.Workspace{}, pm.Issue{ItemHead: resolve.ItemHead{ID: id, Repository: "https://example.test/team/up", Author: ann}, Adopts: adopts, Adopter: maint})
+	printPRDetails(&pr, gitmsg.Workspace{RepoURL: "https://example.test/team/up"}, review.PullRequest{ItemHead: resolve.ItemHead{ID: id, Repository: "https://example.test/team/up", Author: ann}, Adopts: adopts, Adopter: maint}, false)
 	for name, out := range map[string]string{"issue": issue.String(), "pull request": pr.String()} {
 		if bytes.Contains([]byte(out), []byte("⚿")) {
 			t.Errorf("%s detail of the copy has the mark:\n%s", name, out)

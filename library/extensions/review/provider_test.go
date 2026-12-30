@@ -851,7 +851,7 @@ func TestNotificationText_fields(t *testing.T) {
 	if err != nil || len(items) != 1 || items[0].Subject != "Add a dark theme" || items[0].Glyph != "▲" {
 		t.Errorf("merge = %+v, %v, want the subject of the pull request and the merged glyph", items, err)
 	}
-	branch := branchStateNotif("", PullRequest{ID: wsURL + "#commit:900000000001", Subject: "Add a dark theme", Author: resolve.Author{Name: "Me", Email: "me@test.com"}}, "head-advanced", "#branch:feature", "aaa", "bbb", true)
+	branch := branchStateNotif("", PullRequest{ItemHead: resolve.ItemHead{ID: wsURL + "#commit:900000000001", Subject: "Add a dark theme", Author: resolve.Author{Name: "Me", Email: "me@test.com"}}}, "head-advanced", "#branch:feature", "aaa", "bbb", true)
 	checkItemActors(t, append(items, branch))
 	if n := branch; n.Subject != "Add a dark theme" || n.Glyph != "⎇" {
 		t.Errorf("branch condition = %q, %q, want the subject of the pull request and the branch glyph", n.Subject, n.Glyph)
@@ -949,8 +949,8 @@ func TestReviewRequested_emailCase(t *testing.T) {
 	}
 	at := time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC)
 	feedback := []Feedback{
-		{ID: "#commit:fb0000000001", Repository: repoURL, Author: resolve.Author{Email: "Bob@Example.com"}, Timestamp: at, ReviewState: "approved"},
-		{ID: "#commit:fb0000000002", Repository: repoURL, Author: resolve.Author{Email: "bob@example.com"}, Timestamp: at.Add(time.Hour), ReviewState: "approved"},
+		{ItemHead: resolve.ItemHead{ID: "#commit:fb0000000001", Repository: repoURL, Author: resolve.Author{Email: "Bob@Example.com"}, Timestamp: at}, ReviewState: "approved"},
+		{ItemHead: resolve.ItemHead{ID: "#commit:fb0000000002", Repository: repoURL, Author: resolve.Author{Email: "bob@example.com"}, Timestamp: at.Add(time.Hour)}, ReviewState: "approved"},
 	}
 	s := ComputeReviewSummary(gitmsg.Workspace{RepoURL: repoURL}, feedback, repoURL, []string{"BOB@example.com"})
 	if s.Approved != 1 || s.Pending != 0 || !s.IsApproved {
@@ -1006,7 +1006,7 @@ func TestBranchNotifications_emailCase(t *testing.T) {
 		{"alice@x.com", "bob@example.com", []string{"bob@example.com.test"}, false},
 		{"", "", []string{""}, false},
 	} {
-		pr := PullRequest{Author: resolve.Author{Email: tt.author}, Reviewers: tt.reviewers}
+		pr := PullRequest{ItemHead: resolve.ItemHead{Author: resolve.Author{Email: tt.author}}, Reviewers: tt.reviewers}
 		if got := prStakeholder(gitmsg.Workspace{Email: tt.user}, pr); got != tt.want {
 			t.Errorf("author %q, reviewers %q, user %q: stakeholder = %v, want %v", tt.author, tt.reviewers, tt.user, got, tt.want)
 		}
@@ -1092,7 +1092,7 @@ func TestReviewNotifications_personKey(t *testing.T) {
 		actor, user string
 		want        bool
 	}{{"carol@x.com", "bob@example.com", true}, {"BOB@Example.com", "bob@example.com", false}, {"bob@example.com", "Bob@Example.com", false}} {
-		if _, got := draftReadyNotif(ws(tt.user), PullRequest{ID: "#commit:" + pr}, PRVersion{Actor: resolve.Author{Email: tt.actor}, Hash: edit, RepoURL: forkURL}, false); got != tt.want {
+		if _, got := draftReadyNotif(ws(tt.user), PullRequest{ItemHead: resolve.ItemHead{ID: "#commit:" + pr}}, PRVersion{Actor: resolve.Author{Email: tt.actor}, Hash: edit, RepoURL: forkURL}, false); got != tt.want {
 			t.Errorf("pr-ready by %q for %q = %v, want %v", tt.actor, tt.user, got, tt.want)
 		}
 	}

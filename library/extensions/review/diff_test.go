@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/storage"
 )
 
@@ -159,14 +160,16 @@ func TestResolveDiffContext_bothSidesInOtherRepositories(t *testing.T) {
 // importedPR builds the open imported pull request whose tips the diff must honor.
 func importedPR(baseTip, headTip string, state PRState) *PullRequest {
 	return &PullRequest{
-		ID:      "#commit:abc123def456@gitmsg/review",
-		Branch:  "gitmsg/review",
+		ItemHead: resolve.ItemHead{
+			ID:     "#commit:abc123def456@gitmsg/review",
+			Branch: "gitmsg/review",
+			Origin: &protocol.Origin{Platform: "github", URL: "https://github.com/test/repo/pull/7"},
+		},
 		State:   state,
 		Base:    "#branch:main",
 		Head:    "#branch:feature",
 		BaseTip: baseTip,
 		HeadTip: headTip,
-		Origin:  &protocol.Origin{Platform: "github", URL: "https://github.com/test/repo/pull/7"},
 	}
 }
 

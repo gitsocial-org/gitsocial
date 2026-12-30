@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -48,7 +49,7 @@ func TestPRDetail_commitRowForgeMark(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("write the forge_signed row: %v", err)
 	}
-	pr := review.PullRequest{ID: string(ws.RepoURL) + "#commit:abcdef012345@gitmsg/review", Repository: ws.RepoURL, State: review.PRStateOpen, Base: "#branch:main", Head: "#branch:feature"}
+	pr := review.PullRequest{ItemHead: resolve.ItemHead{ID: string(ws.RepoURL) + "#commit:abcdef012345@gitmsg/review", Repository: ws.RepoURL}, State: review.PRStateOpen, Base: "#branch:main", Head: "#branch:feature"}
 	v := newPRDetailView(dir)
 	v.SetSize(120, 40)
 	state := &tuicore.State{Width: 120, Height: 40, Registry: tuicore.NewRegistry(), Router: tuicore.NewRouter(tuicore.LocReviewPRDetail(pr.ID))}

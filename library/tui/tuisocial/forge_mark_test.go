@@ -66,11 +66,11 @@ func TestCodeCommitCard_forgeMarkOfTheLoad(t *testing.T) {
 // TestPostDetail_forgeStatement: the anchor card of the post view of a code commit that a forge signed shows the statement one time, also with a comment row that has a host; a code commit with no host and an item show none.
 func TestPostDetail_forgeStatement(t *testing.T) {
 	const statement = "Signed by forge.test"
-	code := social.Post{ID: "#commit:aa0000000001", Branch: "main", Author: resolve.Author{Name: "Ada", Email: "ada@example.test"}, Content: "Fix the parser", Display: social.Display{ForgeSignedHost: "forge.test"}}
-	child := social.Post{ID: "#commit:aa0000000002", Branch: "main", Type: social.PostTypeComment, Author: resolve.Author{Name: "Bob"}, Content: "Hi", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Depth: 1, Display: social.Display{ForgeSignedHost: "forge.test"}}
+	code := social.Post{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000001", Branch: "main", Author: resolve.Author{Name: "Ada", Email: "ada@example.test"}}, Content: "Fix the parser", Display: social.Display{ForgeSignedHost: "forge.test"}}
+	child := social.Post{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000002", Branch: "main", Author: resolve.Author{Name: "Bob"}}, Type: social.PostTypeComment, Content: "Hi", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Depth: 1, Display: social.Display{ForgeSignedHost: "forge.test"}}
 	plain := code
 	plain.Display.ForgeSignedHost = ""
-	item := social.Post{ID: "#commit:aa0000000001", Branch: "gitmsg/social", HeaderExt: "social", Author: resolve.Author{Name: "Ada"}, Content: "Hello"}
+	item := social.Post{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000001", Branch: "gitmsg/social", Author: resolve.Author{Name: "Ada"}}, HeaderExt: "social", Content: "Hello"}
 	for _, tc := range []struct {
 		name   string
 		thread []social.Post

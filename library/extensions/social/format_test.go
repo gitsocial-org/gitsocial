@@ -52,9 +52,11 @@ func TestRelativeTimeShort_oldDate(t *testing.T) {
 
 func TestFormatPost_quotes(t *testing.T) {
 	post := Post{
-		Author:    resolve.Author{Name: "Alice"},
-		Timestamp: time.Now(),
-		Content:   "Quoted post",
+		ItemHead: resolve.ItemHead{
+			Author:    resolve.Author{Name: "Alice"},
+			Timestamp: time.Now(),
+		},
+		Content: "Quoted post",
 		Interactions: Interactions{
 			Quotes: 3,
 		},
@@ -67,11 +69,13 @@ func TestFormatPost_quotes(t *testing.T) {
 
 func TestFormatPost(t *testing.T) {
 	post := Post{
-		ID:         "abc123",
-		Repository: "https://github.com/user/repo",
-		Author:     resolve.Author{Name: "Alice"},
-		Timestamp:  time.Now().Add(-30 * time.Minute),
-		Content:    "Hello world",
+		ItemHead: resolve.ItemHead{
+			ID:         "abc123",
+			Repository: "https://github.com/user/repo",
+			Author:     resolve.Author{Name: "Alice"},
+			Timestamp:  time.Now().Add(-30 * time.Minute),
+		},
+		Content: "Hello world",
 		Interactions: Interactions{
 			Comments: 5,
 			Reposts:  2,
@@ -102,10 +106,12 @@ func TestFormatPost(t *testing.T) {
 
 func TestFormatPost_edited(t *testing.T) {
 	post := Post{
-		Author:    resolve.Author{Name: "Alice"},
-		Timestamp: time.Now(),
-		Content:   "Edited post",
-		IsEdited:  true,
+		ItemHead: resolve.ItemHead{
+			Author:    resolve.Author{Name: "Alice"},
+			Timestamp: time.Now(),
+			IsEdited:  true,
+		},
+		Content: "Edited post",
 	}
 
 	got := FormatPost(gitmsg.Workspace{Now: testNow}, post)
@@ -116,10 +122,12 @@ func TestFormatPost_edited(t *testing.T) {
 
 func TestFormatPost_retracted(t *testing.T) {
 	post := Post{
-		Author:      resolve.Author{Name: "Alice"},
-		Timestamp:   time.Now(),
-		Content:     "Should not appear",
-		IsRetracted: true,
+		ItemHead: resolve.ItemHead{
+			Author:      resolve.Author{Name: "Alice"},
+			Timestamp:   time.Now(),
+			IsRetracted: true,
+		},
+		Content: "Should not appear",
 	}
 
 	got := FormatPost(gitmsg.Workspace{Now: testNow}, post)
@@ -134,9 +142,11 @@ func TestFormatPost_retracted(t *testing.T) {
 func TestFormatPost_longContent(t *testing.T) {
 	long := strings.Repeat("a", 300)
 	post := Post{
-		Author:    resolve.Author{Name: "Alice"},
-		Timestamp: time.Now(),
-		Content:   long,
+		ItemHead: resolve.ItemHead{
+			Author:    resolve.Author{Name: "Alice"},
+			Timestamp: time.Now(),
+		},
+		Content: long,
 	}
 
 	got := FormatPost(gitmsg.Workspace{Now: testNow}, post)
@@ -147,11 +157,13 @@ func TestFormatPost_longContent(t *testing.T) {
 
 func TestFormatPost_fallbackDisplay(t *testing.T) {
 	post := Post{
-		ID:         "abc123",
-		Repository: "https://github.com/user/repo",
-		Author:     resolve.Author{Name: "Alice"},
-		Timestamp:  time.Now(),
-		Content:    "Test",
+		ItemHead: resolve.ItemHead{
+			ID:         "abc123",
+			Repository: "https://github.com/user/repo",
+			Author:     resolve.Author{Name: "Alice"},
+			Timestamp:  time.Now(),
+		},
+		Content: "Test",
 	}
 
 	got := FormatPost(gitmsg.Workspace{Now: testNow}, post)
@@ -165,8 +177,8 @@ func TestFormatPost_fallbackDisplay(t *testing.T) {
 
 func TestFormatTimeline(t *testing.T) {
 	posts := []Post{
-		{Author: resolve.Author{Name: "Alice"}, Timestamp: time.Now(), Content: "First"},
-		{Author: resolve.Author{Name: "Bob"}, Timestamp: time.Now(), Content: "Second"},
+		{ItemHead: resolve.ItemHead{Author: resolve.Author{Name: "Alice"}, Timestamp: time.Now()}, Content: "First"},
+		{ItemHead: resolve.ItemHead{Author: resolve.Author{Name: "Bob"}, Timestamp: time.Now()}, Content: "Second"},
 	}
 
 	got := FormatTimeline(gitmsg.Workspace{Now: testNow}, posts)

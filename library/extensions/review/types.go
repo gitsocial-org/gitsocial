@@ -47,13 +47,7 @@ const (
 )
 
 type PullRequest struct {
-	ID               string
-	Repository       protocol.RepoID
-	Branch           string
-	Author           resolve.Author
-	Timestamp        time.Time
-	Subject          string
-	Body             string
+	resolve.ItemHead
 	State            PRState
 	IsDraft          bool
 	Base             string
@@ -63,10 +57,7 @@ type PullRequest struct {
 	DependsOn        []string
 	Closes           []string
 	Reviewers        []string
-	Labels           []string
-	IsEdited         bool
 	HasProposedEdits bool
-	IsRetracted      bool
 	IsUnpushed       bool
 	Comments         int
 	ReviewSummary    ReviewSummary
@@ -76,21 +67,14 @@ type PullRequest struct {
 	MergedAt         time.Time
 	ClosedBy         *resolve.Author
 	ClosedAt         time.Time
-	Origin           *protocol.Origin
 	Adopts           string          // the fork pull request this copy adopts, GITMSG.md 1.5
 	Adopter          *resolve.Author // the git author of a copy that shows the author of its original, set when resolve.Adopted finds its section
 	Editor           *resolve.Author `json:"-"` // the editor of the latest edit when another person; no key of the JSON output
 }
 
 type Feedback struct {
-	ID          string
-	Repository  protocol.RepoID
-	Branch      string
-	Author      resolve.Author
-	Timestamp   time.Time
+	resolve.ItemHead
 	Content     string
-	Subject     string
-	Body        string
 	PullRequest protocol.ResolvedRef
 	Commit      string
 	File        string
@@ -100,10 +84,6 @@ type Feedback struct {
 	NewLineEnd  int
 	ReviewState ReviewState
 	Suggestion  bool
-	Labels      []string
-	Origin      *protocol.Origin
-	IsEdited    bool
-	IsRetracted bool
 	Comments    int
 }
 

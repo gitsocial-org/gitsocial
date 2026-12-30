@@ -5,14 +5,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
 func TestIssueItem_ItemType(t *testing.T) {
 	issue := pm.Issue{
-		ID:      "issue123",
-		Subject: "Test issue",
+		ItemHead: resolve.ItemHead{
+			ID:      "issue123",
+			Subject: "Test issue",
+		},
 	}
 	item := tuicore.NewItem(issue.ID, "pm", "issue", time.Now(), issue)
 	itemType := item.ItemType()
@@ -26,8 +29,10 @@ func TestIssueItem_ItemType(t *testing.T) {
 
 func TestMilestoneItem_ItemType(t *testing.T) {
 	milestone := pm.Milestone{
-		ID:      "milestone123",
-		Subject: "v1.0",
+		ItemHead: resolve.ItemHead{
+			ID:      "milestone123",
+			Subject: "v1.0",
+		},
 	}
 	item := tuicore.NewItem(milestone.ID, "pm", "milestone", time.Now(), milestone)
 	itemType := item.ItemType()
@@ -41,8 +46,10 @@ func TestMilestoneItem_ItemType(t *testing.T) {
 
 func TestSprintItem_ItemType(t *testing.T) {
 	sprint := pm.Sprint{
-		ID:      "sprint123",
-		Subject: "Sprint 1",
+		ItemHead: resolve.ItemHead{
+			ID:      "sprint123",
+			Subject: "Sprint 1",
+		},
 	}
 	item := tuicore.NewItem(sprint.ID, "pm", "sprint", time.Now(), sprint)
 	itemType := item.ItemType()
@@ -58,7 +65,7 @@ func TestPMNavTargetIntegration(t *testing.T) {
 	// Test that PM nav targets are registered and work
 
 	// Issue -> /pm/issue
-	issue := pm.Issue{ID: "abc123"}
+	issue := pm.Issue{ItemHead: resolve.ItemHead{ID: "abc123"}}
 	issueItem := tuicore.NewItem(issue.ID, "pm", "issue", time.Now(), issue)
 	loc := tuicore.GetNavTarget(issueItem)
 	if loc.Path != "/pm/issue" {
@@ -69,7 +76,7 @@ func TestPMNavTargetIntegration(t *testing.T) {
 	}
 
 	// Milestone -> /pm/milestone
-	milestone := pm.Milestone{ID: "def456"}
+	milestone := pm.Milestone{ItemHead: resolve.ItemHead{ID: "def456"}}
 	milestoneItem := tuicore.NewItem(milestone.ID, "pm", "milestone", time.Now(), milestone)
 	loc = tuicore.GetNavTarget(milestoneItem)
 	if loc.Path != "/pm/milestone" {
@@ -80,7 +87,7 @@ func TestPMNavTargetIntegration(t *testing.T) {
 	}
 
 	// Sprint -> /pm/sprint
-	sprint := pm.Sprint{ID: "ghi789"}
+	sprint := pm.Sprint{ItemHead: resolve.ItemHead{ID: "ghi789"}}
 	sprintItem := tuicore.NewItem(sprint.ID, "pm", "sprint", time.Now(), sprint)
 	loc = tuicore.GetNavTarget(sprintItem)
 	if loc.Path != "/pm/sprint" {

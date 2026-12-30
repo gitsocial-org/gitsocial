@@ -328,20 +328,22 @@ func MemoItemToMemo(ws gitmsg.Workspace, item MemoItem, inheritedURLs []protocol
 	subject, body := protocol.SplitSubjectBody(item.Content)
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 	return Memo{
-		ID:          id,
-		Repository:  item.RepoURL,
-		Branch:      item.Branch,
-		Tier:        TierForRepoURL(ws, item.RepoURL, inheritedURLs),
-		Author:      resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
-		Timestamp:   item.Timestamp,
-		Subject:     subject,
-		Body:        body,
-		Labels:      text.SplitCSV(item.Labels),
-		IsEdited:    item.IsEdited,
-		IsRetracted: item.IsRetracted,
-		IsVirtual:   item.IsVirtual,
-		IsStale:     item.IsStale,
-		Origin:      item.Origin,
+		ItemHead: resolve.ItemHead{
+			ID:          id,
+			Repository:  item.RepoURL,
+			Branch:      item.Branch,
+			Author:      resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
+			Timestamp:   item.Timestamp,
+			Subject:     subject,
+			Body:        body,
+			Labels:      text.SplitCSV(item.Labels),
+			Origin:      item.Origin,
+			IsEdited:    item.IsEdited,
+			IsRetracted: item.IsRetracted,
+		},
+		Tier:      TierForRepoURL(ws, item.RepoURL, inheritedURLs),
+		IsVirtual: item.IsVirtual,
+		IsStale:   item.IsStale,
 	}
 }
 

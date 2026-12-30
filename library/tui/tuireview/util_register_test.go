@@ -75,7 +75,7 @@ func TestPrDimmedChecker(t *testing.T) {
 		t.Error("closed PR should be dimmed")
 	}
 
-	retracted := review.PullRequest{IsRetracted: true}
+	retracted := review.PullRequest{ItemHead: resolve.ItemHead{IsRetracted: true}}
 	if !prDimmedChecker(retracted) {
 		t.Error("retracted PR should be dimmed")
 	}
@@ -92,11 +92,13 @@ func TestPrDimmedChecker(t *testing.T) {
 
 func TestPRToCard_basic(t *testing.T) {
 	pr := review.PullRequest{
-		Subject:   "Add auth",
-		Body:      "Implements OAuth",
-		State:     review.PRStateOpen,
-		Author:    resolve.Author{Name: "Alice", Email: "alice@test.com"},
-		Timestamp: time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC),
+		ItemHead: resolve.ItemHead{
+			Subject:   "Add auth",
+			Body:      "Implements OAuth",
+			Author:    resolve.Author{Name: "Alice", Email: "alice@test.com"},
+			Timestamp: time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC),
+		},
+		State: review.PRStateOpen,
 	}
 	card := prToCardWithOptions(pr, prToCardOptions{})
 	if card.Header.Icon != "△" {
@@ -112,11 +114,13 @@ func TestPRToCard_basic(t *testing.T) {
 
 func TestPRToCard_withBranches(t *testing.T) {
 	pr := review.PullRequest{
-		Subject: "Feature",
-		State:   review.PRStateOpen,
-		Base:    "#branch:main",
-		Head:    "#branch:feature/auth",
-		Author:  resolve.Author{Name: "Dev"},
+		ItemHead: resolve.ItemHead{
+			Subject: "Feature",
+			Author:  resolve.Author{Name: "Dev"},
+		},
+		State: review.PRStateOpen,
+		Base:  "#branch:main",
+		Head:  "#branch:feature/auth",
 	}
 	card := prToCardWithOptions(pr, prToCardOptions{})
 	foundBase := false
@@ -139,9 +143,11 @@ func TestPRToCard_withBranches(t *testing.T) {
 
 func TestPRToCard_withReviewSummary(t *testing.T) {
 	pr := review.PullRequest{
-		Subject: "PR",
-		State:   review.PRStateOpen,
-		Author:  resolve.Author{Name: "Dev"},
+		ItemHead: resolve.ItemHead{
+			Subject: "PR",
+			Author:  resolve.Author{Name: "Dev"},
+		},
+		State: review.PRStateOpen,
 		ReviewSummary: review.ReviewSummary{
 			Approved:         2,
 			ChangesRequested: 1,
@@ -161,9 +167,11 @@ func TestPRToCard_withReviewSummary(t *testing.T) {
 
 func TestPRToCardWithOptions_showEmail(t *testing.T) {
 	pr := review.PullRequest{
-		Subject: "PR",
-		State:   review.PRStateOpen,
-		Author:  resolve.Author{Name: "Bob", Email: "bob@test.com"},
+		ItemHead: resolve.ItemHead{
+			Subject: "PR",
+			Author:  resolve.Author{Name: "Bob", Email: "bob@test.com"},
+		},
+		State: review.PRStateOpen,
 	}
 	card := prToCardWithOptions(pr, prToCardOptions{ShowEmail: true})
 	found := false
@@ -179,10 +187,12 @@ func TestPRToCardWithOptions_showEmail(t *testing.T) {
 
 func TestFeedbackToCard_approved(t *testing.T) {
 	fb := review.Feedback{
+		ItemHead: resolve.ItemHead{
+			Author:    resolve.Author{Name: "Reviewer", Email: "rev@test.com"},
+			Timestamp: time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC),
+		},
 		Content:     "LGTM",
 		ReviewState: review.ReviewStateApproved,
-		Author:      resolve.Author{Name: "Reviewer", Email: "rev@test.com"},
-		Timestamp:   time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC),
 	}
 	card := feedbackToCard(fb, "", true, false, nil)
 	if card.Header.Icon != "✓" {
@@ -195,9 +205,9 @@ func TestFeedbackToCard_approved(t *testing.T) {
 
 func TestFeedbackToCard_changesRequested(t *testing.T) {
 	fb := review.Feedback{
+		ItemHead:    resolve.ItemHead{Author: resolve.Author{Name: "Reviewer"}},
 		Content:     "Needs work",
 		ReviewState: review.ReviewStateChangesRequested,
-		Author:      resolve.Author{Name: "Reviewer"},
 	}
 	card := feedbackToCard(fb, "", true, false, nil)
 	if card.Header.Icon != "✗" {
@@ -210,9 +220,9 @@ func TestFeedbackToCard_changesRequested(t *testing.T) {
 
 func TestFeedbackToCard_suggestion(t *testing.T) {
 	fb := review.Feedback{
+		ItemHead:    resolve.ItemHead{Author: resolve.Author{Name: "Dev"}},
 		Suggestion:  true,
 		ReviewState: review.ReviewStateApproved,
-		Author:      resolve.Author{Name: "Dev"},
 	}
 	card := feedbackToCard(fb, "", true, false, nil)
 	if card.Header.Badge != "approved [suggestion]" {
@@ -220,8 +230,8 @@ func TestFeedbackToCard_suggestion(t *testing.T) {
 	}
 
 	fb2 := review.Feedback{
+		ItemHead:   resolve.ItemHead{Author: resolve.Author{Name: "Dev"}},
 		Suggestion: true,
-		Author:     resolve.Author{Name: "Dev"},
 	}
 	card2 := feedbackToCard(fb2, "", true, false, nil)
 	if card2.Header.Badge != "[suggestion]" {
@@ -231,10 +241,10 @@ func TestFeedbackToCard_suggestion(t *testing.T) {
 
 func TestFeedbackToCard_withFileLocation(t *testing.T) {
 	fb := review.Feedback{
-		Content: "Fix this",
-		File:    "main.go",
-		NewLine: 42,
-		Author:  resolve.Author{Name: "Rev"},
+		ItemHead: resolve.ItemHead{Author: resolve.Author{Name: "Rev"}},
+		Content:  "Fix this",
+		File:     "main.go",
+		NewLine:  42,
 	}
 	card := feedbackToCard(fb, "", true, false, nil)
 	found := false
@@ -250,11 +260,11 @@ func TestFeedbackToCard_withFileLocation(t *testing.T) {
 
 func TestFeedbackToCard_withFileRange(t *testing.T) {
 	fb := review.Feedback{
+		ItemHead:   resolve.ItemHead{Author: resolve.Author{Name: "Rev"}},
 		Content:    "Fix this block",
 		File:       "main.go",
 		NewLine:    10,
 		NewLineEnd: 20,
-		Author:     resolve.Author{Name: "Rev"},
 	}
 	card := feedbackToCard(fb, "", true, false, nil)
 	found := false
@@ -270,7 +280,7 @@ func TestFeedbackToCard_withFileRange(t *testing.T) {
 
 func TestFeedbackToCard_isMe(t *testing.T) {
 	fb := review.Feedback{
-		Author: resolve.Author{Name: "Me", Email: "me@test.com"},
+		ItemHead: resolve.ItemHead{Author: resolve.Author{Name: "Me", Email: "me@test.com"}},
 	}
 	card := feedbackToCard(fb, "me@test.com", true, false, nil)
 	if !card.Header.IsMe {
@@ -406,8 +416,8 @@ func TestBuildContributorOptions(t *testing.T) {
 
 func TestBuildIssueOptions(t *testing.T) {
 	issues := []pm.Issue{
-		{ID: "id1", Subject: "Bug fix"},
-		{ID: "id2", Subject: "Feature"},
+		{ItemHead: resolve.ItemHead{ID: "id1", Subject: "Bug fix"}},
+		{ItemHead: resolve.ItemHead{ID: "id2", Subject: "Feature"}},
 	}
 	opts := buildIssueOptions(issues)
 	if len(opts) != 2 {
@@ -448,7 +458,7 @@ func TestFeedbackCodeLocation(t *testing.T) {
 // TestPRLinks_relativeBranchOfTheRow: the card, the detail rows, the stack links, the tip links, the feedback file link and the target gate of a fork pull request read a relative head in the fork and a base by its URL in the workspace.
 func TestPRLinks_relativeBranchOfTheRow(t *testing.T) {
 	const ws, fork = "https://forge.example/team/app", "https://forge.example/fork/app"
-	pr := review.PullRequest{ID: fork + "#commit:abcdef012345@gitmsg/review", Repository: fork, Subject: "Fix", State: review.PRStateOpen,
+	pr := review.PullRequest{ItemHead: resolve.ItemHead{ID: fork + "#commit:abcdef012345@gitmsg/review", Repository: fork, Subject: "Fix"}, State: review.PRStateOpen,
 		Base: ws + "#branch:main", BaseTip: "b45e12345678", Head: "#branch:feature", HeadTip: "c0ffee123456"}
 	at := func(loc *tuicore.Location) string {
 		if loc == nil {
@@ -510,7 +520,7 @@ func TestPRLinks_relativeBranchOfTheRow(t *testing.T) {
 
 // TestPRToCard_baseInAnotherRepository: the card names a base in another repository by its identity with no scheme and its branch, and a head in the repository of the pull request by its branch.
 func TestPRToCard_baseInAnotherRepository(t *testing.T) {
-	pr := review.PullRequest{Repository: "https://forge.example/fork/app", Subject: "Fix", State: review.PRStateOpen,
+	pr := review.PullRequest{ItemHead: resolve.ItemHead{Repository: "https://forge.example/fork/app", Subject: "Fix"}, State: review.PRStateOpen,
 		Base: "https://forge.example/team/app#branch:main", Head: "#branch:feature"}
 	subtitle := prToCardWithOptions(pr, prToCardOptions{}).Header.Subtitle
 	parts := make([]string, 0, len(subtitle))
@@ -525,7 +535,7 @@ func TestPRToCard_baseInAnotherRepository(t *testing.T) {
 // TestPRDetail_closesInTheRepositoryOfThePullRequest opens a relative closes of a fork pull request in the fork, as depends-on does, in the anchors of the card and in the links of the detail.
 func TestPRDetail_closesInTheRepositoryOfThePullRequest(t *testing.T) {
 	const ws, fork = "https://forge.example/team/app", "https://forge.example/fork/app"
-	pr := review.PullRequest{ID: fork + "#commit:abcdef012345@gitmsg/review", Repository: fork, Subject: "Fix", State: review.PRStateOpen,
+	pr := review.PullRequest{ItemHead: resolve.ItemHead{ID: fork + "#commit:abcdef012345@gitmsg/review", Repository: fork, Subject: "Fix"}, State: review.PRStateOpen,
 		Base: ws + "#branch:main", Head: "#branch:feature", Closes: []string{"#commit:1a2b3c4d5e6f@gitmsg/pm"}, DependsOn: []string{"#commit:2b3c4d5e6f70@gitmsg/review"}}
 	anchors := tuicore.NewAnchorCollector("t", -1)
 	renderPRCard(&pr, 80, false, "", anchors, prCardOptions{workspaceURL: ws})
@@ -577,7 +587,7 @@ func TestPRCard_stateOfAMergedDraft(t *testing.T) {
 		state review.PRState
 		want  string
 	}{{review.PRStateOpen, "draft"}, {review.PRStateMerged, "merged"}, {review.PRStateClosed, "closed"}} {
-		card := prToCardWithOptions(review.PullRequest{ID: "#commit:aaa000000001", State: c.state, IsDraft: true}, prToCardOptions{})
+		card := prToCardWithOptions(review.PullRequest{ItemHead: resolve.ItemHead{ID: "#commit:aaa000000001"}, State: c.state, IsDraft: true}, prToCardOptions{})
 		parts := make([]string, 0, len(card.Header.Subtitle))
 		for _, p := range card.Header.Subtitle {
 			parts = append(parts, p.Text)

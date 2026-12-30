@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
@@ -34,7 +35,7 @@ func TestIssueCard_assigneeNameByKey(t *testing.T) {
 				t.Fatalf("InsertCommits() error = %v", err)
 			}
 			for _, mapRepo := range []protocol.RepoID{repo, "https://github.com/test/elsewhere"} {
-				card := issueToCardWithOptions(pm.Issue{Subject: "s", Assignees: []string{"Bob@Example.com"}}, issueToCardOptions{ContributorNames: buildContributorNameMap(mapRepo)})
+				card := issueToCardWithOptions(pm.Issue{ItemHead: resolve.ItemHead{Subject: "s"}, Assignees: []string{"Bob@Example.com"}}, issueToCardOptions{ContributorNames: buildContributorNameMap(mapRepo)})
 				if len(card.Stats) == 0 || !strings.Contains(card.Stats[0].Text, "Bob Builder") {
 					t.Errorf("map of %s: stats = %+v, want the name of the commit", mapRepo, card.Stats)
 				}

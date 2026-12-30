@@ -799,16 +799,22 @@ func PMItemToIssue(item PMItem) Issue {
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 
 	issue := Issue{
-		ID:         id,
-		Repository: item.RepoURL,
-		Branch:     item.Branch,
-		Author: resolve.Author{
-			Name:  item.AuthorName,
-			Email: item.AuthorEmail,
+		ItemHead: resolve.ItemHead{
+			ID:         id,
+			Repository: item.RepoURL,
+			Branch:     item.Branch,
+			Author: resolve.Author{
+				Name:  item.AuthorName,
+				Email: item.AuthorEmail,
+			},
+			Timestamp:   item.Timestamp,
+			Subject:     subject,
+			Body:        body,
+			Labels:      text.SplitCSV(item.Labels),
+			Origin:      item.Origin,
+			IsEdited:    item.IsEdited,
+			IsRetracted: item.IsRetracted,
 		},
-		Timestamp:        item.Timestamp,
-		Subject:          subject,
-		Body:             body,
 		State:            State(item.State),
 		Assignees:        parseAssignees(item.Assignees),
 		Due:              due,
@@ -819,12 +825,8 @@ func PMItemToIssue(item PMItem) Issue {
 		Blocks:           blocks,
 		BlockedBy:        blockedBy,
 		Related:          related,
-		Labels:           text.SplitCSV(item.Labels),
-		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,
-		IsRetracted:      item.IsRetracted,
 		Comments:         item.Comments,
-		Origin:           item.Origin,
 	}
 	issue.Adopts = item.Adopts
 	if item.EditorName != "" || item.EditorEmail != "" {
@@ -849,23 +851,25 @@ func PMItemToMilestone(item PMItem) Milestone {
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 
 	return Milestone{
-		ID:         id,
-		Repository: item.RepoURL,
-		Branch:     item.Branch,
-		Author: resolve.Author{
-			Name:  item.AuthorName,
-			Email: item.AuthorEmail,
+		ItemHead: resolve.ItemHead{
+			ID:         id,
+			Repository: item.RepoURL,
+			Branch:     item.Branch,
+			Author: resolve.Author{
+				Name:  item.AuthorName,
+				Email: item.AuthorEmail,
+			},
+			Timestamp:   item.Timestamp,
+			Subject:     title,
+			Body:        body,
+			Labels:      text.SplitCSV(item.Labels),
+			Origin:      item.Origin,
+			IsEdited:    item.IsEdited,
+			IsRetracted: item.IsRetracted,
 		},
-		Timestamp:        item.Timestamp,
-		Subject:          title,
-		Body:             body,
 		State:            State(item.State),
 		Due:              due,
-		Labels:           text.SplitCSV(item.Labels),
-		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,
-		IsRetracted:      item.IsRetracted,
-		Origin:           item.Origin,
 	}
 }
 
@@ -883,24 +887,26 @@ func PMItemToSprint(item PMItem) Sprint {
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 
 	return Sprint{
-		ID:         id,
-		Repository: item.RepoURL,
-		Branch:     item.Branch,
-		Author: resolve.Author{
-			Name:  item.AuthorName,
-			Email: item.AuthorEmail,
+		ItemHead: resolve.ItemHead{
+			ID:         id,
+			Repository: item.RepoURL,
+			Branch:     item.Branch,
+			Author: resolve.Author{
+				Name:  item.AuthorName,
+				Email: item.AuthorEmail,
+			},
+			Timestamp:   item.Timestamp,
+			Subject:     title,
+			Body:        body,
+			Labels:      text.SplitCSV(item.Labels),
+			Origin:      item.Origin,
+			IsEdited:    item.IsEdited,
+			IsRetracted: item.IsRetracted,
 		},
-		Timestamp:        item.Timestamp,
-		Subject:          title,
-		Body:             body,
 		State:            SprintState(item.State),
 		Start:            start,
 		End:              end,
-		Labels:           text.SplitCSV(item.Labels),
-		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,
-		IsRetracted:      item.IsRetracted,
-		Origin:           item.Origin,
 	}
 }
 

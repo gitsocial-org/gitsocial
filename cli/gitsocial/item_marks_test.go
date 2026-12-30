@@ -110,7 +110,7 @@ func TestCLI_hiddenEditorNoMark(t *testing.T) {
 		return release.InsertReleaseItem(release.ReleaseItem{RepoURL: marksRepo, Hash: hash, Branch: "gitmsg/release", Version: "1.0.0"})
 	})
 	var out bytes.Buffer
-	printReleaseDetails(&out, gitmsg.Workspace{RepoURL: marksRepo}, release.Release{ID: ref, Repository: marksRepo, Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
+	printReleaseDetails(&out, gitmsg.Workspace{RepoURL: marksRepo}, release.Release{ItemHead: resolve.ItemHead{ID: ref, Repository: marksRepo, Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}}})
 	if strings.Contains(out.String(), "\u26bf") {
 		t.Errorf("detail of a release that another person edited has the author mark:\n%s", out.String())
 	}

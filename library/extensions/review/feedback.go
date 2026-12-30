@@ -268,7 +268,7 @@ func GetBatchReviewSummaries(ws gitmsg.Workspace, keys []PRKey) map[string]Revie
 			if err := dbRows.Scan(&target, &prRepo, &repo, &hash, &authorEmail, &reviewState, &ts); err != nil {
 				return nil, err
 			}
-			f := Feedback{ID: protocol.CreateRef(protocol.RefTypeCommit, hash, "", ""), Repository: repo, Author: resolve.Author{Email: authorEmail}, ReviewState: ReviewState(reviewState)}
+			f := Feedback{ItemHead: resolve.ItemHead{ID: protocol.CreateRef(protocol.RefTypeCommit, hash, "", ""), Repository: repo, Author: resolve.Author{Email: authorEmail}}, ReviewState: ReviewState(reviewState)}
 			if ts.Valid {
 				f.Timestamp, _ = time.Parse(time.RFC3339, ts.String)
 			}

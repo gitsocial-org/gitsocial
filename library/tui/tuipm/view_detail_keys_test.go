@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -27,7 +28,7 @@ func detailKeyCases(t *testing.T) []detailKeyCase {
 		fresh := func() *milestoneDetailView {
 			v := newMilestoneDetailView(t.TempDir())
 			v.workspaceURL, v.loaded = repo, true
-			v.milestone = &pm.Milestone{ID: repo + "#commit:aaaaaaaaaaaa@gitmsg/pm", Repository: repo, State: s, Subject: "v1"}
+			v.milestone = &pm.Milestone{ItemHead: resolve.ItemHead{ID: repo + "#commit:aaaaaaaaaaaa@gitmsg/pm", Repository: repo, Subject: "v1"}, State: s}
 			v.SetSize(160, 40)
 			return v
 		}
@@ -42,7 +43,7 @@ func detailKeyCases(t *testing.T) []detailKeyCase {
 		fresh := func() *sprintDetailView {
 			v := newSprintDetailView(t.TempDir())
 			v.workspaceURL, v.loaded = repo, true
-			v.sprint = &pm.Sprint{ID: repo + "#commit:bbbbbbbbbbbb@gitmsg/pm", Repository: repo, State: s, Subject: "Sprint 1"}
+			v.sprint = &pm.Sprint{ItemHead: resolve.ItemHead{ID: repo + "#commit:bbbbbbbbbbbb@gitmsg/pm", Repository: repo, Subject: "Sprint 1"}, State: s}
 			v.SetSize(160, 40)
 			return v
 		}

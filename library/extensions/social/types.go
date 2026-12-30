@@ -53,24 +53,16 @@ type Display struct {
 }
 
 type Post struct {
-	ID               string
-	Repository       protocol.RepoID
-	Branch           string
-	Author           resolve.Author
-	Timestamp        time.Time
+	resolve.ItemHead
 	Content          string
-	Subject          string
-	Body             string
 	Type             PostType
 	Original         *protocol.ResolvedRef
 	ReplyTo          *protocol.ResolvedRef
 	EditOf           string
 	Editor           *resolve.Author
-	IsRetracted      bool
 	IsProposal       bool   // in a history, an edit of another repository than that of the item
 	HistoryNumber    int    `json:",omitempty"` // in a history, the number of resolve.HistoryLabels
 	HistoryLabel     string `json:",omitempty"` // in a history, the label of resolve.HistoryLabels
-	IsEdited         bool
 	HasProposedEdits bool
 	Depth            int
 	Interactions     Interactions
@@ -88,9 +80,6 @@ type Post struct {
 	Action        string
 	ActionSubject string
 	Closes        []string
-	// Labels carries scoped tags parsed from the GitMsg `labels` header field.
-	Labels []string
-	Origin *protocol.Origin
 }
 
 type List struct {

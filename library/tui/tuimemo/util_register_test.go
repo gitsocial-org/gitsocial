@@ -17,7 +17,7 @@ func TestMemoToCard_expiredBadge(t *testing.T) {
 		{"2026-03-01", ""},
 		{"2026-03-02", ""},
 	} {
-		card := memoToCard(memoItemData{Memo: memo.Memo{Subject: "A memo", Labels: []string{"expires/" + c.date}}, Today: "2026-03-01"})
+		card := memoToCard(memoItemData{Memo: memo.Memo{ItemHead: resolve.ItemHead{Subject: "A memo", Labels: []string{"expires/" + c.date}}}, Today: "2026-03-01"})
 		if card.Header.Badge != c.want {
 			t.Errorf("expires/%s: badge %q, want %q", c.date, card.Header.Badge, c.want)
 		}
@@ -26,7 +26,7 @@ func TestMemoToCard_expiredBadge(t *testing.T) {
 
 // TestMemoToCard_meByKey: the me mark of a memo card finds the user in another case of the email.
 func TestMemoToCard_meByKey(t *testing.T) {
-	if !memoToCard(memoItemData{Memo: memo.Memo{Author: resolve.Author{Email: "Bob@Example.com"}}, UserEmail: "bob@example.com"}).Header.IsMe {
+	if !memoToCard(memoItemData{Memo: memo.Memo{ItemHead: resolve.ItemHead{Author: resolve.Author{Email: "Bob@Example.com"}}}, UserEmail: "bob@example.com"}).Header.IsMe {
 		t.Error("memo card has no me mark")
 	}
 }

@@ -23,7 +23,7 @@ func TestListViews_mineKeyUsesTheValueOfTheLoad(t *testing.T) {
 		}
 	}
 	board := newBoardView(t.TempDir())
-	board.Update(boardLoadedMsg{Workspace: ws, Framework: "kanban", Board: pm.BoardView{Columns: []pm.BoardColumn{{Name: "Open", Issues: []pm.Issue{{ID: "#commit:ddd000000001", Author: mine}, {ID: "#commit:ddd000000002", Author: other}}}}}}, state)
+	board.Update(boardLoadedMsg{Workspace: ws, Framework: "kanban", Board: pm.BoardView{Columns: []pm.BoardColumn{{Name: "Open", Issues: []pm.Issue{{ItemHead: resolve.ItemHead{ID: "#commit:ddd000000001", Author: mine}}, {ItemHead: resolve.ItemHead{ID: "#commit:ddd000000002", Author: other}}}}}}}, state)
 	pressKey(board, 'm', state)
 	if got := len(board.board.Columns[0].Issues); got != 1 {
 		t.Errorf("board issues after the mine key = %d, want the 1 issue of the user of the load", got)
@@ -54,17 +54,17 @@ func TestListViews_personKey(t *testing.T) {
 			t.Errorf("%s after the mine key = %v, want the 1 item %s of the user", kind.name, got, want)
 		}
 	}
-	if !isIssueMine(pm.Issue{Author: mine}, user) || !isIssueMine(pm.Issue{Author: other, Assignees: []string{"ALICE@example.com"}}, user) || isIssueMine(pm.Issue{Author: other}, user) {
+	if !isIssueMine(pm.Issue{ItemHead: resolve.ItemHead{Author: mine}}, user) || !isIssueMine(pm.Issue{ItemHead: resolve.ItemHead{Author: other}, Assignees: []string{"ALICE@example.com"}}, user) || isIssueMine(pm.Issue{ItemHead: resolve.ItemHead{Author: other}}, user) {
 		t.Error("isIssueMine, want true for the author and for an assignee in another case of the email")
 	}
 	issue := issueToCardWithOptions(pm.Issue{Assignees: []string{"Alice@Example.com"}}, issueToCardOptions{UserEmail: user})
 	if !issue.Header.IsAssigned || len(issue.Stats) == 0 || !strings.Contains(issue.Stats[0].Text, "me") {
 		t.Errorf("issue card = %+v, want the me mark", issue.Header)
 	}
-	if !milestoneToCardWithOptions(pm.Milestone{Author: mine}, milestoneToCardOptions{UserEmail: user}).Header.IsMe {
+	if !milestoneToCardWithOptions(pm.Milestone{ItemHead: resolve.ItemHead{Author: mine}}, milestoneToCardOptions{UserEmail: user}).Header.IsMe {
 		t.Error("milestone card has no me mark")
 	}
-	if !sprintToCardWithOptions(pm.Sprint{Author: mine}, sprintToCardOptions{UserEmail: user}).Header.IsMe {
+	if !sprintToCardWithOptions(pm.Sprint{ItemHead: resolve.ItemHead{Author: mine}}, sprintToCardOptions{UserEmail: user}).Header.IsMe {
 		t.Error("sprint card has no me mark")
 	}
 }

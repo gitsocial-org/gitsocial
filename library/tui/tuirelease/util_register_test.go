@@ -26,17 +26,17 @@ func TestResultMessage_latestNotice(t *testing.T) {
 }
 
 func TestReleaseDimmedChecker(t *testing.T) {
-	active := release.Release{IsRetracted: false}
+	active := release.Release{ItemHead: resolve.ItemHead{IsRetracted: false}}
 	if releaseDimmedChecker(active) {
 		t.Error("active release should not be dimmed")
 	}
 
-	retracted := release.Release{IsRetracted: true}
+	retracted := release.Release{ItemHead: resolve.ItemHead{IsRetracted: true}}
 	if !releaseDimmedChecker(retracted) {
 		t.Error("retracted release should be dimmed")
 	}
 
-	wrapped := releaseItemData{Release: release.Release{IsRetracted: true}}
+	wrapped := releaseItemData{Release: release.Release{ItemHead: resolve.ItemHead{IsRetracted: true}}}
 	if !releaseDimmedChecker(wrapped) {
 		t.Error("wrapped retracted release should be dimmed")
 	}
@@ -48,11 +48,13 @@ func TestReleaseDimmedChecker(t *testing.T) {
 
 func TestReleaseToCard_basic(t *testing.T) {
 	rel := release.Release{
-		Subject:   "Initial release",
-		Version:   "1.0.0",
-		Tag:       "v1.0.0",
-		Author:    resolve.Author{Name: "Alice", Email: "alice@test.com"},
-		Timestamp: time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC),
+		ItemHead: resolve.ItemHead{
+			Subject:   "Initial release",
+			Author:    resolve.Author{Name: "Alice", Email: "alice@test.com"},
+			Timestamp: time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC),
+		},
+		Version: "1.0.0",
+		Tag:     "v1.0.0",
 	}
 
 	card := releaseToCardWithOptions(rel, releaseToCardOptions{})
@@ -66,7 +68,7 @@ func TestReleaseToCard_basic(t *testing.T) {
 
 func TestReleaseToCard_prerelease(t *testing.T) {
 	rel := release.Release{
-		Subject:    "Beta",
+		ItemHead:   resolve.ItemHead{Subject: "Beta"},
 		Prerelease: true,
 	}
 	card := releaseToCardWithOptions(rel, releaseToCardOptions{})
@@ -79,7 +81,7 @@ func TestReleaseToCard_prerelease(t *testing.T) {
 }
 
 func TestReleaseToCard_noVersion(t *testing.T) {
-	rel := release.Release{Subject: "Hotfix"}
+	rel := release.Release{ItemHead: resolve.ItemHead{Subject: "Hotfix"}}
 	card := releaseToCardWithOptions(rel, releaseToCardOptions{})
 	if card.Header.Title != "Hotfix" {
 		t.Errorf("Title = %q, want 'Hotfix' (no version prefix)", card.Header.Title)
@@ -88,8 +90,10 @@ func TestReleaseToCard_noVersion(t *testing.T) {
 
 func TestReleaseToCardWithOptions_showEmail(t *testing.T) {
 	rel := release.Release{
-		Subject: "Release",
-		Author:  resolve.Author{Name: "Bob", Email: "bob@test.com"},
+		ItemHead: resolve.ItemHead{
+			Subject: "Release",
+			Author:  resolve.Author{Name: "Bob", Email: "bob@test.com"},
+		},
 	}
 	card := releaseToCardWithOptions(rel, releaseToCardOptions{ShowEmail: true})
 	found := false
@@ -105,9 +109,11 @@ func TestReleaseToCardWithOptions_showEmail(t *testing.T) {
 
 func TestReleaseToCard_withComments(t *testing.T) {
 	rel := release.Release{
-		Subject:  "Release",
+		ItemHead: resolve.ItemHead{
+			Subject: "Release",
+			ID:      "test-id",
+		},
 		Comments: 5,
-		ID:       "test-id",
 	}
 	card := releaseToCardWithOptions(rel, releaseToCardOptions{})
 	found := false
@@ -126,8 +132,10 @@ func TestReleaseToCard_withComments(t *testing.T) {
 
 func TestReleaseToCard_body(t *testing.T) {
 	rel := release.Release{
-		Subject: "v2.0",
-		Body:    "Major update with breaking changes",
+		ItemHead: resolve.ItemHead{
+			Subject: "v2.0",
+			Body:    "Major update with breaking changes",
+		},
 	}
 	card := releaseToCardWithOptions(rel, releaseToCardOptions{})
 	if card.Content.Text != "Major update with breaking changes" {
@@ -144,7 +152,7 @@ func TestReleaseCardRenderer_invalidType(t *testing.T) {
 
 // TestReleaseToCard_meByKey: the me mark of a release card finds the user in another case of the email.
 func TestReleaseToCard_meByKey(t *testing.T) {
-	if !releaseToCardWithOptions(release.Release{Author: resolve.Author{Email: "Bob@Example.com"}}, releaseToCardOptions{UserEmail: "bob@example.com"}).Header.IsMe {
+	if !releaseToCardWithOptions(release.Release{ItemHead: resolve.ItemHead{Author: resolve.Author{Email: "Bob@Example.com"}}}, releaseToCardOptions{UserEmail: "bob@example.com"}).Header.IsMe {
 		t.Error("release card has no me mark")
 	}
 }

@@ -15,7 +15,7 @@ import (
 
 // TestMemoCard_subjectKeepsTheEmail: the memo card prints the email of the author mark after its subject for each value of display.show_email.
 func TestMemoCard_subjectKeepsTheEmail(t *testing.T) {
-	m := memo.Memo{ID: "m", Subject: "Use the cache", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}}
+	m := memo.Memo{ItemHead: resolve.ItemHead{ID: "m", Subject: "Use the cache", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}}}
 	for _, show := range []bool{false, true} {
 		item := tuicore.NewItem("m", "memo", "memo", time.Time{}, memoItemData{Memo: m, ShowEmail: show})
 		item.VerifiedEmail = "ann@example.test"

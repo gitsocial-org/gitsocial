@@ -17,6 +17,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/search"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
@@ -3964,8 +3965,8 @@ func TestProcessSocialCommit_replyToNoBranch(t *testing.T) {
 func TestSortThreadTree_directChildNoBranching(t *testing.T) {
 	now := time.Now()
 	posts := []Post{
-		{ID: "#commit:aa0000000001", Content: "Root"},
-		{ID: "#commit:aa0000000002", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Timestamp: now, Content: "Direct child"},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000001"}, Content: "Root"},
+		{ItemHead: resolve.ItemHead{ID: "#commit:aa0000000002", Timestamp: now}, Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Content: "Direct child"},
 	}
 	result := sortThreadTree("#commit:aa0000000001", posts)
 	if len(result) != 1 {

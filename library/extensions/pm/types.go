@@ -46,13 +46,7 @@ const (
 )
 
 type Issue struct {
-	ID               string
-	Repository       protocol.RepoID
-	Branch           string
-	Author           resolve.Author
-	Timestamp        time.Time
-	Subject          string
-	Body             string
+	resolve.ItemHead
 	State            State
 	Assignees        []string
 	Due              *time.Time
@@ -63,57 +57,33 @@ type Issue struct {
 	Blocks           []protocol.ResolvedRef
 	BlockedBy        []protocol.ResolvedRef
 	Related          []protocol.ResolvedRef
-	Labels           []string
-	IsEdited         bool
 	HasProposedEdits bool
-	IsRetracted      bool
 	IsUnpushed       bool
 	Comments         int
-	Origin           *protocol.Origin
 	Adopts           string          // the fork original this copy adopts, GITMSG.md 1.5
 	Adopter          *resolve.Author // the git author of a copy that shows the author of its original, set when resolve.Adopted finds its section
 	Editor           *resolve.Author `json:"-"` // the editor of the latest edit when another person; no key of the JSON output
 }
 
 type Milestone struct {
-	ID               string
-	Repository       protocol.RepoID
-	Branch           string
-	Author           resolve.Author
-	Timestamp        time.Time
-	Subject          string
-	Body             string
+	resolve.ItemHead
 	State            State
 	Due              *time.Time
-	Labels           []string
-	IsEdited         bool
 	HasProposedEdits bool
-	IsRetracted      bool
 	IsUnpushed       bool
 	IssueCount       int
 	ClosedCount      int
-	Origin           *protocol.Origin
 }
 
 type Sprint struct {
-	ID               string
-	Repository       protocol.RepoID
-	Branch           string
-	Author           resolve.Author
-	Timestamp        time.Time
-	Subject          string
-	Body             string
+	resolve.ItemHead
 	State            SprintState
 	Start            time.Time
 	End              time.Time
-	Labels           []string
-	IsEdited         bool
 	HasProposedEdits bool
-	IsRetracted      bool
 	IsUnpushed       bool
 	IssueCount       int
 	ClosedCount      int
-	Origin           *protocol.Origin
 }
 
 type BoardColumn struct {

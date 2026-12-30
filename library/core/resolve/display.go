@@ -14,6 +14,21 @@ type Author struct {
 	Email string
 }
 
+// ItemHead holds the facts that the item of each message has; a value of the extension API embeds it, and it has no method.
+type ItemHead struct {
+	ID          string
+	Repository  protocol.RepoID
+	Branch      string
+	Author      Author
+	Timestamp   time.Time
+	Subject     string
+	Body        string
+	Labels      []string
+	Origin      *protocol.Origin
+	IsEdited    bool
+	IsRetracted bool
+}
+
 // DisplayAuthor returns the author a version shows: the origin author (GITMSG.md 1.9), then the original of an adopted copy, then the git author.
 func DisplayAuthor(e Entry) Author {
 	a := Author{Name: e.Author, Email: e.Email}

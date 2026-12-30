@@ -235,13 +235,19 @@ func ReleaseItemToRelease(item ReleaseItem) Release {
 	labels := text.SplitCSV(item.Labels)
 
 	return Release{
-		ID:               id,
-		Repository:       item.RepoURL,
-		Branch:           item.Branch,
-		Author:           resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
-		Timestamp:        item.Timestamp,
-		Subject:          subject,
-		Body:             body,
+		ItemHead: resolve.ItemHead{
+			ID:          id,
+			Repository:  item.RepoURL,
+			Branch:      item.Branch,
+			Author:      resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
+			Timestamp:   item.Timestamp,
+			Subject:     subject,
+			Body:        body,
+			Labels:      labels,
+			Origin:      item.Origin,
+			IsEdited:    item.IsEdited,
+			IsRetracted: item.IsRetracted,
+		},
 		Version:          item.Version,
 		Tag:              item.Tag,
 		Prerelease:       item.Prerelease,
@@ -250,12 +256,8 @@ func ReleaseItemToRelease(item ReleaseItem) Release {
 		Checksums:        item.Checksums,
 		SignedBy:         item.SignedBy,
 		SBOM:             item.SBOM,
-		Labels:           labels,
-		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,
-		IsRetracted:      item.IsRetracted,
 		Comments:         item.Comments,
-		Origin:           item.Origin,
 	}
 }
 

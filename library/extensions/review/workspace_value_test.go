@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/storage"
 )
 
@@ -142,7 +143,7 @@ func TestResolvePRDiff_workspaceHoldsTheCommits(t *testing.T) {
 		}
 	}
 	cache.InsertVersion(cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: prURL, Hash: editHash}, Branch: reviewTestBranch}, protocol.ResolvedRef{RepoURL: prURL, Hash: canonHash, Branch: reviewTestBranch}, false)
-	pr := &PullRequest{ID: protocol.CreateRef(protocol.RefTypeCommit, canonHash, prURL, reviewTestBranch), Repository: prURL, State: PRStateMerged, Base: "#branch:main", Head: "#branch:feature"}
+	pr := &PullRequest{ItemHead: resolve.ItemHead{ID: protocol.CreateRef(protocol.RefTypeCommit, canonHash, prURL, reviewTestBranch), Repository: prURL}, State: PRStateMerged, Base: "#branch:main", Head: "#branch:feature"}
 
 	if ctx := ResolvePRDiff(ws, t.TempDir(), pr, ""); ctx.DiffDir != dir || ctx.Head != mHead || ctx.Error != "" {
 		t.Errorf("merged diff = %+v, want the merge record in the workspace %s", ctx, dir)
