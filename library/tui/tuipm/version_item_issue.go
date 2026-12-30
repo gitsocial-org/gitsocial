@@ -26,8 +26,8 @@ func reconstructIssueVersion(base tuicore.MessageVersionItem, contributorNames m
 	msg := &protocol.Message{Header: protocol.Header{Ext: "pm", Fields: base.Version.Fields}}
 	item := pm.MessageToPMItem(msg, row)
 	item.Content = base.Version.Content
-	item.AuthorName = base.Version.AuthorName
-	item.AuthorEmail = base.Version.AuthorEmail
+	item.AuthorName = base.Version.Author.Name
+	item.AuthorEmail = base.Version.Author.Email
 	item.Timestamp = base.Version.Timestamp
 	item.IsRetracted = base.Version.IsRetracted
 	issue := pm.PMItemToIssue(item)

@@ -36,12 +36,12 @@ func (v MessageVersionItem) IsRetracted() bool { return v.Version.IsRetracted }
 
 // AuthorDisplay returns the author name, optionally with email.
 func (v MessageVersionItem) AuthorDisplay(showEmail bool) string {
-	name := text.WithoutBadge(v.Version.AuthorName)
+	name := text.WithoutBadge(v.Version.Author.Name)
 	if name == "" {
 		name = "Anonymous"
 	}
-	if showEmail && v.Version.AuthorEmail != "" {
-		name += " <" + v.Version.AuthorEmail + ">"
+	if showEmail && v.Version.Author.Email != "" {
+		name += " <" + v.Version.Author.Email + ">"
 	}
 	return name
 }

@@ -21,8 +21,8 @@ func (m milestoneVersionItem) reconstruct() *pm.Milestone {
 	msg := &protocol.Message{Header: protocol.Header{Ext: "pm", Fields: m.Version.Fields}}
 	item := pm.MessageToPMItem(msg, row)
 	item.Content = m.Version.Content
-	item.AuthorName = m.Version.AuthorName
-	item.AuthorEmail = m.Version.AuthorEmail
+	item.AuthorName = m.Version.Author.Name
+	item.AuthorEmail = m.Version.Author.Email
 	item.Timestamp = m.Version.Timestamp
 	item.IsRetracted = m.Version.IsRetracted
 	ms := pm.PMItemToMilestone(item)

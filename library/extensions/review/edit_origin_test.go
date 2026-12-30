@@ -118,8 +118,8 @@ func TestGetStateChangeInfo_localMergeOfAnImport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetStateChangeInfo: %v", err)
 	}
-	if info.AuthorEmail != ws.Email || info.Timestamp.Before(before) {
-		t.Errorf("merged by %s <%s> at %s, want %s after %s", info.AuthorName, info.AuthorEmail, info.Timestamp, ws.Email, before)
+	if info.Author.Email != ws.Email || info.Timestamp.Before(before) {
+		t.Errorf("merged by %s <%s> at %s, want %s after %s", info.Author.Name, info.Author.Email, info.Timestamp, ws.Email, before)
 	}
 }
 

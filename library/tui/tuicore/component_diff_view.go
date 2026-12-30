@@ -528,8 +528,8 @@ func MessageDiffVersions(versions []gitmsg.MessageVersion) []DiffVersion {
 			ID:        ver.ID,
 			Label:     ver.Label,
 			Content:   DiffContentWithMetadata(ver.Fields, ver.IsRetracted, ver.Content),
-			Author:    text.WithoutBadge(ver.AuthorName),
-			Email:     ver.AuthorEmail,
+			Author:    text.WithoutBadge(ver.Author.Name),
+			Email:     ver.Author.Email,
 			Timestamp: ver.Timestamp,
 		}
 	}

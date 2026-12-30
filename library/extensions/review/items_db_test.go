@@ -457,8 +457,8 @@ func TestGetStateChangeInfo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetStateChangeInfo() error = %v", err)
 	}
-	if info.AuthorName != "Merger" {
-		t.Errorf("AuthorName = %q, want Merger", info.AuthorName)
+	if info.Author.Name != "Merger" {
+		t.Errorf("Author.Name = %q, want Merger", info.Author.Name)
 	}
 	if info.MergeBase != "aaa111" {
 		t.Errorf("MergeBase = %q, want aaa111", info.MergeBase)
@@ -499,7 +499,7 @@ func TestGetStateChangeInfo_tieTakesTheHigherHash(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: canonHash}, PRStateMerged)
-	if err != nil || info.AuthorName != "High" {
+	if err != nil || info.Author.Name != "High" {
 		t.Errorf("GetStateChangeInfo() = %+v, %v, want the edit with the higher hash", info, err)
 	}
 }
@@ -734,7 +734,7 @@ func TestGetPRVersions_movedCanonical(t *testing.T) {
 		t.Errorf("version branches = %s, %s, want the live rows under main", res.Data[0].Branch, res.Data[1].Branch)
 	}
 	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: repoURL, Hash: prHash}, PRStateMerged)
-	if err != nil || info.AuthorEmail != "b@test.com" {
+	if err != nil || info.Author.Email != "b@test.com" {
 		t.Errorf("GetStateChangeInfo() = %+v (%v), want the merge by the editor", info, err)
 	}
 }
@@ -768,7 +768,7 @@ func TestGetStateChangeInfo_liveFirst(t *testing.T) {
 		t.Fatalf("mark stale: %v", err)
 	}
 	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: repoURL, Hash: prHash}, PRStateMerged)
-	if err != nil || info.AuthorEmail != "live@test.com" {
+	if err != nil || info.Author.Email != "live@test.com" {
 		t.Errorf("GetStateChangeInfo() = %+v (%v), want the merge on the live row", info, err)
 	}
 }

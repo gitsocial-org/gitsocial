@@ -18,8 +18,7 @@ type MessageVersion struct {
 	Hash        string
 	Branch      string
 	RepoURL     protocol.RepoID
-	AuthorName  string
-	AuthorEmail string
+	Author      resolve.Author
 	Timestamp   time.Time
 	Extension   string
 	Type        string
@@ -110,15 +109,14 @@ func readHistoryVersion(db *sql.DB, query string, args ...any) (MessageVersion, 
 	}
 	ts, _ := time.Parse(time.RFC3339, timestamp) // zero-time fallback acceptable for display
 	v := MessageVersion{
-		ID:          protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, rowBranch),
-		Hash:        hash,
-		Branch:      rowBranch,
-		RepoURL:     repoURL,
-		AuthorName:  authorName,
-		AuthorEmail: authorEmail,
-		Timestamp:   ts,
-		Content:     protocol.ExtractCleanContent(message),
-		EditOf:      edits.String,
+		ID:        protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, rowBranch),
+		Hash:      hash,
+		Branch:    rowBranch,
+		RepoURL:   repoURL,
+		Author:    resolve.Author{Name: authorName, Email: authorEmail},
+		Timestamp: ts,
+		Content:   protocol.ExtractCleanContent(message),
+		EditOf:    edits.String,
 	}
 	if msg := protocol.ParseMessage(message); msg != nil {
 		v.Extension = msg.Header.Ext

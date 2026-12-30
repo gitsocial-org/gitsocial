@@ -185,7 +185,7 @@ func GetPRDetail(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	if err != nil {
 		return result.Ok(pr)
 	}
-	by := &resolve.Author{Name: info.AuthorName, Email: info.AuthorEmail}
+	by := &info.Author
 	if pr.State == PRStateMerged {
 		pr.MergedBy, pr.MergedAt, pr.MergeBase, pr.MergeHead = by, info.Timestamp, info.MergeBase, info.MergeHead
 	} else {

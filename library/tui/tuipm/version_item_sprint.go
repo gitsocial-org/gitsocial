@@ -21,8 +21,8 @@ func (s sprintVersionItem) reconstruct() *pm.Sprint {
 	msg := &protocol.Message{Header: protocol.Header{Ext: "pm", Fields: s.Version.Fields}}
 	item := pm.MessageToPMItem(msg, row)
 	item.Content = s.Version.Content
-	item.AuthorName = s.Version.AuthorName
-	item.AuthorEmail = s.Version.AuthorEmail
+	item.AuthorName = s.Version.Author.Name
+	item.AuthorEmail = s.Version.Author.Email
 	item.Timestamp = s.Version.Timestamp
 	item.IsRetracted = s.Version.IsRetracted
 	sprint := pm.PMItemToSprint(item)

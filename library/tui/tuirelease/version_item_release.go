@@ -20,8 +20,8 @@ func (r releaseVersionItem) reconstruct() *release.Release {
 	msg := &protocol.Message{Header: protocol.Header{Ext: "release", Fields: r.Version.Fields}}
 	item := release.MessageToReleaseItem(msg, r.Row())
 	item.Content = r.Version.Content
-	item.AuthorName = r.Version.AuthorName
-	item.AuthorEmail = r.Version.AuthorEmail
+	item.AuthorName = r.Version.Author.Name
+	item.AuthorEmail = r.Version.Author.Email
 	item.Timestamp = r.Version.Timestamp
 	item.IsRetracted = r.Version.IsRetracted
 	rel := release.ReleaseItemToRelease(item)

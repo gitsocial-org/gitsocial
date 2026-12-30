@@ -629,11 +629,10 @@ func adoptionTargets(cond string, args []interface{}) (map[string]prTarget, erro
 
 // StateChangeInfo holds author, timestamp, and metadata for a PR state transition.
 type StateChangeInfo struct {
-	AuthorName  string
-	AuthorEmail string
-	Timestamp   time.Time
-	MergeBase   string
-	MergeHead   string
+	Author    resolve.Author
+	Timestamp time.Time
+	MergeBase string
+	MergeHead string
 }
 
 // GetStateChangeInfo finds who triggered a state change (merged/closed) for a PR, by the actor columns of the edit row, matched by repository and hash: a live row first, then the latest edit that changed the state, not a later edit that keeps it, then the higher hash and the branch name.
@@ -655,7 +654,7 @@ func GetStateChangeInfo(pr protocol.CommitKey, state PRState) (*StateChangeInfo,
 			return nil, err
 		}
 		t, _ := time.Parse(time.RFC3339, ts)
-		info := &StateChangeInfo{AuthorName: name, AuthorEmail: email, Timestamp: t}
+		info := &StateChangeInfo{Author: resolve.Author{Name: name, Email: email}, Timestamp: t}
 		if msg := protocol.ParseMessage(message); msg != nil {
 			info.MergeBase = msg.Header.Fields["merge-base"]
 			info.MergeHead = msg.Header.Fields["merge-head"]
