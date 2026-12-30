@@ -54,7 +54,7 @@ func TestFormatNotification_everyType(t *testing.T) {
 			n.Item = notifications.EditNotification{Canonical: protocol.ResolvedRef{RepoURL: repoURL, Hash: "def123456789"}}
 		case "head-advanced", "base-advanced", "head-deleted", "base-deleted", "branch-diverged":
 			n.Condition = true
-			n.Item = review.ReviewNotification{Content: "#branch:feature\x1b[31m: aaa → bbb"}
+			n.Item = review.Notification{Content: "#branch:feature\x1b[31m: aaa → bbb"}
 		}
 		out := formatNotification(gitmsg.Workspace{Now: time.Now()}, n)
 		title, body := notifications.MessageText(n)
@@ -80,7 +80,7 @@ func TestFormatNotification_everyType(t *testing.T) {
 	if !strings.Contains(edit, "  item: "+repoURL+"#commit:def123456789") {
 		t.Errorf("an edit does not name its item:\n%s", edit)
 	}
-	branch := formatNotification(gitmsg.Workspace{Now: time.Now()}, notifications.Notification{RepoURL: repoURL, Type: "head-advanced", Condition: true, Item: review.ReviewNotification{Content: "#branch:feature: aaa → bbb"}})
+	branch := formatNotification(gitmsg.Workspace{Now: time.Now()}, notifications.Notification{RepoURL: repoURL, Type: "head-advanced", Condition: true, Item: review.Notification{Content: "#branch:feature: aaa → bbb"}})
 	if !strings.Contains(branch, "  #branch:feature: aaa → bbb") {
 		t.Errorf("a branch condition does not name the branch and the tips:\n%s", branch)
 	}

@@ -41,17 +41,17 @@ func TestGetBoardViewByID_forkIssues(t *testing.T) {
 	}
 }
 
-// TestPMNotifications_noEmail: with no user email the provider gives no notification.
-func TestPMNotifications_noEmail(t *testing.T) {
+// TestNotifications_noEmail: with no user email the provider gives no notification.
+func TestNotifications_noEmail(t *testing.T) {
 	setupTestDB(t)
 	seedForkIssue(t)
 	ws := gitmsg.Workspace{Dir: t.TempDir(), RepoURL: valueWorkspaceURL, Forks: []protocol.RepoID{valueForkURL}}
-	got, err := (&pmNotificationProvider{}).GetNotifications(ws, notifications.Filter{})
+	got, err := (&notificationProvider{}).GetNotifications(ws, notifications.Filter{})
 	if err != nil || len(got) != 0 {
 		t.Errorf("GetNotifications with no email = %+v, %v; want none", got, err)
 	}
 	ws.Email = "me@example.com"
-	if got, err := (&pmNotificationProvider{}).GetNotifications(ws, notifications.Filter{}); err != nil || len(got) != 1 {
+	if got, err := (&notificationProvider{}).GetNotifications(ws, notifications.Filter{}); err != nil || len(got) != 1 {
 		t.Errorf("GetNotifications with an email = %+v, %v; want the fork issue", got, err)
 	}
 }

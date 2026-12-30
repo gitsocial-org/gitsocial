@@ -136,7 +136,7 @@ func TestNewReleaseNotifications_actorAndTime(t *testing.T) {
 		t.Fatalf("getNewReleaseNotifications() error = %v", err)
 	}
 	for _, n := range items {
-		if item, ok := n.Item.(ReleaseNotification); !ok || item.Actor != n.Actor {
+		if item, ok := n.Item.(Notification); !ok || item.Actor != n.Actor {
 			t.Errorf("the item of %s has the actor of %+v, want %+v", n.Type, n.Item, n.Actor)
 		}
 	}
@@ -187,9 +187,9 @@ func TestNewReleaseNotifications_subdirectoryReadsListsOfRoot(t *testing.T) {
 	}
 }
 
-// TestReleaseNotificationJSON_actorKey: the JSON of a release notification item has its actor under the key Actor with Name and Email, and no key ActorName or ActorEmail.
-func TestReleaseNotificationJSON_actorKey(t *testing.T) {
-	data, err := json.Marshal(ReleaseNotification{Actor: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
+// TestNotificationJSON_actorKey: the JSON of a release notification item has its actor under the key Actor with Name and Email, and no key ActorName or ActorEmail.
+func TestNotificationJSON_actorKey(t *testing.T) {
+	data, err := json.Marshal(Notification{Actor: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
 	if err != nil {
 		t.Fatal(err)
 	}

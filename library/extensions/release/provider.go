@@ -12,15 +12,15 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
-type releaseNotificationProvider struct{}
+type notificationProvider struct{}
 
 // init registers the release notification provider.
 func init() {
-	notifications.RegisterProvider("release", &releaseNotificationProvider{})
+	notifications.RegisterProvider("release", &notificationProvider{})
 }
 
-// ReleaseNotification holds release-specific notification data.
-type ReleaseNotification struct {
+// Notification holds release-specific notification data.
+type Notification struct {
 	ID         string
 	Type       string // "new-release"
 	RepoURL    protocol.RepoID
@@ -36,7 +36,7 @@ type ReleaseNotification struct {
 }
 
 // GetNotifications returns release notifications (new releases from followed repos).
-func (p *releaseNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
+func (p *notificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
 	if ws.RepoURL == "" {
 		return nil, nil
 	}
@@ -97,7 +97,7 @@ func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int)
 			}
 			isRead := readRepoURL.Valid
 			actor := resolve.Author{Name: authorName, Email: authorEmail}
-			rn := ReleaseNotification{
+			rn := Notification{
 				ID:         protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
 				Type:       "new-release",
 				RepoURL:    repoURL,

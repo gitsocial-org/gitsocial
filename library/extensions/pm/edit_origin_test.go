@@ -161,7 +161,7 @@ func TestIssueClosed_localCloseOfAnImport(t *testing.T) {
 	closedFor := func(email string) []notifications.Notification {
 		reader := gitmsg.ReadWorkspace(workdir)
 		reader.Email = email
-		ns, err := (&pmNotificationProvider{}).GetNotifications(reader, notifications.Filter{})
+		ns, err := (&notificationProvider{}).GetNotifications(reader, notifications.Filter{})
 		if err != nil {
 			t.Fatalf("GetNotifications(%s): %v", email, err)
 		}
@@ -199,7 +199,7 @@ func TestIssueClosed_closeThatAdoptsAnImport(t *testing.T) {
 	ofTheCopy := func(email string) []notifications.Notification {
 		reader := gitmsg.ReadWorkspace(workdir)
 		reader.Email = email
-		ns, err := (&pmNotificationProvider{}).GetNotifications(reader, notifications.Filter{})
+		ns, err := (&notificationProvider{}).GetNotifications(reader, notifications.Filter{})
 		if err != nil {
 			t.Fatalf("GetNotifications(%s): %v", email, err)
 		}

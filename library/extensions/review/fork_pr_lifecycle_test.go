@@ -72,7 +72,7 @@ func TestForkPR_baseByAnotherSpelling(t *testing.T) {
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	provider := &reviewNotificationProvider{}
+	provider := &notificationProvider{}
 	notifs, err := provider.GetNotifications(gitmsg.ReadWorkspace(alice), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)

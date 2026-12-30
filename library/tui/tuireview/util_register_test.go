@@ -296,14 +296,14 @@ func TestFeedbackToCard_isMe(t *testing.T) {
 func TestReviewNotificationCardRenderer(t *testing.T) {
 	tests := []struct {
 		name     string
-		notif    review.ReviewNotification
+		notif    review.Notification
 		wantIcon string
 	}{
-		{"fork-pr", review.ReviewNotification{Type: "fork-pr", Actor: resolve.Author{Name: "User"}, PRSubject: "PR"}, "△"},
-		{"pr-merged", review.ReviewNotification{Type: "pr-merged", Actor: resolve.Author{Name: "User"}, PRSubject: "PR"}, "▲"},
-		{"approved", review.ReviewNotification{Type: "approved", Actor: resolve.Author{Name: "User"}, Content: "LGTM"}, "✓"},
-		{"changes-requested", review.ReviewNotification{Type: "changes-requested", Actor: resolve.Author{Name: "User"}, Content: "Fix"}, "✗"},
-		{"feedback", review.ReviewNotification{Type: "feedback", Actor: resolve.Author{Name: "User"}, Content: "Note"}, "↩"},
+		{"fork-pr", review.Notification{Type: "fork-pr", Actor: resolve.Author{Name: "User"}, PRSubject: "PR"}, "△"},
+		{"pr-merged", review.Notification{Type: "pr-merged", Actor: resolve.Author{Name: "User"}, PRSubject: "PR"}, "▲"},
+		{"approved", review.Notification{Type: "approved", Actor: resolve.Author{Name: "User"}, Content: "LGTM"}, "✓"},
+		{"changes-requested", review.Notification{Type: "changes-requested", Actor: resolve.Author{Name: "User"}, Content: "Fix"}, "✗"},
+		{"feedback", review.Notification{Type: "feedback", Actor: resolve.Author{Name: "User"}, Content: "Note"}, "↩"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -58,7 +58,7 @@ func TestForkPR_relativeBaseIsForTheFork(t *testing.T) {
 	if got := workspaceList(t, bob); len(got) != 1 {
 		t.Errorf("the fork lists %v, want its own pull request", got)
 	}
-	notifs, err := (&reviewNotificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(alice), notifications.Filter{})
+	notifs, err := (&notificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(alice), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
 	}
@@ -365,7 +365,7 @@ func TestForkPR_relativeHeadIsInTheFork(t *testing.T) {
 	if cached := PRObservationFromCache(pr); cached == nil || !cached.HeadExists || cached.HeadTip != forkTip[:12] {
 		t.Errorf("PRObservationFromCache = %+v, want the head of the fork %s", cached, forkTip[:12])
 	}
-	notifs, err := (&reviewNotificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(alice), notifications.Filter{})
+	notifs, err := (&notificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(alice), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
 	}

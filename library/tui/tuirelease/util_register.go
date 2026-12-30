@@ -75,7 +75,7 @@ func releaseDimmedChecker(data any) bool {
 
 // releaseNotificationCardRenderer renders a release notification (new-release) to a Card.
 func releaseNotificationCardRenderer(data any, _ tuicore.ItemResolver) tuicore.Card {
-	rn, ok := data.(release.ReleaseNotification)
+	rn, ok := data.(release.Notification)
 	if !ok {
 		return tuicore.Card{Header: tuicore.CardHeader{Title: "Invalid notification"}}
 	}

@@ -115,7 +115,7 @@ func prDimmedChecker(data any) bool {
 
 // reviewNotificationCardRenderer renders a review notification to a Card.
 func reviewNotificationCardRenderer(data any, resolver tuicore.ItemResolver) tuicore.Card {
-	rn, ok := data.(review.ReviewNotification)
+	rn, ok := data.(review.Notification)
 	if !ok {
 		return tuicore.Card{Header: tuicore.CardHeader{Title: "Invalid notification"}}
 	}

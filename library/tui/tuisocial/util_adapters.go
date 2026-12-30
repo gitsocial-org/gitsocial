@@ -630,7 +630,7 @@ func makeGetNotificationsFunc(showEmailFn func() bool) tuicore.GetNotificationsF
 					})
 				}
 			case "review":
-				rn, ok := n.Item.(review.ReviewNotification)
+				rn, ok := n.Item.(review.Notification)
 				if !ok {
 					continue
 				}
@@ -645,7 +645,7 @@ func makeGetNotificationsFunc(showEmailFn func() bool) tuicore.GetNotificationsF
 					IsRead:    n.IsRead,
 				})
 			case "pm":
-				pn, ok := n.Item.(pm.PMNotification)
+				pn, ok := n.Item.(pm.Notification)
 				if !ok {
 					continue
 				}
@@ -660,7 +660,7 @@ func makeGetNotificationsFunc(showEmailFn func() bool) tuicore.GetNotificationsF
 					IsRead:    n.IsRead,
 				})
 			case "release":
-				rn, ok := n.Item.(release.ReleaseNotification)
+				rn, ok := n.Item.(release.Notification)
 				if !ok {
 					continue
 				}

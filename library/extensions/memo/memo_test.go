@@ -1048,10 +1048,10 @@ func TestRemoveInherit_removesFromList(t *testing.T) {
 	}
 }
 
-// TestMemoNotificationProvider_inheritedPolicy locks half of the §3.7 fix:
+// TestNotificationProvider_inheritedPolicy locks half of the §3.7 fix:
 // a priority/critical memo on an inherited source surfaces as an
 // inherited-policy notification, and is filtered out once read.
-func TestMemoNotificationProvider_inheritedPolicy(t *testing.T) {
+func TestNotificationProvider_inheritedPolicy(t *testing.T) {
 	setupTestDB(t)
 	freshHome(t)
 	dir := initTestRepo(t)
@@ -1082,7 +1082,7 @@ func TestMemoNotificationProvider_inheritedPolicy(t *testing.T) {
 		t.Fatalf("InsertMemoItem: %v", err)
 	}
 
-	provider := &memoNotificationProvider{}
+	provider := &notificationProvider{}
 	notes, err := provider.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{UnreadOnly: true})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
@@ -1112,10 +1112,10 @@ func TestMemoNotificationProvider_inheritedPolicy(t *testing.T) {
 	}
 }
 
-// TestMemoNotificationProvider_commentOnMyMemo locks the other half: comments
+// TestNotificationProvider_commentOnMyMemo locks the other half: comments
 // on memos the user authored surface as memo-comment notifications, even when
 // the user hasn't engaged in the thread (the social provider misses this).
-func TestMemoNotificationProvider_commentOnMyMemo(t *testing.T) {
+func TestNotificationProvider_commentOnMyMemo(t *testing.T) {
 	setupTestDB(t)
 	freshHome(t)
 	dir := initTestRepo(t)
@@ -1162,7 +1162,7 @@ func TestMemoNotificationProvider_commentOnMyMemo(t *testing.T) {
 		t.Fatalf("restore user.email: %v", err)
 	}
 
-	provider := &memoNotificationProvider{}
+	provider := &notificationProvider{}
 	notes, err := provider.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)

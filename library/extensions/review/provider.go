@@ -15,11 +15,11 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
-type reviewNotificationProvider struct{}
+type notificationProvider struct{}
 
 // init registers the review notification provider.
 func init() {
-	notifications.RegisterProvider("review", &reviewNotificationProvider{})
+	notifications.RegisterProvider("review", &notificationProvider{})
 }
 
 // notificationSelectFromView is baseSelectFromView with the read state as a trailing column.
@@ -38,8 +38,8 @@ var feedbackSelectFromView = cache.ResolvedSelect("review_items_resolved",
 	` + cache.ReadStateJoin("nr", "v.repo_url", "v.hash") + `
 `
 
-// ReviewNotification holds review-specific notification data.
-type ReviewNotification struct {
+// Notification holds review-specific notification data.
+type Notification struct {
 	ID          string
 	Type        string // "fork-pr", "feedback", "approved", "changes-requested", "review-requested", "pr-merged", "pr-closed", "pr-ready"
 	RepoURL     protocol.RepoID
@@ -55,7 +55,7 @@ type ReviewNotification struct {
 }
 
 // GetNotifications returns review notifications (fork PRs + feedback on workspace PRs).
-func (p *reviewNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
+func (p *notificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
 	if ws.RepoURL == "" {
 		return nil, nil
 	}
@@ -150,7 +150,7 @@ func getForkPRNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificatio
 			seen[item.Hash] = true
 			subject, _ := protocol.SplitSubjectBody(item.Content)
 			actor := resolve.Author{Name: item.ActorName, Email: item.ActorEmail}
-			rn := ReviewNotification{
+			rn := Notification{
 				ID:        protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch),
 				Type:      "fork-pr",
 				RepoURL:   item.RepoURL,
@@ -243,7 +243,7 @@ func getFeedbackNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificat
 			}
 			subject, _ := protocol.SplitSubjectBody(item.Content)
 			actor := resolve.Author{Name: item.ActorName, Email: item.ActorEmail}
-			rn := ReviewNotification{
+			rn := Notification{
 				ID:          protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch),
 				Type:        notifType,
 				RepoURL:     item.RepoURL,
@@ -313,7 +313,7 @@ func getReviewRequestedNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]no
 			}
 			subject, _ := protocol.SplitSubjectBody(item.Content)
 			actor := resolve.Author{Name: item.ActorName, Email: item.ActorEmail}
-			rn := ReviewNotification{
+			rn := Notification{
 				ID:        protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch),
 				Type:      "review-requested",
 				RepoURL:   item.RepoURL,
@@ -387,7 +387,7 @@ func getPRStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]noti
 				subject, _ = protocol.SplitSubjectBody(content)
 			}
 			actor := resolve.Author{Name: actorName, Email: actorEmail}
-			rn := ReviewNotification{
+			rn := Notification{
 				ID:          protocol.CreateRef(protocol.RefTypeCommit, ecHash, ecRepoURL, ecBranch),
 				Type:        notifType,
 				RepoURL:     ecRepoURL,
@@ -504,7 +504,7 @@ func draftReadyNotif(ws gitmsg.Workspace, pr PullRequest, edit PRVersion, unread
 	if unreadOnly && isRead {
 		return notifications.Notification{}, false
 	}
-	rn := ReviewNotification{
+	rn := Notification{
 		ID:          protocol.CreateRef(protocol.RefTypeCommit, edit.Hash, edit.RepoURL, edit.Branch),
 		Type:        "pr-ready",
 		RepoURL:     edit.RepoURL,

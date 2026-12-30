@@ -62,7 +62,7 @@ func TestNotificationText_fields(t *testing.T) {
 		t.Errorf("inherited-policy = %q, %q, %q, want the memo as the subject and the memo glyph", n.Subject, n.Excerpt, n.Glyph)
 	}
 	for _, n := range slices.Concat(got, policies) {
-		if item, ok := n.Item.(MemoNotification); !ok || item.Actor != n.Actor {
+		if item, ok := n.Item.(Notification); !ok || item.Actor != n.Actor {
 			t.Errorf("the item of %s has the actor of %+v, want %+v", n.Type, n.Item, n.Actor)
 		}
 	}
@@ -202,9 +202,9 @@ func TestMemoCommentNotifications_planUsesTheActorIndex(t *testing.T) {
 	}
 }
 
-// TestMemoNotificationJSON_actorKey: the JSON of a memo notification item has its actor under the key Actor with Name and Email, and no key ActorName or ActorEmail.
-func TestMemoNotificationJSON_actorKey(t *testing.T) {
-	data, err := json.Marshal(MemoNotification{Actor: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
+// TestNotificationJSON_actorKey: the JSON of a memo notification item has its actor under the key Actor with Name and Email, and no key ActorName or ActorEmail.
+func TestNotificationJSON_actorKey(t *testing.T) {
+	data, err := json.Marshal(Notification{Actor: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
 	if err != nil {
 		t.Fatal(err)
 	}

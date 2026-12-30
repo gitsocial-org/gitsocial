@@ -14,15 +14,15 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
-type pmNotificationProvider struct{}
+type notificationProvider struct{}
 
 // init registers the pm notification provider.
 func init() {
-	notifications.RegisterProvider("pm", &pmNotificationProvider{})
+	notifications.RegisterProvider("pm", &notificationProvider{})
 }
 
-// PMNotification holds PM-specific notification data.
-type PMNotification struct {
+// Notification holds PM-specific notification data.
+type Notification struct {
 	ID        string
 	Type      string // "issue-assigned", "fork-issue", etc.
 	RepoURL   protocol.RepoID
@@ -36,7 +36,7 @@ type PMNotification struct {
 }
 
 // GetNotifications returns PM notifications (issues assigned to current user).
-func (p *pmNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
+func (p *notificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
 	if ws.RepoURL == "" || ws.Email == "" {
 		return nil, nil
 	}
@@ -124,7 +124,7 @@ func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifica
 			}
 			isRead := readRepoURL.Valid
 			actor := resolve.Author{Name: actorName, Email: actorEmail}
-			pn := PMNotification{
+			pn := Notification{
 				ID:        protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
 				Type:      "fork-issue",
 				RepoURL:   repoURL,
@@ -214,7 +214,7 @@ func getAssignedIssueNotifications(ws gitmsg.Workspace, unreadOnly bool, limit i
 			}
 			isRead := readRepoURL.Valid
 			actor := resolve.Author{Name: actorName, Email: actorEmail}
-			pn := PMNotification{
+			pn := Notification{
 				ID:        protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
 				Type:      "issue-assigned",
 				RepoURL:   repoURL,
@@ -286,7 +286,7 @@ func getIssueStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool, limi
 				subject, _ = protocol.SplitSubjectBody(content)
 			}
 			actor := resolve.Author{Name: actorName, Email: actorEmail}
-			pn := PMNotification{
+			pn := Notification{
 				ID:        protocol.CreateRef(protocol.RefTypeCommit, ecHash, ecRepoURL, ecBranch),
 				Type:      notifType,
 				RepoURL:   ecRepoURL,

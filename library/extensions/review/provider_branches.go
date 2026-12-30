@@ -67,7 +67,7 @@ func branchStateNotif(prRef string, pr PullRequest, notifType, branchRef,
 	storedTip, observedTip string, includeContent bool) notifications.Notification {
 	prHash := protocol.ParseRef(pr.ID).Value
 	actor := pr.Author
-	rn := ReviewNotification{
+	rn := Notification{
 		ID:        prRef,
 		Type:      notifType,
 		RepoURL:   pr.Repository,

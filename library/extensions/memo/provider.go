@@ -13,16 +13,16 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
-type memoNotificationProvider struct{}
+type notificationProvider struct{}
 
 // init registers the memo notification provider.
 func init() {
-	notifications.RegisterProvider("memo", &memoNotificationProvider{})
+	notifications.RegisterProvider("memo", &notificationProvider{})
 }
 
-// MemoNotification holds memo-specific notification data, embedded in
+// Notification holds memo-specific notification data, embedded in
 // notifications.Notification.Item for consumers that want the full detail.
-type MemoNotification struct {
+type Notification struct {
 	ID        string
 	Type      string // "memo-comment" | "inherited-policy"
 	RepoURL   protocol.RepoID
@@ -37,7 +37,7 @@ type MemoNotification struct {
 
 // GetNotifications returns memo notifications: comments on memos the user
 // authored, plus new priority/critical memos on inherited sources.
-func (p *memoNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
+func (p *notificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
 	if ws.Email == "" {
 		return nil, nil
 	}
@@ -139,7 +139,7 @@ func scanCommentRows(db *sql.DB, query string, args []interface{}) ([]notificati
 			subject, _ = protocol.SplitSubjectBody(content)
 		}
 		actor := resolve.Author{Name: actorName, Email: actorEmail}
-		mn := MemoNotification{
+		mn := Notification{
 			ID:        protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
 			Type:      "memo-comment",
 			RepoURL:   repoURL,
@@ -244,7 +244,7 @@ func getInheritedPolicyNotifications(ws gitmsg.Workspace, filter notifications.F
 				}
 			}
 			actor := resolve.Author{Name: actorName, Email: actorEmail}
-			mn := MemoNotification{
+			mn := Notification{
 				ID:        protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
 				Type:      "inherited-policy",
 				RepoURL:   repoURL,

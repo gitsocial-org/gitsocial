@@ -87,8 +87,8 @@ func TestListSessions_expiredMemoDoesNotCount(t *testing.T) {
 	}
 }
 
-// TestMemoNotifications_noEmail: with no user email the provider gives no notification, also for an inherited policy memo.
-func TestMemoNotifications_noEmail(t *testing.T) {
+// TestNotifications_noEmail: with no user email the provider gives no notification, also for an inherited policy memo.
+func TestNotifications_noEmail(t *testing.T) {
 	setupTestDB(t)
 	freshHome(t)
 	dir := initTestRepo(t)
@@ -104,11 +104,11 @@ func TestMemoNotifications_noEmail(t *testing.T) {
 		t.Fatalf("InsertMemoItem: %v", err)
 	}
 	ws := gitmsg.Workspace{Dir: dir, Repository: true}
-	if got, err := (&memoNotificationProvider{}).GetNotifications(ws, notifications.Filter{}); err != nil || len(got) != 0 {
+	if got, err := (&notificationProvider{}).GetNotifications(ws, notifications.Filter{}); err != nil || len(got) != 0 {
 		t.Errorf("GetNotifications with no email = %+v, %v; want none", got, err)
 	}
 	ws.Email = "me@x.com"
-	if got, err := (&memoNotificationProvider{}).GetNotifications(ws, notifications.Filter{}); err != nil || len(got) != 1 {
+	if got, err := (&notificationProvider{}).GetNotifications(ws, notifications.Filter{}); err != nil || len(got) != 1 {
 		t.Errorf("GetNotifications with an email = %+v, %v; want the policy memo", got, err)
 	}
 }

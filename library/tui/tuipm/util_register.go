@@ -164,7 +164,7 @@ func sprintDimmedChecker(data any) bool {
 
 // pmNotificationCardRenderer renders a PM notification (e.g. issue-assigned) to a Card.
 func pmNotificationCardRenderer(data any, _ tuicore.ItemResolver) tuicore.Card {
-	pn, ok := data.(pm.PMNotification)
+	pn, ok := data.(pm.Notification)
 	if !ok {
 		return tuicore.Card{Header: tuicore.CardHeader{Title: "Invalid notification"}}
 	}

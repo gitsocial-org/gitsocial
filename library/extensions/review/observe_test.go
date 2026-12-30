@@ -160,7 +160,7 @@ func TestNotifications_HeadAdvancedFiresForAuthor(t *testing.T) {
 		t.Fatalf("refreshOpenPRBranches: %v", err)
 	}
 
-	prov := &reviewNotificationProvider{}
+	prov := &notificationProvider{}
 	notifs, err := prov.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
@@ -208,7 +208,7 @@ func TestNotifications_HeadAdvancedClearsAfterUpdate(t *testing.T) {
 		t.Fatalf("UpdatePRTips: %s", upd.Error.Message)
 	}
 
-	prov := &reviewNotificationProvider{}
+	prov := &notificationProvider{}
 	notifs, err := prov.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)

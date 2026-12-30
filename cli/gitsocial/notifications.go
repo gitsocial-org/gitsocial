@@ -266,7 +266,7 @@ func formatNotification(ws gitmsg.Workspace, n notifications.Notification) strin
 	if en, ok := n.Item.(notifications.EditNotification); ok {
 		lines = append(lines, "  item: "+string(en.Canonical.RepoURL)+"#commit:"+en.Canonical.Hash)
 	}
-	if rn, ok := n.Item.(review.ReviewNotification); ok && n.Condition {
+	if rn, ok := n.Item.(review.Notification); ok && n.Condition {
 		lines = append(lines, "  "+text.SafeLine(rn.Content, 0))
 	}
 	// A condition has no read state, so it has no id for read and unread.

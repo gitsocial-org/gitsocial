@@ -62,13 +62,13 @@ func TestGetNotifications_everySource(t *testing.T) {
 		t.Fatalf("EditIssue() failed: %s", res.Error.Message)
 	}
 
-	provider := &pmNotificationProvider{}
+	provider := &notificationProvider{}
 	notifs, err := provider.GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
 	for _, n := range notifs {
-		if item, ok := n.Item.(PMNotification); !ok || item.Actor != n.Actor {
+		if item, ok := n.Item.(Notification); !ok || item.Actor != n.Actor {
 			t.Errorf("the item of %s has the actor of %+v, want %+v", n.Type, n.Item, n.Actor)
 		}
 	}
@@ -95,7 +95,7 @@ func TestGetNotifications_unreadOnly(t *testing.T) {
 	other := otherAuthorRepo(t, "Other", "other@test.com")
 
 	assigned := newIssue(t, other, "Assigned to me", CreateIssueOptions{Assignees: []string{me}})
-	provider := &pmNotificationProvider{}
+	provider := &notificationProvider{}
 	notifs, err := provider.GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{UnreadOnly: true})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
@@ -236,7 +236,7 @@ func TestGetNotifications_assignedForkIssueIsOneEvent(t *testing.T) {
 	if err := gitmsg.AddFork(workdir, string(gitmsg.ReadWorkspace(fork).RepoURL)); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	raw, err := (&pmNotificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
+	raw, err := (&notificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -301,7 +301,7 @@ func TestNotificationText_fields(t *testing.T) {
 			t.Fatalf("EditIssue() failed: %s", res.Error.Message)
 		}
 	}
-	notifs, err := (&pmNotificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
+	notifs, err := (&notificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -346,7 +346,7 @@ func TestIssueAssigned_emailCase(t *testing.T) {
 				t.Fatalf("InsertPMItem() error = %v", err)
 			}
 		}
-		notifs, err := (&pmNotificationProvider{}).GetNotifications(gitmsg.Workspace{RepoURL: repoURL, Email: tt.user}, notifications.Filter{})
+		notifs, err := (&notificationProvider{}).GetNotifications(gitmsg.Workspace{RepoURL: repoURL, Email: tt.user}, notifications.Filter{})
 		if err != nil {
 			t.Fatalf("GetNotifications() error = %v", err)
 		}
@@ -360,8 +360,8 @@ func TestIssueAssigned_emailCase(t *testing.T) {
 	}
 }
 
-// TestPMNotifications_personKey: the own action is no notification in each case of the email, an assignee is an entry and not a part of one, and a user in upper case is an assignee of an entry in lower case.
-func TestPMNotifications_personKey(t *testing.T) {
+// TestNotifications_personKey: the own action is no notification in each case of the email, an assignee is an entry and not a part of one, and a user in upper case is an assignee of an entry in lower case.
+func TestNotifications_personKey(t *testing.T) {
 	const repoURL, forkURL = "https://github.com/test/person-key", "https://github.com/fork/person-key"
 	const issue, edit = "ab0011223366", "ac0011223366"
 	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
@@ -402,7 +402,7 @@ func TestPMNotifications_personKey(t *testing.T) {
 					t.Fatalf("InsertPMItem() error = %v", err)
 				}
 			}
-			notifs, err := (&pmNotificationProvider{}).GetNotifications(gitmsg.Workspace{RepoURL: repoURL, Forks: []protocol.RepoID{forkURL}, Email: tt.user}, notifications.Filter{})
+			notifs, err := (&notificationProvider{}).GetNotifications(gitmsg.Workspace{RepoURL: repoURL, Forks: []protocol.RepoID{forkURL}, Email: tt.user}, notifications.Filter{})
 			if err != nil {
 				t.Fatalf("GetNotifications() error = %v", err)
 			}
@@ -426,7 +426,7 @@ func TestForkIssueNotifications_workspaceRowWins(t *testing.T) {
 	processPM(t, fork, original, 2, issue)
 	processPM(t, workspace, copied, 3, "Issue\n\n"+`GitMsg: ext="pm"; type="issue"; state="closed"; adopts="`+fork+`#commit:`+original+`@gitmsg/pm"; v="0.1.0"`)
 	ws := gitmsg.Workspace{RepoURL: workspace, Forks: []protocol.RepoID{fork}, Email: "me@x.com"}
-	got, err := (&pmNotificationProvider{}).GetNotifications(ws, notifications.Filter{})
+	got, err := (&notificationProvider{}).GetNotifications(ws, notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -455,7 +455,7 @@ func TestForkIssueNotifications_staleOrRetractedWorkspaceRow(t *testing.T) {
 	processPM(t, workspace, "c20000000000", 5, testutil.Must(protocol.RetractionMessage("pm", "#commit:"+retracted+"@gitmsg/pm", nil, nil)))
 	markStale(t, workspace, stale, PMBranch)
 	ws := gitmsg.Workspace{RepoURL: workspace, Forks: []protocol.RepoID{fork}, Email: "me@x.com"}
-	got, err := (&pmNotificationProvider{}).GetNotifications(ws, notifications.Filter{})
+	got, err := (&notificationProvider{}).GetNotifications(ws, notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -538,9 +538,9 @@ func TestIssueStateChange_planUsesTheActorIndex(t *testing.T) {
 	}
 }
 
-// TestPMNotificationJSON_actorKey: the JSON of a pm notification item has its actor under the key Actor with Name and Email, and no key ActorName or ActorEmail.
-func TestPMNotificationJSON_actorKey(t *testing.T) {
-	data, err := json.Marshal(PMNotification{Actor: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
+// TestNotificationJSON_actorKey: the JSON of a pm notification item has its actor under the key Actor with Name and Email, and no key ActorName or ActorEmail.
+func TestNotificationJSON_actorKey(t *testing.T) {
+	data, err := json.Marshal(Notification{Actor: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
 	if err != nil {
 		t.Fatal(err)
 	}

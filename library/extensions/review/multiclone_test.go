@@ -77,7 +77,7 @@ func TestMultiCloneCollab(t *testing.T) {
 		t.Fatalf("refreshOpenPRBranches: %v", err)
 	}
 
-	prov := &reviewNotificationProvider{}
+	prov := &notificationProvider{}
 	notifs, err := prov.GetNotifications(gitmsg.ReadWorkspace(alice), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)

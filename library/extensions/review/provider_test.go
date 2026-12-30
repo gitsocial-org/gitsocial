@@ -255,7 +255,7 @@ func TestGetFeedbackNotifications_unreadCountEmpty(t *testing.T) {
 func TestGetNotifications_emptyWorkspace(t *testing.T) {
 	setupTestDB(t)
 	dir := t.TempDir()
-	p := &reviewNotificationProvider{}
+	p := &notificationProvider{}
 	notifs, err := p.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("error = %v", err)
@@ -272,7 +272,7 @@ func TestProviderNotifications(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		git.ExecGit(dir, []string{"remote", "set-url", "origin", "https://github.com/test/provider-limit-empty.git"})
-		p := &reviewNotificationProvider{}
+		p := &notificationProvider{}
 		_, err := p.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{Limit: 5})
 		if err != nil {
 			t.Fatalf("error = %v", err)
@@ -284,7 +284,7 @@ func TestProviderNotifications(t *testing.T) {
 		dir := initTestRepo(t)
 		git.ExecGit(dir, []string{"remote", "set-url", "origin", "https://github.com/test/provider-unread-empty.git"})
 		git.ExecGit(dir, []string{"config", "user.email", "provider-unread-empty@test.com"})
-		p := &reviewNotificationProvider{}
+		p := &notificationProvider{}
 		count, err := unreadOf(p, dir)
 		if err != nil {
 			t.Fatalf("error = %v", err)
@@ -316,7 +316,7 @@ func TestProviderNotifications(t *testing.T) {
 			})
 		}
 
-		p := &reviewNotificationProvider{}
+		p := &notificationProvider{}
 		notifs, err := p.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{Limit: 1})
 		if err != nil {
 			t.Fatalf("error = %v", err)
@@ -347,7 +347,7 @@ func TestProviderNotifications(t *testing.T) {
 			PullRequest: protocol.ResolvedRef{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch},
 		})
 
-		p := &reviewNotificationProvider{}
+		p := &notificationProvider{}
 		notifs, err := p.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{})
 		if err != nil {
 			t.Fatalf("error = %v", err)
@@ -378,7 +378,7 @@ func TestProviderNotifications(t *testing.T) {
 			PullRequest: protocol.ResolvedRef{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch},
 		})
 
-		p := &reviewNotificationProvider{}
+		p := &notificationProvider{}
 		count, err := unreadOf(p, dir)
 		if err != nil {
 			t.Fatalf("error = %v", err)
@@ -403,7 +403,7 @@ func ownRepoURL(t *testing.T, dir, name string) string {
 func checkItemActors(t *testing.T, notifs []notifications.Notification) {
 	t.Helper()
 	for _, n := range notifs {
-		if item, ok := n.Item.(ReviewNotification); !ok || item.Actor != n.Actor {
+		if item, ok := n.Item.(Notification); !ok || item.Actor != n.Actor {
 			t.Errorf("the item of %s has the actor of %+v, want %+v", n.Type, n.Item, n.Actor)
 		}
 	}
@@ -412,7 +412,7 @@ func checkItemActors(t *testing.T, notifs []notifications.Notification) {
 // countPRReady returns the pr-ready notifications the upstream sees.
 func countPRReady(t *testing.T, upstream string) int {
 	t.Helper()
-	p := &reviewNotificationProvider{}
+	p := &notificationProvider{}
 	notifs, err := p.GetNotifications(gitmsg.ReadWorkspace(upstream), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
@@ -476,7 +476,7 @@ func TestDraftReady_oncePerTransition(t *testing.T) {
 func TestGetUnreadCount_emptyWorkspace(t *testing.T) {
 	setupTestDB(t)
 	dir := t.TempDir()
-	p := &reviewNotificationProvider{}
+	p := &notificationProvider{}
 	count, err := unreadOf(p, dir)
 	if err != nil {
 		t.Fatalf("error = %v", err)
@@ -552,7 +552,7 @@ func TestGetNotifications_errorPaths(t *testing.T) {
 		return nil
 	})
 
-	p := &reviewNotificationProvider{}
+	p := &notificationProvider{}
 	notifs, err := p.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications should not error: %v", err)
@@ -573,7 +573,7 @@ func TestGetUnreadCount_errorPaths(t *testing.T) {
 		return nil
 	})
 
-	p := &reviewNotificationProvider{}
+	p := &notificationProvider{}
 	count, err := unreadOf(p, dir)
 	if err != nil {
 		t.Fatalf("GetUnreadCount should not error: %v", err)
@@ -1013,8 +1013,8 @@ func TestBranchNotifications_emailCase(t *testing.T) {
 	}
 }
 
-// TestReviewNotifications_personKey: the own action is no notification in each case of the email, a reviewer is an entry and not a part of one, and the author of a pull request gets its close in each case.
-func TestReviewNotifications_personKey(t *testing.T) {
+// TestNotifications_personKey: the own action is no notification in each case of the email, a reviewer is an entry and not a part of one, and the author of a pull request gets its close in each case.
+func TestNotifications_personKey(t *testing.T) {
 	const wsURL, forkURL = "https://github.com/ws/person-key", "https://github.com/fork/person-key"
 	const pr, edit = "9e0000000001", "9e0000000002"
 	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
@@ -1098,9 +1098,9 @@ func TestReviewNotifications_personKey(t *testing.T) {
 	}
 }
 
-// TestReviewNotificationJSON_actorKey: the JSON of a review notification item has its actor under the key Actor with Name and Email, and no key ActorName or ActorEmail.
-func TestReviewNotificationJSON_actorKey(t *testing.T) {
-	data, err := json.Marshal(ReviewNotification{Actor: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
+// TestNotificationJSON_actorKey: the JSON of a review notification item has its actor under the key Actor with Name and Email, and no key ActorName or ActorEmail.
+func TestNotificationJSON_actorKey(t *testing.T) {
+	data, err := json.Marshal(Notification{Actor: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
 	if err != nil {
 		t.Fatal(err)
 	}
