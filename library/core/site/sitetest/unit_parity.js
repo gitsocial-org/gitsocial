@@ -305,6 +305,9 @@ console.log("=== parity invariant: the Files changed section of a pull request =
   const row = findCls(section, "diff-file-head")[0];
   const shared = (row._children || []).map((c) => String(c.className || "").split(/\s+/).find((t) => P.rowSlots.includes(t))).filter(Boolean);
   eq(shared.join(","), P.rowSlots.join(","), "a file row carries the shared slots in order");
+  const linked = findCls(GS.diffSection(null, entries, P.head, [], null, null, "", { head: { commit: "a".repeat(40), branch: "trunk" }, base: { commit: "b".repeat(40), branch: "trunk" } }), "diff-file-head")[0];
+  eq((linked._children || []).map((c) => String(c.className || "").split(/\s+/).find((t) => P.rowSlots.includes(t))).filter(Boolean).join(","), P.rowSlots.join(","), "a file row with a link carries the shared slots in order");
+  eq([row, linked].map((r) => findCls(r, "diff-path").map((n) => n.tagName + "|" + n.className).join()).join(","), "SPAN|mono diff-path,A|mono diff-path", "a linked path differs from the path of the page in its tag alone");
   eq(findCls(row, "diff-status")[0].className + "|" + findCls(row, "diff-status")[0].textContent, "diff-status s-added|A", "the status slot carries its class and letter");
   for (const c of P.generated) eq(GS.isGeneratedFile(c.path, c.firstLine || ""), c.expect, c.name + ": generated");
   const gen = GS.diffSection(null, [{ path: "go.sum", status: "modified" }, { path: "main.go", status: "modified" }], P.head, []);

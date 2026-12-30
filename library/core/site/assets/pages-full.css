@@ -726,6 +726,7 @@
   .diff-status.s-deleted { background: var(--danger); }
   .diff-status.s-modified { background: var(--warn); }
   .diff-path { flex: 1 1 auto; word-break: break-all; font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-code); }
+  a.diff-path { color: inherit; flex: 0 1 auto; margin-right: auto; }
   .diff-counts { flex: 0 0 auto; display: inline-flex; gap: var(--sp-3); font-size: var(--fs-ui); }
   .cnt-add { color: var(--open); }
   .cnt-del { color: var(--danger); }
@@ -752,6 +753,7 @@
     text-align: right; padding: 0 var(--sp-3); color: var(--muted); user-select: none;
     font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-dense); line-height: var(--lh-rows);
   }
+  a.dl-num:hover, a.ds-num:hover { color: var(--text); text-decoration: none; }
   .ds-code {
     white-space: pre-wrap; word-break: break-word; padding: 0 var(--sp-3);
     font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); line-height: var(--lh-rows);

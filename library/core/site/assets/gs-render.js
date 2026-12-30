@@ -1546,7 +1546,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     // A spinner holds the changes section's place; its place swaps it for the section and drops it on null or failure.
     const pending = el("div", { class: "changes-pending" }, [spinner()]);
     wrap.append(pending);
-    enrichDetail(wrap, () => commitChangesSection(ctx, c), (node) => { if (node) pending.replaceWith(node); else pending.remove(); });
+    enrichDetail(wrap, () => commitChangesSection(ctx, c, branch), (node) => { if (node) pending.replaceWith(node); else pending.remove(); });
     return [wrap];
   }
 
@@ -1767,7 +1767,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
 
   // ---- Fullscreen overlay (pure presentation, no fetches) ----
 
-  // openFullscreen shows a node in an overlay; opts.live moves the real node and restores it on close.
+  // openFullscreen shows a node in an overlay; opts.live moves the real node and restores it on close, and a navigation closes the overlay.
   function openFullscreen(node, opts) {
     if (!node) return;
     opts = opts || {};
@@ -1782,11 +1782,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const circles = el("div", { class: "fs-circles" }, [...(opts.text ? [copyBtn(() => opts.text, "fs-copy circle")] : []), close]);
     const overlay = el("div", { class: "fs-overlay" }, [content, circles]);
     // shut closes the overlay and restores a live node.
-    function shut() { overlay.remove(); document.body.style.overflow = ""; document.removeEventListener("keydown", onKey); if (restore) restore(); }
+    function shut() { overlay.remove(); document.body.style.overflow = ""; document.removeEventListener("keydown", onKey); if (typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("hashchange", shut); if (restore) restore(); }
     // onKey closes on Escape.
     function onKey(ev) { if (ev.key === "Escape") shut(); }
     close.addEventListener("click", shut);
     document.addEventListener("keydown", onKey);
+    if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("hashchange", shut);
     document.body.style.overflow = "hidden";
     document.body.append(overlay);
   }
@@ -2552,13 +2553,19 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return row;
   }
 
+  // diffNumber builds the number of a diff line, old or new: a link when numHref gives its href, else a span.
+  function diffNumber(cls, old, n, numHref) {
+    const href = n && numHref ? numHref(old, n) : "";
+    return el(href ? "a" : "span", Object.assign({ class: cls }, href ? { href } : {}), [n ? String(n) : ""]);
+  }
+
   // unifiedRow builds one unified-diff line row.
-  function unifiedRow(l, lang, intra) {
+  function unifiedRow(l, lang, intra, numHref) {
     const cls = l.op === "add" ? "add" : l.op === "del" ? "del" : "ctx";
     const text = renderDiffText(el("span", { class: "dl-text mono" }, []), l.line, lang, intra, l.op === "del" ? "dw" : "aw");
     return el("div", { class: "diff-line " + cls }, [
-      el("span", { class: "dl-num mono" }, [l.oldN ? String(l.oldN) : ""]),
-      el("span", { class: "dl-num mono" }, [l.newN ? String(l.newN) : ""]),
+      diffNumber("dl-num mono", true, l.oldN, numHref),
+      diffNumber("dl-num mono", false, l.newN, numHref),
       el("span", { class: "dl-sign mono" }, [l.op === "add" ? "+" : l.op === "del" ? "-" : " "]),
       text,
     ]);
@@ -2575,15 +2582,15 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     }
   }
 
-  // renderHunksUnified renders hunks as a unified diff, with inline feedback when fbCtx is passed.
-  function renderHunksUnified(hunks, lang, fbCtx) {
+  // renderHunksUnified renders hunks as a unified diff, with inline feedback when fbCtx is passed and linked line numbers when numHref is.
+  function renderHunksUnified(hunks, lang, fbCtx, numHref) {
     const box = el("div", { class: "diff-body unified" }, []);
-    const ctxRows = (lines) => lines.map((l) => unifiedRow(l, lang, null));
+    const ctxRows = (lines) => lines.map((l) => unifiedRow(l, lang, null, numHref));
     for (const h of hunks) {
       if (h.skipped && h.skipped.length) box.append(hunkSeparator(h.skipped, ctxRows));
       box.append(el("div", { class: "diff-hunk-head mono" }, [hunkHeadText(h)]));
       const intra = pairIntra(h.lines);
-      for (const l of h.lines) { box.append(unifiedRow(l, lang, intra.get(l))); appendLineFeedback(box, l, fbCtx); }
+      for (const l of h.lines) { box.append(unifiedRow(l, lang, intra.get(l), numHref)); appendLineFeedback(box, l, fbCtx); }
     }
     return box;
   }
@@ -2604,7 +2611,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   }
 
   // splitCells appends one split row's four grid cells; one grid per hunk body keeps both sides height-locked.
-  function splitCells(into, r, lang, intra) {
+  function splitCells(into, r, lang, intra, numHref) {
     const cell = (entry, side, markCls) => {
       const sideCls = side === "left" ? "ds-left" : "ds-right";
       if (!entry) {
@@ -2613,20 +2620,20 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
         return;
       }
       const cls = entry.op === "add" ? "add" : entry.op === "del" ? "del" : "ctx";
-      const num = side === "left" ? entry.oldN : entry.newN;
-      into.append(el("span", { class: "ds-num mono " + sideCls + " " + cls }, [num ? String(num) : ""]));
+      const old = side === "left";
+      into.append(diffNumber("ds-num mono " + sideCls + " " + cls, old, old ? entry.oldN : entry.newN, numHref));
       into.append(renderDiffText(el("span", { class: "ds-code mono " + sideCls + " " + cls }, []), entry.line, lang, intra.get(entry), markCls));
     };
     cell(r.left, "left", "dw");
     cell(r.right, "right", "aw");
   }
 
-  // renderHunksSplit renders hunks as a four-column grid, old left and new right, with inline feedback.
-  function renderHunksSplit(hunks, lang, fbCtx) {
+  // renderHunksSplit renders hunks as a four-column grid, old left and new right, with inline feedback and linked line numbers when numHref is passed.
+  function renderHunksSplit(hunks, lang, fbCtx, numHref) {
     const box = el("div", { class: "diff-body split" }, []);
     const ctxRows = (lines) => {
       const frag = [];
-      for (const l of lines) { const g = el("div", { class: "ds-contents" }, []); splitCells(g, { left: l, right: l, kind: "eq" }, lang, new Map()); frag.push(g); }
+      for (const l of lines) { const g = el("div", { class: "ds-contents" }, []); splitCells(g, { left: l, right: l, kind: "eq" }, lang, new Map(), numHref); frag.push(g); }
       return frag;
     };
     for (const h of hunks) {
@@ -2634,7 +2641,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       box.append(el("div", { class: "diff-hunk-head ds-full mono" }, [hunkHeadText(h)]));
       const intra = pairIntra(h.lines);
       for (const r of splitRows(h.lines)) {
-        const g = el("div", { class: "ds-contents" }, []); splitCells(g, r, lang, intra); box.append(g);
+        const g = el("div", { class: "ds-contents" }, []); splitCells(g, r, lang, intra, numHref); box.append(g);
         if (r.right) appendLineFeedback(box, r.right, fbCtx);
         if (r.left && r.left !== r.right) appendLineFeedback(box, r.left, fbCtx);
       }
@@ -2702,9 +2709,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return box;
   }
 
-  // diffSection renders a capped changed-file list with a unified|split toggle; every row starts collapsed, a diff loads on its first expand, and Expand all skips a generated file; pr is the pull request header its feedback links files through.
-  function diffSection(ctx, entries, title, caveats, fileFeedback, pr, fork) {
+  // diffSection renders a capped changed-file list with a unified|split toggle; every row starts collapsed, a diff loads on its first expand, and Expand all skips a generated file; pr is the pull request header its feedback links files through, and sides the full commit and the branch of the head and the base that the paths and the line numbers link, none without it.
+  function diffSection(ctx, entries, title, caveats, fileFeedback, pr, fork, sides) {
     fileFeedback = fileFeedback || [];
+    // sideHref gives the file route of a path, or of its line n, at the commit of the old or the new side, "" when the side has none.
+    const sideHref = (path, old, n) => {
+      const side = sides && (old ? sides.base : sides.head);
+      return side && side.commit ? fileRef(path, side.branch, n, null, side.commit) : "";
+    };
     const shown = entries.slice(0, DIFF_FILE_CAP);
     const extra = entries.length - shown.length;
     // A truncated scan has no exact count, so the header reads "N+".
@@ -2762,12 +2774,15 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       const body = el("div", { class: "diff-file-body" }, []);
       const fileIcon = iconEl(iconName(entry.path), "diff-file-icon");
       const entryFb = fileFeedback.filter((fb) => fb.header && fb.header.file === entry.path);
+      const pathHref = sideHref(entry.path, entry.status === "deleted");
+      const pathEl = el(pathHref ? "a" : "span", Object.assign({ class: "mono diff-path" }, pathHref ? { href: pathHref } : {}), [entry.path]);
+      if (pathHref) pathEl.addEventListener("click", (ev) => ev.stopPropagation());
       const genChip = el("span", { class: "chip" }, ["generated"]);
       const generated = isGeneratedFile(entry.path);
       const fhead = el("div", { class: "diff-file-head" }, [
         el("span", { class: "diff-status s-" + entry.status }, [diffStatusLabel(entry.status)]),
         ...(fileIcon ? [fileIcon] : []),
-        el("span", { class: "mono diff-path" }, [entry.path]),
+        pathEl,
         ...(generated ? [genChip] : []),
         ...(entryFb.length ? [el("span", { class: "chip chip-count" }, [entryFb.length + (entryFb.length === 1 ? " comment" : " comments")])] : []),
         counts,
@@ -2799,7 +2814,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
           return;
         }
         const anchor = entryFb.length ? anchorFeedback(entryFb, f.model.hunks) : { byKey: new Map(), offscreen: [] };
-        const diffBody = mode === "split" ? renderHunksSplit(f.model.hunks, lang, { byKey: anchor.byKey }) : renderHunksUnified(f.model.hunks, lang, { byKey: anchor.byKey });
+        const renderHunks = mode === "split" ? renderHunksSplit : renderHunksUnified;
+        const diffBody = renderHunks(f.model.hunks, lang, { byKey: anchor.byKey }, (old, n) => sideHref(entry.path, old, n));
         const kids = [diffBody];
         if (anchor.offscreen.length) kids.push(offscreenBlock(anchor.offscreen, pr, fork));
         body.replaceChildren(...kids);
@@ -2875,6 +2891,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     ]);
   }
 
+  // prDiffSides gives the sides of a pull request diff: a head of another repository links on the base branch, and a base of another repository on the default branch.
+  async function prDiffSides(ctx, header, headSha, baseSha) {
+    const own = (field) => { const side = prSide(field); return side.url ? "" : side.name; };
+    const base = own(header.base) || headBranchName(await headFor(ctx));
+    return { head: { commit: headSha, branch: own(header.head) || base }, base: { commit: baseSha, branch: base } };
+  }
+
   // prDiffSection builds the Files changed section of one PR version: the merge range of a merged final version, else its recorded tips; a range that does not resolve gets the notice.
   async function prDiffSection(ctx, prShort, header, final, fileFeedback) {
     if (!header) return null;
@@ -2887,7 +2910,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
         const headTree = await commitTree(ctx, m.headSha);
         if (baseTree && headTree) {
           const entries = await diffTrees(ctx, baseTree, headTree);
-          return diffSection(ctx, entries, "Files changed", [], fileFeedback, header);
+          return diffSection(ctx, entries, "Files changed", [], fileFeedback, header, "", await prDiffSides(ctx, header, m.headSha, m.baseSha));
         }
       }
     }
@@ -2914,7 +2937,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     if (!headR.exact) caveats.push("head branch advanced");
     if (!baseR.exact && !mb) caveats.push("base branch advanced");
     const entries = await diffTrees(ctx, leftTree, headTree);
-    return diffSection(ctx, entries, "Files changed", caveats, fileFeedback, header);
+    return diffSection(ctx, entries, "Files changed", caveats, fileFeedback, header, "", await prDiffSides(ctx, header, headR.sha, mb || baseR.sha));
   }
 
   // FORK_DIFF_NOTICE words the Files changed notices of a fork pull request; the page layer carries no fork rows.
@@ -2971,14 +2994,15 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return wrap;
   }
 
-  // commitChangesSection builds a commit's Changes section against its first parent.
-  async function commitChangesSection(ctx, commit) {
+  // commitChangesSection builds a commit's Changes section against its first parent, its files linked on the branch, else on the default branch.
+  async function commitChangesSection(ctx, commit, branch) {
     let parentTree = null;
     if (commit.parents.length) parentTree = await commitTree(ctx, commit.parents[0]);
     const entries = await diffTrees(ctx, parentTree, commit.tree);
     const caveats = commit.parents.length > 1 ? ["vs first parent"] : [];
     const title = commit.parents.length === 0 ? "Changes (root commit)" : "Changes";
-    return diffSection(ctx, entries, title, caveats);
+    const name = branch || headBranchName(await headFor(ctx));
+    return diffSection(ctx, entries, title, caveats, null, null, "", { head: { commit: commit.hash, branch: name }, base: { commit: commit.parents[0] || "", branch: name } });
   }
 
   // setView replaces the #view contents.
@@ -4406,15 +4430,17 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const range = await loadTagRange(ctx, t.entry, prevCommit);
     wrap.append(await tagCommitsSection(ctx, prev, prevCommit, peeled.commit, tagRangeWindow(range)));
 
+    const defaultBranch = headBranchName(await headFor(ctx));
+    const sidesFrom = (base) => ({ head: { commit: peeled.commit, branch: defaultBranch }, base: { commit: base || prevCommit, branch: defaultBranch } });
     if (prevCommit && prevCommit !== peeled.commit && range) {
-      wrap.append(diffSection(ctx, tagRangeFiles(range), "Files changed since " + prev.name, range.mergeBase ? [] : ["no common ancestor — raw two-dot diff"]));
+      wrap.append(diffSection(ctx, tagRangeFiles(range), "Files changed since " + prev.name, range.mergeBase ? [] : ["no common ancestor — raw two-dot diff"], null, null, "", sidesFrom(range.mergeBase)));
     } else if (prevCommit && prevCommit !== peeled.commit) enrichDetail(wrap, async () => {
       const mb = await resolveMergeBase(ctx, peeled.commit, prevCommit, DETAIL_WALK_CAP);
       const headTree = await commitTree(ctx, peeled.commit);
       const baseTree = await commitTree(ctx, mb || prevCommit);
       if (!headTree || !baseTree) return null;
       const entries = await diffTrees(ctx, baseTree, headTree);
-      return diffSection(ctx, entries, "Files changed since " + prev.name, mb ? [] : ["no common ancestor — raw two-dot diff"]);
+      return diffSection(ctx, entries, "Files changed since " + prev.name, mb ? [] : ["no common ancestor — raw two-dot diff"], null, null, "", sidesFrom(mb));
     });
     return [wrap];
   }
@@ -4602,7 +4628,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       () => loadCompareCommitsWindow(ctx, excludeFrom, headR.sha, true))) commitsWrap.append(n);
     wrap.append(commitsWrap);
     const entries = await diffTrees(ctx, leftTree, headTree);
-    wrap.append(diffSection(ctx, entries, "Files changed", caveats));
+    const branchOf = (side, name) => (side.kind === "branch" ? name : defaultBranch);
+    const sides = { head: { commit: headR.sha, branch: branchOf(headR, headName) }, base: { commit: mb || baseR.sha, branch: branchOf(baseR, baseName) } };
+    wrap.append(diffSection(ctx, entries, "Files changed", caveats, null, null, "", sides));
     return [wrap];
   }
 

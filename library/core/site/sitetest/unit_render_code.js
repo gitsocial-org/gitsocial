@@ -435,6 +435,84 @@ async function main() {
     eq([textOf(await open("#file:GUIDE.md@work:" + hash)), scrolled.length], ["Commit not found: " + hash, 0], "a full hash that names " + what + " says so and does not show the branch tip");
   document.getElementById = byId;
 
+  console.log("=== a diff row links its file and its lines at the commit of its side ===");
+  put("c5", "commit", "tree " + sha("a3") + "\nparent " + sha("c3") + "\nauthor Ada <ada@example.com> 1750000500 +0000\n\nBase moves on\n");
+  const short = (s) => sha(s).slice(0, 12);
+  const review = (id, parent, time, text, fields) => put(id, "commit", "tree " + sha("a3") + (parent ? "\nparent " + sha(parent) : "") + "\nauthor Ada <ada@example.com> " + time + " +0000\n\n" + text + "\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; " + fields + "; v=\"0.1.0\"\n");
+  const tips = "base-tip=\"" + short("c5") + "\"; head-tip=\"" + short("c4") + "\"";
+  review("e1", "", 1750000600, "Open work", "state=\"open\"; base=\"#branch:base\"; head=\"#branch:topic\"; " + tips);
+  review("e2", "e1", 1750000700, "Merged work", "state=\"open\"; base=\"#branch:base\"; head=\"https://forge.example/team/app#branch:topic\"; " + tips);
+  review("e3", "e2", 1750000800, "Merged work now", "edits=\"#commit:" + short("e2") + "@gitmsg/review\"; state=\"merged\"; base=\"#branch:base\"; head=\"https://forge.example/team/app#branch:topic\"; " + tips + "; merge-base=\"" + short("c3") + "\"; merge-head=\"" + short("c4") + "\"");
+  const rctx = Object.assign({}, wctx, { refMisses: new Set(), walks: {}, manifest: Promise.resolve(Object.assign({}, workRefs, { "refs/heads/base": sha("c5"), "refs/heads/topic": sha("c4"), "refs/heads/gitmsg/review": sha("e3"), ["refs/gitmsg/review/merged/" + short("e2")]: sha("c4") })) });
+  // sectionOf opens each file of a diff section of a view and returns the section.
+  const sectionOf = async (view) => { await tick(60); const holder = GS.el("div", {}, view); for (const h of findClass(holder, "diff-file-head")) fire(h, "click"); await tick(40); return holder; };
+  const fileOf = (section, path) => findClass(section, "diff-file").find((f) => textOf(findClass(f, "diff-path")[0]) === path);
+  const numbersOf = (file, cls) => findClass(file, cls).filter((n) => textOf(n)).map((n) => [n.tagName, textOf(n), n.getAttribute("href")]);
+  // linksOf gives the link of each file row, then the links of the first deleted and the first added line of main.go.
+  const linksOf = (section) => {
+    const paths = findClass(section, "diff-path").map((p) => p.getAttribute("href"));
+    const line = (op) => numbersOf(findClass(fileOf(section, "main.go"), "diff-line").find((l) => l._cls.has(op)), "dl-num").map((n) => n[2]);
+    return [paths, line("del"), line("add")];
+  };
+  // sidesOf gives the links that linksOf finds for a head and a base side, each as the end of a route.
+  const sidesOf = (head, base) => [["#file:gone.txt@" + base, "#file:link@" + base, "#file:main.go@" + head, "#file:new.txt@" + head], ["#file:main.go@" + base + ":L1"], ["#file:main.go@" + head + ":L1"]];
+  const commitPage = await sectionOf(await GS.commitDetail(rctx, sha("c4"), "topic"));
+  eq(linksOf(commitPage), sidesOf("topic:" + sha("c4"), "topic:" + sha("c3")), "a commit page links the new side to the commit and the old side to its parent, on the branch of the route");
+  eq(findClass(commitPage, "diff-path").map((p) => p.tagName + " " + p.className), Array(4).fill("A mono diff-path"), "a linked path keeps the classes of the row");
+  eq(linksOf(await sectionOf(await GS.commitDetail(rctx, sha("c4"), "")))[0][2], "#file:main.go@work:" + sha("c4"), "a commit route with no branch links on the default branch");
+  const rootPage = await sectionOf(await GS.commitDetail(rctx, sha("c3"), "topic"));
+  eq(findClass(rootPage, "diff-path").map((p) => p.getAttribute("href")).slice(-1), ["#file:main.go@topic:" + sha("c3")], "a root commit links its files at the commit");
+  const context = findClass(fileOf(commitPage, "main.go"), "diff-line").find((l) => l._cls.has("ctx"));
+  const oldLine = (n) => "#file:main.go@topic:" + sha("c3") + ":L" + n, newLine = (n) => "#file:main.go@topic:" + sha("c4") + ":L" + n;
+  eq(numbersOf(context, "dl-num"), [["A", "2", oldLine(2)], ["A", "2", newLine(2)]], "an unchanged line links its old number and its new number");
+  fire(findClass(commitPage, "diff-expand")[0], "click");
+  eq(numbersOf(fileOf(commitPage, "main.go"), "dl-num").filter((n) => n[1] === "10"), [["A", "10", oldLine(10)], ["A", "10", newLine(10)]], "a line that the unchanged lines control shows has the same links");
+  const head = findClass(fileOf(commitPage, "main.go"), "diff-file-head")[0], body = findClass(fileOf(commitPage, "main.go"), "diff-file-body")[0];
+  let stopped = false, prevented = false;
+  fire(findClass(head, "diff-path")[0], "click", { stopPropagation() { stopped = true; }, preventDefault() { prevented = true; } });
+  if (!stopped) fire(head, "click");
+  eq([body.style.display, prevented], ["", false], "a click on the path follows its link and does not close the diff of its row");
+  fire(findClass(commitPage, "mode-toggle")[0], "click");
+  fire(findClass(commitPage, "diff-expand")[0], "click");
+  const splitFile = fileOf(commitPage, "main.go");
+  eq([findClass(splitFile, "ds-num").filter((n) => !n._cls.has("ds-empty")).slice(0, 2).map((n) => [n.className, n.tagName, n.getAttribute("href")]), numbersOf(splitFile, "ds-num").filter((n) => n[1] === "10")],
+    [[["ds-num mono ds-left del", "A", oldLine(1)], ["ds-num mono ds-right add", "A", newLine(1)]], [["A", "10", oldLine(10)], ["A", "10", newLine(10)]]], "the split view links the numbers of each side, also of the lines that the control shows");
+  fire(findClass(commitPage, "mode-toggle")[0], "click");
+  eq(linksOf(await sectionOf(await GS.compareView(rctx, "base", "topic"))), sidesOf("topic:" + sha("c4"), "base:" + sha("c3")), "a compare links the head and the merge base on the two branches");
+  eq(linksOf(await sectionOf(await GS.compareView(rctx, "v1", "v2"))), sidesOf("work:" + sha("c4"), "work:" + sha("c3")), "a compare of two tags links on the default branch");
+  eq(linksOf(await sectionOf(await GS.tagDetail(rctx, "v2"))), sidesOf("work:" + sha("c4"), "work:" + sha("c3")), "a tag page links the tagged commit and the merge base on the default branch");
+  const rangeEntry = { name: "v2", sha: sha("c4"), commit: sha("c4"), prev: "v1", prevCommit: sha("c3"), count: 1, range: 1, time: 1750000400, author: "Ada", email: "ada@example.com" };
+  const rangeDoc = { mergeBase: sha("c3"), commits: [], files: [{ path: "gone.txt", status: "deleted", shaA: sha("b5") }, { path: "link", status: "deleted", shaA: sha("b7") }, { path: "main.go", status: "modified", shaA: sha("b1"), shaB: sha("b2") }, { path: "new.txt", status: "added", shaB: sha("b4") }] };
+  const noFetch = global.fetch;
+  global.fetch = async (url) => (/\/ranges\/v1\//.test(url) ? { ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(rangeDoc) } : noFetch(url));
+  const docCtx = Object.assign({}, rctx, { walks: {}, siteTags: { tags: [rangeEntry, { name: "v1", sha: sha("c3"), commit: sha("c3"), prev: "" }] } });
+  const docSection = await sectionOf(await GS.tagDetail(docCtx, "v2"));
+  global.fetch = noFetch;
+  eq([Object.keys(docCtx.walks).some((k) => k.includes("/ranges/v1/")), linksOf(docSection)], [true, sidesOf("work:" + sha("c4"), "work:" + sha("c3"))], "a tag page from its range document links the same sides");
+  eq(linksOf(await sectionOf(await GS.itemDetail(rctx, short("e1"), "gitmsg/review"))), sidesOf("topic:" + sha("c4"), "base:" + sha("c3")), "a pull request links its head commit on the head branch and the merge base on the base branch");
+  const mergedPage = await sectionOf(await GS.itemDetail(rctx, short("e2"), "gitmsg/review"));
+  eq(linksOf(mergedPage), sidesOf("base:" + sha("c4"), "base:" + sha("c3")), "a merged pull request links its merge range, a head of another repository on the base branch");
+  fire(findClass(mergedPage, "version-diff-btn")[0], "click");
+  const versionNumbers = findClass(findClass(mergedPage, "version-diff")[0], "dl-num").map((n) => n.tagName);
+  eq([versionNumbers.length > 0, versionNumbers.filter((t) => t !== "SPAN")], [true, []], "a version diff has no link");
+  const listeners = [];
+  window.addEventListener = (ev, fn) => { if (ev === "hashchange") listeners.push(fn); };
+  window.removeEventListener = (ev, fn) => { if (ev === "hashchange" && listeners.includes(fn)) listeners.splice(listeners.indexOf(fn), 1); };
+  const overlays = () => findClass(document.body, "fs-overlay").length;
+  const liveSection = findClass(commitPage, "diff-section")[0], home = liveSection.parentNode;
+  const openLive = () => fire(findClass(liveSection, "diff-controls")[0]._children[2], "click");
+  openLive();
+  const opened = [overlays(), liveSection.parentNode === home, listeners.length];
+  for (const fn of listeners.slice()) fn();
+  eq([opened, [overlays(), liveSection.parentNode === home, listeners.length, document.body.style.overflow]], [[1, false, 1], [0, true, 0, ""]], "a navigation closes the fullscreen view of a diff and puts the section back in its place");
+  if (overlays()) fire(findClass(document.body, "fs-close")[0], "click");
+  openLive();
+  fire(findClass(document.body, "fs-close")[0], "click");
+  eq([overlays(), listeners.length], [0, 0], "the close button leaves no listener of the navigation");
+  const forkSection = await sectionOf([await GS.forkDiffSection(rctx, { repo: "https://forge.example/team/fork", head: sha("c4") }, { base: "#branch:base", head: "#branch:topic" }, true, [])]);
+  const plainSection = await sectionOf([GS.diffSection(rctx, [{ path: "main.go", status: "modified", shaA: sha("b1"), shaB: sha("b2") }], "Files changed", [])]);
+  eq([forkSection, plainSection].map((s) => [findClass(s, "dl-num").length > 0, findClass(s, "diff-path").concat(findClass(s, "dl-num")).filter((n) => n.tagName !== "SPAN").length]), [[true, 0], [true, 0]], "a fork pull request and a section with no sides have no link");
+
   console.log("\n" + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
 }
