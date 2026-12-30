@@ -53,7 +53,7 @@ func newSprintEditForm(workdir string, sprint pm.Sprint) *sprintForm {
 		workdir:  workdir,
 		sprintID: sprint.ID,
 	}
-	f.data.Title = sprint.Title
+	f.data.Title = sprint.Subject
 	f.data.Body = sprint.Body
 	f.data.State = string(sprint.State)
 	if !sprint.Start.IsZero() {
@@ -244,12 +244,12 @@ func (f *sprintForm) updateSprintFromForm() tea.Cmd {
 		state := pm.SprintState(data.State)
 		labels := data.Labels
 		opts := pm.UpdateSprintOptions{
-			Title:  &data.Title,
-			Body:   &data.Body,
-			State:  &state,
-			Labels: &labels,
-			Start:  start,
-			End:    end,
+			Subject: &data.Title,
+			Body:    &data.Body,
+			State:   &state,
+			Labels:  &labels,
+			Start:   start,
+			End:     end,
 		}
 		result := pm.UpdateSprint(gitmsg.ReadWorkspace(workdir), sprintID, opts)
 		if !result.Success {
@@ -352,7 +352,7 @@ func (v *sprintEditFormView) Render(state *tuicore.State) string {
 // Title returns the view title.
 func (v *sprintEditFormView) Title() string {
 	if v.sprint != nil {
-		return fmt.Sprintf("%s  Edit: %s", protocol.TypeGlyph("sprint", ""), v.sprint.Title)
+		return fmt.Sprintf("%s  Edit: %s", protocol.TypeGlyph("sprint", ""), v.sprint.Subject)
 	}
 	return protocol.TypeGlyph("sprint", "") + "  Edit Sprint"
 }

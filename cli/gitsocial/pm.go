@@ -931,7 +931,7 @@ func newPMMilestoneEditCmd() *cobra.Command {
 			}
 			opts := pm.UpdateMilestoneOptions{}
 			if cmd.Flags().Changed("title") {
-				opts.Title = &title
+				opts.Subject = &title
 			}
 			if cmd.Flags().Changed("body") {
 				opts.Body = &body
@@ -1299,7 +1299,7 @@ func newPMSprintEditCmd() *cobra.Command {
 			}
 			opts := pm.UpdateSprintOptions{}
 			if cmd.Flags().Changed("title") {
-				opts.Title = &title
+				opts.Subject = &title
 			}
 			if cmd.Flags().Changed("body") {
 				opts.Body = &body
@@ -1476,7 +1476,7 @@ func printMilestoneLine(out io.Writer, m pm.Milestone) {
 		dueStr = fmt.Sprintf(" (due: %s)", m.Due.Format("2006-01-02"))
 	}
 
-	fmt.Fprintf(out, "%s %s %s%s\n", stateIcon, m.ID, m.Title, dueStr)
+	fmt.Fprintf(out, "%s %s %s%s\n", stateIcon, m.ID, m.Subject, dueStr)
 }
 
 // printMilestoneShow prints a milestone as milestone show does: its document with --json, else its fields and its linked issues.
@@ -1514,7 +1514,7 @@ func printLinkedIssues(out io.Writer, issues pm.Result[[]pm.Issue]) {
 func printMilestoneDetails(out io.Writer, m pm.Milestone) {
 	fmt.Fprintf(out, "Milestone: %s\n", m.ID)
 	fmt.Fprintf(out, "State: %s\n", m.State)
-	fmt.Fprintf(out, "Title: %s\n", m.Title)
+	fmt.Fprintf(out, "Title: %s\n", m.Subject)
 	fmt.Fprintf(out, "Author: %s <%s>\n", text.WithoutBadge(m.Author.Name), m.Author.Email)
 	fmt.Fprintf(out, "Created: %s\n", m.Timestamp.Format(time.RFC3339))
 
@@ -1546,14 +1546,14 @@ func printSprintLine(out io.Writer, s pm.Sprint) {
 
 	dateRange := fmt.Sprintf("%s - %s", s.Start.Format("Jan 2"), s.End.Format("Jan 2"))
 
-	fmt.Fprintf(out, "%s %s %s (%s)\n", stateIcon, s.ID, s.Title, dateRange)
+	fmt.Fprintf(out, "%s %s %s (%s)\n", stateIcon, s.ID, s.Subject, dateRange)
 }
 
 // printSprintDetails prints a sprint's fields and body.
 func printSprintDetails(out io.Writer, s pm.Sprint) {
 	fmt.Fprintf(out, "Sprint: %s\n", s.ID)
 	fmt.Fprintf(out, "State: %s\n", s.State)
-	fmt.Fprintf(out, "Title: %s\n", s.Title)
+	fmt.Fprintf(out, "Title: %s\n", s.Subject)
 	fmt.Fprintf(out, "Author: %s <%s>\n", text.WithoutBadge(s.Author.Name), s.Author.Email)
 	fmt.Fprintf(out, "Created: %s\n", s.Timestamp.Format(time.RFC3339))
 	fmt.Fprintf(out, "Start: %s\n", s.Start.Format("2006-01-02"))

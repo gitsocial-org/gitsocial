@@ -40,11 +40,11 @@ func TestPMEdits_lastWriteIsLatest(t *testing.T) {
 		}
 		issueTimes = append(issueTimes, tip())
 		for _, title := range []string{first, second} {
-			if r := UpdateMilestone(gitmsg.ReadWorkspace(workdir), milestone.Data.ID, UpdateMilestoneOptions{Title: &title}); !r.Success {
+			if r := UpdateMilestone(gitmsg.ReadWorkspace(workdir), milestone.Data.ID, UpdateMilestoneOptions{Subject: &title}); !r.Success {
 				t.Fatalf("UpdateMilestone: %s", r.Error.Message)
 			}
 			milestoneTimes = append(milestoneTimes, tip())
-			if r := UpdateSprint(gitmsg.ReadWorkspace(workdir), sprint.Data.ID, UpdateSprintOptions{Title: &title}); !r.Success {
+			if r := UpdateSprint(gitmsg.ReadWorkspace(workdir), sprint.Data.ID, UpdateSprintOptions{Subject: &title}); !r.Success {
 				t.Fatalf("UpdateSprint: %s", r.Error.Message)
 			}
 			sprintTimes = append(sprintTimes, tip())
@@ -53,10 +53,10 @@ func TestPMEdits_lastWriteIsLatest(t *testing.T) {
 		if retracted, err := IsItemRetracted(key); err != nil || !retracted {
 			t.Errorf("run %d: issue retracted = %v, %v, want the retraction as the latest version", run, retracted, err)
 		}
-		if got := GetMilestone(gitmsg.ReadWorkspace(workdir), milestone.Data.ID); !got.Success || got.Data.Title != second {
+		if got := GetMilestone(gitmsg.ReadWorkspace(workdir), milestone.Data.ID); !got.Success || got.Data.Subject != second {
 			t.Errorf("run %d: milestone = %+v, want the title %q of the last edit", run, got, second)
 		}
-		if got := GetSprint(gitmsg.ReadWorkspace(workdir), sprint.Data.ID); !got.Success || got.Data.Title != second {
+		if got := GetSprint(gitmsg.ReadWorkspace(workdir), sprint.Data.ID); !got.Success || got.Data.Subject != second {
 			t.Errorf("run %d: sprint = %+v, want the title %q of the last edit", run, got, second)
 		}
 		testutil.CheckVersionTimes(t, "issue", issueTimes)

@@ -60,8 +60,8 @@ func TestPrintLines_canceledIcon(t *testing.T) {
 	const milestoneID, sprintID = "https://example.test/o/r#commit:aaaaaaaaaaaa@gitmsg/pm", "https://example.test/o/r#commit:bbbbbbbbbbbb@gitmsg/pm"
 	for _, state := range []string{"canceled", "cancel" + "led"} {
 		var out strings.Builder
-		printMilestoneLine(&out, pm.Milestone{ID: milestoneID, Title: "v1", State: pm.State(state)})
-		printSprintLine(&out, pm.Sprint{ID: sprintID, Title: "Sprint 1", State: pm.SprintState(state)})
+		printMilestoneLine(&out, pm.Milestone{ID: milestoneID, Subject: "v1", State: pm.State(state)})
+		printSprintLine(&out, pm.Sprint{ID: sprintID, Subject: "Sprint 1", State: pm.SprintState(state)})
 		if got := out.String(); !strings.HasPrefix(got, "◈ "+milestoneID+" v1") || !strings.Contains(got, "\n□ "+sprintID+" Sprint 1") {
 			t.Errorf("rows in state %s = %q, want the canceled icons and the full references", state, got)
 		}

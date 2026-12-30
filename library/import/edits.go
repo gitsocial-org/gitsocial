@@ -175,7 +175,7 @@ func milestoneChanges(m ImportMilestone, item *pm.PMItem) (pm.UpdateMilestoneOpt
 	curTitle, curBody := protocol.SplitSubjectBody(item.Content)
 	// Stored content has its outer whitespace stripped, so the forge text is compared trimmed; a blank forge title keeps the stored one.
 	if title := strings.TrimSpace(m.Title); title != "" && curTitle != title {
-		upd.Title, changed = &title, true
+		upd.Subject, changed = &title, true
 	}
 	if body := strings.TrimSpace(m.Body); curBody != body {
 		upd.Body, changed = &body, true

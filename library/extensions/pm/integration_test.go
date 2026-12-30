@@ -520,8 +520,8 @@ func TestMilestoneCRUD(t *testing.T) {
 			t.Fatalf("CreateMilestone() failed: %s", result.Error.Message)
 		}
 		ms := result.Data
-		if ms.Title != "v1.0 Release" {
-			t.Errorf("Title = %q", ms.Title)
+		if ms.Subject != "v1.0 Release" {
+			t.Errorf("Subject = %q", ms.Subject)
 		}
 		if ms.Body != "First major release" {
 			t.Errorf("Body = %q", ms.Body)
@@ -558,8 +558,8 @@ func TestMilestoneCRUD(t *testing.T) {
 		if !found.Success {
 			t.Fatalf("GetMilestone() failed: %s", found.Error.Message)
 		}
-		if found.Data.Title != "Find this MS" {
-			t.Errorf("Title = %q", found.Data.Title)
+		if found.Data.Subject != "Find this MS" {
+			t.Errorf("Subject = %q", found.Data.Subject)
 		}
 	})
 
@@ -582,14 +582,14 @@ func TestMilestoneCRUD(t *testing.T) {
 		newTitle := "Updated MS"
 		newBody := "New description"
 		updated := UpdateMilestone(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateMilestoneOptions{
-			Title: &newTitle,
-			Body:  &newBody,
+			Subject: &newTitle,
+			Body:    &newBody,
 		})
 		if !updated.Success {
 			t.Fatalf("UpdateMilestone() failed: %s", updated.Error.Message)
 		}
-		if updated.Data.Title != "Updated MS" {
-			t.Errorf("Title = %q", updated.Data.Title)
+		if updated.Data.Subject != "Updated MS" {
+			t.Errorf("Subject = %q", updated.Data.Subject)
 		}
 	})
 
@@ -742,8 +742,8 @@ func TestSprintCRUD(t *testing.T) {
 			t.Fatalf("CreateSprint() failed: %s", result.Error.Message)
 		}
 		sprint := result.Data
-		if sprint.Title != "Sprint 1" {
-			t.Errorf("Title = %q", sprint.Title)
+		if sprint.Subject != "Sprint 1" {
+			t.Errorf("Subject = %q", sprint.Subject)
 		}
 		if sprint.Body != "First sprint" {
 			t.Errorf("Body = %q", sprint.Body)
@@ -773,8 +773,8 @@ func TestSprintCRUD(t *testing.T) {
 		if !found.Success {
 			t.Fatalf("GetSprint() failed: %s", found.Error.Message)
 		}
-		if found.Data.Title != "Find Sprint" {
-			t.Errorf("Title = %q", found.Data.Title)
+		if found.Data.Subject != "Find Sprint" {
+			t.Errorf("Subject = %q", found.Data.Subject)
 		}
 	})
 
@@ -802,16 +802,16 @@ func TestSprintCRUD(t *testing.T) {
 		newStart := time.Date(2025, 10, 7, 0, 0, 0, 0, time.UTC)
 		newEnd := time.Date(2025, 10, 21, 0, 0, 0, 0, time.UTC)
 		updated := UpdateSprint(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateSprintOptions{
-			Title: &newTitle,
-			Body:  &newBody,
-			Start: &newStart,
-			End:   &newEnd,
+			Subject: &newTitle,
+			Body:    &newBody,
+			Start:   &newStart,
+			End:     &newEnd,
 		})
 		if !updated.Success {
 			t.Fatalf("UpdateSprint() failed: %s", updated.Error.Message)
 		}
-		if updated.Data.Title != "Updated Sprint" {
-			t.Errorf("Title = %q", updated.Data.Title)
+		if updated.Data.Subject != "Updated Sprint" {
+			t.Errorf("Subject = %q", updated.Data.Subject)
 		}
 	})
 

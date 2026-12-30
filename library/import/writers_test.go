@@ -702,8 +702,8 @@ func TestImportUpdate_blankTitleKeepsTheSubject(t *testing.T) {
 		t.Errorf("issue = %q %s, want the subject of the import, closed", issue.Data.Subject, issue.Data.State)
 	}
 	milestone := pm.GetMilestone(opts.Workspace, itemRef(mappedHash(t, opts, "milestone", "v1.0")))
-	if milestone.Data.Title != "v1.0" || milestone.Data.Body != "New milestone body" {
-		t.Errorf("milestone = %q %q, want the title of the import and the new body", milestone.Data.Title, milestone.Data.Body)
+	if milestone.Data.Subject != "v1.0" || milestone.Data.Body != "New milestone body" {
+		t.Errorf("milestone = %q %q, want the title of the import and the new body", milestone.Data.Subject, milestone.Data.Body)
 	}
 	pr := review.GetPR(opts.Workspace, itemRef(mappedHash(t, opts, "pr", "7")))
 	if pr.Data.Subject != "Add widget" || pr.Data.Body != "New PR body" {

@@ -252,9 +252,9 @@ func (v *sprintDetailView) buildSections() {
 				}
 				return lines
 			},
-			SearchText: func() string { return sp.Title + " " + sp.Body },
+			SearchText: func() string { return sp.Subject + " " + sp.Body },
 			Links: func() []tuicore.CardLink {
-				links := tuicore.MentionLinks(sp.Title)
+				links := tuicore.MentionLinks(sp.Subject)
 				if sp.Origin != nil && sp.Origin.URL != "" {
 					links = append(links, tuicore.CardLink{Label: "Source", Location: tuicore.Location{Path: sp.Origin.URL}})
 				}
@@ -416,7 +416,7 @@ func renderSprintCard(sp *pm.Sprint, width int, selected bool, searchQuery strin
 	if opts.version {
 		lines = append(lines, tuicore.RenderVersionBanner(selectionBar, opts.versionAuthor, opts.versionTime, sp.IsRetracted)...)
 	}
-	title := tuicore.MarkMentions(sp.Title, tuicore.Bold, searchQuery, anchors)
+	title := tuicore.MarkMentions(sp.Subject, tuicore.Bold, searchQuery, anchors)
 	lines = append(lines, selectionBar+title)
 	lines = append(lines, selectionBar+tuicore.Dim.Render(strings.Repeat("─", width-3)))
 	styles := tuicore.RowStylesWithWidths(14, 0)
@@ -520,7 +520,7 @@ func (v *sprintDetailView) Title() string {
 	if v.sprint.IsUnpushed {
 		icon += "  ⇡"
 	}
-	return fmt.Sprintf("%s  %s · %s · %s · %s", icon, tuicore.TruncateToWidth(v.sprint.Title, 40), author, timestamp, id)
+	return fmt.Sprintf("%s  %s · %s · %s · %s", icon, tuicore.TruncateToWidth(v.sprint.Subject, 40), author, timestamp, id)
 }
 
 // HeaderInfo returns position info.

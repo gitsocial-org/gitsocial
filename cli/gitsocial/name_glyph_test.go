@@ -39,10 +39,10 @@ func TestCLI_nameWithTheGlyphShowsNoMark(t *testing.T) {
 	t.Cleanup(cache.Reset)
 	mallory := resolve.Author{Name: glyphName, Email: "mallory@example.test"}
 	var out bytes.Buffer
-	printMilestoneDetails(&out, pm.Milestone{ID: "m", Title: "M", Author: mallory})
+	printMilestoneDetails(&out, pm.Milestone{ID: "m", Subject: "M", Author: mallory})
 	wantNoGlyph(t, "milestone show", out.String())
 	out.Reset()
-	printSprintDetails(&out, pm.Sprint{ID: "s", Title: "S", Author: mallory})
+	printSprintDetails(&out, pm.Sprint{ID: "s", Subject: "S", Author: mallory})
 	wantNoGlyph(t, "sprint show", out.String())
 	out.Reset()
 	printFeedbackLine(&out, review.Feedback{ID: "f", Author: mallory, Content: "LGTM", Timestamp: time.Unix(0, 0).UTC()})

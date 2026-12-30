@@ -52,7 +52,7 @@ func newMilestoneEditForm(workdir string, milestone pm.Milestone) *milestoneForm
 		workdir:     workdir,
 		milestoneID: milestone.ID,
 	}
-	f.data.Title = milestone.Title
+	f.data.Title = milestone.Subject
 	f.data.Body = milestone.Body
 	f.data.State = string(milestone.State)
 	if milestone.Due != nil {
@@ -221,10 +221,10 @@ func (f *milestoneForm) updateMilestoneFromForm() tea.Cmd {
 		state := pm.State(data.State)
 		labels := data.Labels
 		opts := pm.UpdateMilestoneOptions{
-			Title:  &data.Title,
-			Body:   &data.Body,
-			State:  &state,
-			Labels: &labels,
+			Subject: &data.Title,
+			Body:    &data.Body,
+			State:   &state,
+			Labels:  &labels,
 		}
 		if data.Due != "" {
 			t, _ := time.Parse(time.DateOnly, data.Due)
@@ -331,7 +331,7 @@ func (v *milestoneEditFormView) Render(state *tuicore.State) string {
 // Title returns the view title.
 func (v *milestoneEditFormView) Title() string {
 	if v.milestone != nil {
-		return fmt.Sprintf("%s  Edit: %s", protocol.TypeGlyph("milestone", ""), v.milestone.Title)
+		return fmt.Sprintf("%s  Edit: %s", protocol.TypeGlyph("milestone", ""), v.milestone.Subject)
 	}
 	return protocol.TypeGlyph("milestone", "") + "  Edit Milestone"
 }

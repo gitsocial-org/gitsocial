@@ -203,8 +203,8 @@ func TestPMItemToMilestone(t *testing.T) {
 	}
 
 	ms := PMItemToMilestone(item)
-	if ms.Title != "v1.0 Release" {
-		t.Errorf("Title = %q", ms.Title)
+	if ms.Subject != "v1.0 Release" {
+		t.Errorf("Subject = %q", ms.Subject)
 	}
 	if ms.Body != "First major release" {
 		t.Errorf("Body = %q", ms.Body)
@@ -232,8 +232,8 @@ func TestPMItemToSprint(t *testing.T) {
 	}
 
 	sprint := PMItemToSprint(item)
-	if sprint.Title != "Sprint 1" {
-		t.Errorf("Title = %q", sprint.Title)
+	if sprint.Subject != "Sprint 1" {
+		t.Errorf("Subject = %q", sprint.Subject)
 	}
 	if sprint.State != SprintStateActive {
 		t.Errorf("State = %q", sprint.State)

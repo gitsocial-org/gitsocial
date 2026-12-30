@@ -223,7 +223,7 @@ func milestoneToCardWithOptions(milestone pm.Milestone, opts milestoneToCardOpti
 			IsRetracted:      milestone.IsRetracted,
 		},
 		Content: tuicore.CardContent{
-			Text: milestone.Title,
+			Text: milestone.Subject,
 		},
 		Stats: stats,
 	}
@@ -339,7 +339,7 @@ func sprintToCardWithOptions(sprint pm.Sprint, opts sprintToCardOptions) tuicore
 			IsRetracted:      sprint.IsRetracted,
 		},
 		Content: tuicore.CardContent{
-			Text: sprint.Title,
+			Text: sprint.Subject,
 		},
 		Stats: stats,
 	}

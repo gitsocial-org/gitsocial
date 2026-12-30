@@ -153,7 +153,7 @@ func TestSprintForm_dates(t *testing.T) {
 	}
 	renamed := newSprintEditForm(workdir, dateless.Data)
 	renamed.data.Title = "Dateless renamed"
-	if msg := renamed.updateSprintFromForm()().(sprintUpdatedMsg); msg.Err != nil || msg.Sprint.Title != "Dateless renamed" || !msg.Sprint.Start.IsZero() || !msg.Sprint.End.IsZero() {
+	if msg := renamed.updateSprintFromForm()().(sprintUpdatedMsg); msg.Err != nil || msg.Sprint.Subject != "Dateless renamed" || !msg.Sprint.Start.IsZero() || !msg.Sprint.End.IsZero() {
 		t.Errorf("title edit of a sprint with no dates = %+v, want the new title and no dates", msg)
 	}
 }

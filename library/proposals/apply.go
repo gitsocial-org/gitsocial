@@ -213,7 +213,7 @@ func milestoneOptions(apply map[string]string) (opts pm.UpdateMilestoneOptions, 
 	for name, v := range apply {
 		switch name {
 		case "subject":
-			opts.Title = &v
+			opts.Subject = &v
 		case "body":
 			opts.Body = &v
 		case "state":
@@ -238,7 +238,7 @@ func sprintOptions(apply map[string]string) (opts pm.UpdateSprintOptions, unknow
 	for name, v := range apply {
 		switch name {
 		case "subject":
-			opts.Title = &v
+			opts.Subject = &v
 		case "body":
 			opts.Body = &v
 		case "state":

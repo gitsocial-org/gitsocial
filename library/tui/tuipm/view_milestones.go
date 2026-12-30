@@ -65,7 +65,7 @@ func loadMilestones(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 	milestones, hasMore := tuicore.TrimPage(result.Data, q.Limit)
 	page := tuicore.PagedPage{Rows: make([]tuicore.PagedRow, len(milestones)), HasMore: hasMore}
 	for i, item := range milestonesToItems(milestones, ws.Email, q.ShowEmail, ws.RepoURL) {
-		page.Rows[i] = tuicore.PagedRow{Item: item, Texts: []string{milestones[i].Title}, Mine: isAuthorMine(milestones[i].Author.Email, ws.Email)}
+		page.Rows[i] = tuicore.PagedRow{Item: item, Texts: []string{milestones[i].Subject}, Mine: isAuthorMine(milestones[i].Author.Email, ws.Email)}
 	}
 	if len(milestones) > 0 {
 		last := milestones[len(milestones)-1]

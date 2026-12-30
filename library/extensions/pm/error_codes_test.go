@@ -108,7 +108,7 @@ func TestPMWriters_refuseAnotherType(t *testing.T) {
 	}
 	milestoneWriters := map[string]func(string) string{
 		"UpdateMilestone": func(ref string) string {
-			r := UpdateMilestone(ws, ref, UpdateMilestoneOptions{Title: &title})
+			r := UpdateMilestone(ws, ref, UpdateMilestoneOptions{Subject: &title})
 			return codeOf(r.Success, r.Error)
 		},
 		"CloseMilestone":   func(ref string) string { r := CloseMilestone(ws, ref); return codeOf(r.Success, r.Error) },
@@ -118,7 +118,7 @@ func TestPMWriters_refuseAnotherType(t *testing.T) {
 	}
 	sprintWriters := map[string]func(string) string{
 		"UpdateSprint": func(ref string) string {
-			r := UpdateSprint(ws, ref, UpdateSprintOptions{Title: &title})
+			r := UpdateSprint(ws, ref, UpdateSprintOptions{Subject: &title})
 			return codeOf(r.Success, r.Error)
 		},
 		"ActivateSprint": func(ref string) string { r := ActivateSprint(ws, ref); return codeOf(r.Success, r.Error) },
@@ -329,7 +329,7 @@ func TestWriters_refuseAHeaderLine(t *testing.T) {
 			return CreateSprint(ws, "Another", body, CreateSprintOptions{Start: start, End: end}).Error
 		},
 		"UpdateSprint": func() *result.Error {
-			return UpdateSprint(ws, sprint.Data.ID, UpdateSprintOptions{Title: &subject}).Error
+			return UpdateSprint(ws, sprint.Data.ID, UpdateSprintOptions{Subject: &subject}).Error
 		},
 	}
 	branch := gitmsg.GetExtBranch(workdir, "pm")
@@ -370,10 +370,10 @@ func TestWriters_refuseAnItemThatLeftItsBranch(t *testing.T) {
 		"CloseIssue":  func() *result.Error { return CloseIssue(ws, issue.Data.ID).Error },
 		"ReopenIssue": func() *result.Error { return ReopenIssue(ws, issue.Data.ID).Error },
 		"UpdateMilestone": func() *result.Error {
-			return UpdateMilestone(ws, milestone.Data.ID, UpdateMilestoneOptions{Title: &subject}).Error
+			return UpdateMilestone(ws, milestone.Data.ID, UpdateMilestoneOptions{Subject: &subject}).Error
 		},
 		"UpdateSprint": func() *result.Error {
-			return UpdateSprint(ws, sprint.Data.ID, UpdateSprintOptions{Title: &subject}).Error
+			return UpdateSprint(ws, sprint.Data.ID, UpdateSprintOptions{Subject: &subject}).Error
 		},
 	}
 	branch := gitmsg.GetExtBranch(workdir, "pm")

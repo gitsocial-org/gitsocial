@@ -86,7 +86,7 @@ type Milestone struct {
 	Branch           string
 	Author           resolve.Author
 	Timestamp        time.Time
-	Title            string
+	Subject          string
 	Body             string
 	State            State
 	Due              *time.Time
@@ -106,7 +106,7 @@ type Sprint struct {
 	Branch           string
 	Author           resolve.Author
 	Timestamp        time.Time
-	Title            string
+	Subject          string
 	Body             string
 	State            SprintState
 	Start            time.Time

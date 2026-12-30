@@ -335,7 +335,7 @@ func handleMilestoneCreated(msg milestoneCreatedMsg, ctx tuicore.AppContext) (bo
 		return false, nil
 	}
 	msgCmd := ctx.Host().SetMessageWithTimeout(
-		fmt.Sprintf("Created: %s", msg.Milestone.Title),
+		fmt.Sprintf("Created: %s", msg.Milestone.Subject),
 		tuicore.MessageTypeSuccess,
 		5*time.Second,
 	)
@@ -360,7 +360,7 @@ func handleSprintCreated(msg sprintCreatedMsg, ctx tuicore.AppContext) (bool, te
 		return false, nil
 	}
 	msgCmd := ctx.Host().SetMessageWithTimeout(
-		fmt.Sprintf("Created: %s", msg.Sprint.Title),
+		fmt.Sprintf("Created: %s", msg.Sprint.Subject),
 		tuicore.MessageTypeSuccess,
 		5*time.Second,
 	)
@@ -405,7 +405,7 @@ func handleMilestoneUpdated(msg milestoneUpdatedMsg, ctx tuicore.AppContext) (bo
 		return false, nil
 	}
 	msgCmd := ctx.Host().SetMessageWithTimeout(
-		fmt.Sprintf("Updated: %s", msg.Milestone.Title),
+		fmt.Sprintf("Updated: %s", msg.Milestone.Subject),
 		tuicore.MessageTypeSuccess,
 		5*time.Second,
 	)
@@ -425,7 +425,7 @@ func handleSprintUpdated(msg sprintUpdatedMsg, ctx tuicore.AppContext) (bool, te
 		return false, nil
 	}
 	msgCmd := ctx.Host().SetMessageWithTimeout(
-		fmt.Sprintf("Updated: %s", msg.Sprint.Title),
+		fmt.Sprintf("Updated: %s", msg.Sprint.Subject),
 		tuicore.MessageTypeSuccess,
 		5*time.Second,
 	)

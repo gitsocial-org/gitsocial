@@ -75,7 +75,7 @@ func userWrites(f *Fixture, socialBranch, pass string) []userWrite {
 			return failed(r)
 		}},
 		{"milestone edit", pm.PMBranch, func(ws gitmsg.Workspace) string {
-			return failed(pm.UpdateMilestone(ws, milestoneID, pm.UpdateMilestoneOptions{Title: text("Edited milestone")}))
+			return failed(pm.UpdateMilestone(ws, milestoneID, pm.UpdateMilestoneOptions{Subject: text("Edited milestone")}))
 		}},
 		{"milestone retraction", pm.PMBranch, func(ws gitmsg.Workspace) string { return failed(pm.RetractMilestone(ws, milestoneID)) }},
 		{"sprint", pm.PMBranch, func(ws gitmsg.Workspace) string {
@@ -84,7 +84,7 @@ func userWrites(f *Fixture, socialBranch, pass string) []userWrite {
 			return failed(r)
 		}},
 		{"sprint edit", pm.PMBranch, func(ws gitmsg.Workspace) string {
-			return failed(pm.UpdateSprint(ws, sprintID, pm.UpdateSprintOptions{Title: text("Edited sprint")}))
+			return failed(pm.UpdateSprint(ws, sprintID, pm.UpdateSprintOptions{Subject: text("Edited sprint")}))
 		}},
 		{"sprint retraction", pm.PMBranch, func(ws gitmsg.Workspace) string { return failed(pm.RetractSprint(ws, sprintID)) }},
 		{"pull request", review.ReviewBranch, func(ws gitmsg.Workspace) string {

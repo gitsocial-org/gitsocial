@@ -325,9 +325,9 @@ func (f *issueForm) buildCycleField(key, title string, values []string, value *s
 func buildMilestoneOptions(milestones []pm.Milestone, repoURL protocol.RepoID) []tuicore.TagOption {
 	opts := make([]tuicore.TagOption, 0, len(milestones))
 	for _, m := range milestones {
-		label := m.Title
+		label := m.Subject
 		if m.Repository != repoURL {
-			label = protocol.GetFullDisplayName(string(m.Repository)) + ": " + m.Title
+			label = protocol.GetFullDisplayName(string(m.Repository)) + ": " + m.Subject
 		}
 		opts = append(opts, tuicore.TagOption{Label: label, Value: m.ID})
 	}
@@ -338,9 +338,9 @@ func buildMilestoneOptions(milestones []pm.Milestone, repoURL protocol.RepoID) [
 func buildSprintOptions(sprints []pm.Sprint, repoURL protocol.RepoID) []tuicore.TagOption {
 	opts := make([]tuicore.TagOption, 0, len(sprints))
 	for _, s := range sprints {
-		label := s.Title
+		label := s.Subject
 		if s.Repository != repoURL {
-			label = protocol.GetFullDisplayName(string(s.Repository)) + ": " + s.Title
+			label = protocol.GetFullDisplayName(string(s.Repository)) + ": " + s.Subject
 		}
 		opts = append(opts, tuicore.TagOption{Label: label, Value: s.ID})
 	}

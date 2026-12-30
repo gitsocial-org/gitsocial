@@ -70,13 +70,13 @@ func GetSprint(ws gitmsg.Workspace, sprintRef string) Result[Sprint] {
 }
 
 type UpdateSprintOptions struct {
-	State  *SprintState
-	Start  *time.Time
-	End    *time.Time
-	Title  *string
-	Body   *string
-	Labels *[]string
-	Origin *protocol.Origin
+	State   *SprintState
+	Start   *time.Time
+	End     *time.Time
+	Subject *string
+	Body    *string
+	Labels  *[]string
+	Origin  *protocol.Origin
 	// Attribution, when set, is appended as a provenance GitMsg-Ref (e.g. an acceptance
 	// recording "accepted from <fork> by <author>"). Not set by normal edits.
 	Attribution *protocol.Ref
@@ -84,7 +84,7 @@ type UpdateSprintOptions struct {
 
 // UpdateSprint edits an existing sprint using core versioning.
 func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOptions) Result[Sprint] {
-	if opts.Title != nil && strings.TrimSpace(*opts.Title) == "" {
+	if opts.Subject != nil && strings.TrimSpace(*opts.Subject) == "" {
 		return result.Err[Sprint](result.InvalidArgument, "sprint title cannot be empty")
 	}
 	repoURL := ws.RepoURL
@@ -102,7 +102,7 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 	state := sprint.State
 	start := sprint.Start
 	end := sprint.End
-	title := sprint.Title
+	title := sprint.Subject
 	body := sprint.Body
 	labels := sprint.Labels
 
@@ -115,8 +115,8 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 	if opts.End != nil {
 		end = *opts.End
 	}
-	if opts.Title != nil {
-		title = *opts.Title
+	if opts.Subject != nil {
+		title = *opts.Subject
 	}
 	if opts.Body != nil {
 		body = *opts.Body

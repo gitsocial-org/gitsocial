@@ -55,7 +55,7 @@ func loadSprints(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 	sprints, hasMore := tuicore.TrimPage(result.Data, q.Limit)
 	page := tuicore.PagedPage{Rows: make([]tuicore.PagedRow, len(sprints)), HasMore: hasMore}
 	for i, item := range sprintsToItems(sprints, ws.Email, q.ShowEmail, ws.RepoURL) {
-		page.Rows[i] = tuicore.PagedRow{Item: item, Texts: []string{sprints[i].Title}, Mine: isAuthorMine(sprints[i].Author.Email, ws.Email)}
+		page.Rows[i] = tuicore.PagedRow{Item: item, Texts: []string{sprints[i].Subject}, Mine: isAuthorMine(sprints[i].Author.Email, ws.Email)}
 	}
 	if len(sprints) > 0 {
 		page.Cursor = pm.SprintCursor(sprints[len(sprints)-1])

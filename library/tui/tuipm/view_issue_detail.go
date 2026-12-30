@@ -652,7 +652,7 @@ func renderIssueCard(issue *pm.Issue, milestone *pm.Milestone, sprint *pm.Sprint
 		lines = append(lines, selectionBar+styles.Label.Render("Parent")+parentDisplay)
 	}
 	if milestone != nil {
-		milestoneStr := milestone.Title
+		milestoneStr := milestone.Subject
 		if milestone.Due != nil {
 			milestoneStr += tuicore.Dim.Render("  due " + milestone.Due.Format("Jan 2, 2006"))
 		}
@@ -662,7 +662,7 @@ func renderIssueCard(issue *pm.Issue, milestone *pm.Milestone, sprint *pm.Sprint
 		lines = append(lines, selectionBar+styles.Label.Render("Milestone")+milestoneDisplay)
 	}
 	if sprint != nil {
-		sprintStr := sprint.Title
+		sprintStr := sprint.Subject
 		sprintStr += tuicore.Dim.Render("  " + sprint.Start.Format("Jan 2") + " - " + sprint.End.Format("Jan 2, 2006"))
 		parsed := protocol.ParseRef(sprint.ID)
 		commitURL := protocol.CommitURL(string(parsed.Repository), parsed.Value)

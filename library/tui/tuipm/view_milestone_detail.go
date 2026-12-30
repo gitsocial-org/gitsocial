@@ -251,9 +251,9 @@ func (v *milestoneDetailView) buildSections() {
 				}
 				return lines
 			},
-			SearchText: func() string { return ms.Title + " " + ms.Body },
+			SearchText: func() string { return ms.Subject + " " + ms.Body },
 			Links: func() []tuicore.CardLink {
-				links := tuicore.MentionLinks(ms.Title)
+				links := tuicore.MentionLinks(ms.Subject)
 				if ms.Origin != nil && ms.Origin.URL != "" {
 					links = append(links, tuicore.CardLink{Label: "Source", Location: tuicore.Location{Path: ms.Origin.URL}})
 				}
@@ -417,7 +417,7 @@ func renderMilestoneCard(ms *pm.Milestone, width int, selected bool, searchQuery
 	if opts.version {
 		lines = append(lines, tuicore.RenderVersionBanner(selectionBar, opts.versionAuthor, opts.versionTime, ms.IsRetracted)...)
 	}
-	title := tuicore.MarkMentions(ms.Title, tuicore.Bold, searchQuery, anchors)
+	title := tuicore.MarkMentions(ms.Subject, tuicore.Bold, searchQuery, anchors)
 	lines = append(lines, selectionBar+title)
 	lines = append(lines, selectionBar+tuicore.Dim.Render(strings.Repeat("─", width-3)))
 	styles := tuicore.RowStylesWithWidths(14, 0)
@@ -513,7 +513,7 @@ func (v *milestoneDetailView) Title() string {
 	if v.milestone.IsUnpushed {
 		icon += "  ⇡"
 	}
-	return fmt.Sprintf("%s  %s · %s · %s · %s", icon, tuicore.TruncateToWidth(v.milestone.Title, 40), author, timestamp, id)
+	return fmt.Sprintf("%s  %s · %s · %s · %s", icon, tuicore.TruncateToWidth(v.milestone.Subject, 40), author, timestamp, id)
 }
 
 // HeaderInfo returns position info.

@@ -41,7 +41,7 @@ func CreateMilestone(ws gitmsg.Workspace, title, body string, opts CreateMilesto
 		existing := getMilestones(repoURL, branch, nil, "", 0)
 		if existing.Success {
 			for _, m := range existing.Data {
-				if m.Title == title {
+				if m.Subject == title {
 					return result.Err[Milestone]("DUPLICATE",
 						fmt.Sprintf("milestone %q already exists: pass --allow-duplicate", title))
 				}
@@ -85,7 +85,7 @@ func GetMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone] {
 type UpdateMilestoneOptions struct {
 	State      *State
 	Due        *time.Time // a zero time clears the due date
-	Title      *string
+	Subject    *string
 	Body       *string
 	Labels     *[]string
 	Origin     *protocol.Origin
@@ -107,7 +107,7 @@ func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 
 // updateMilestone is UpdateMilestone with no unpushed mark.
 func updateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilestoneOptions) Result[Milestone] {
-	if opts.Title != nil && strings.TrimSpace(*opts.Title) == "" {
+	if opts.Subject != nil && strings.TrimSpace(*opts.Subject) == "" {
 		return result.Err[Milestone](result.InvalidArgument, "milestone title cannot be empty")
 	}
 	repoURL := ws.RepoURL
@@ -124,7 +124,7 @@ func updateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 	milestone := PMItemToMilestone(*existing)
 	state := milestone.State
 	due := milestone.Due
-	title := milestone.Title
+	title := milestone.Subject
 	body := milestone.Body
 	labels := milestone.Labels
 
@@ -134,8 +134,8 @@ func updateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 	if opts.Due != nil {
 		due = nonZero(opts.Due)
 	}
-	if opts.Title != nil {
-		title = *opts.Title
+	if opts.Subject != nil {
+		title = *opts.Subject
 	}
 	if opts.Body != nil {
 		body = *opts.Body

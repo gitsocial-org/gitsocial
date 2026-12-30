@@ -359,12 +359,12 @@ func TestAccept_eachField(t *testing.T) {
 			l := getIssue(r).Labels
 			return len(l) == 1 && l[0] == pm.Label{Scope: "kind", Value: "bug"}
 		}, ""},
-		{"milestone title", ms, milestoneEdit(pm.UpdateMilestoneOptions{Title: text("New")}), func(r string) bool { return getMilestone(r).Title == "New" }, ""},
+		{"milestone title", ms, milestoneEdit(pm.UpdateMilestoneOptions{Subject: text("New")}), func(r string) bool { return getMilestone(r).Subject == "New" }, ""},
 		{"milestone body", ms, milestoneEdit(pm.UpdateMilestoneOptions{Body: text("new body")}), func(r string) bool { return getMilestone(r).Body == "new body" }, ""},
 		{"milestone state", ms, milestoneEdit(pm.UpdateMilestoneOptions{State: &closed}), func(r string) bool { return getMilestone(r).State == closed }, ""},
 		{"milestone due", ms, milestoneEdit(pm.UpdateMilestoneOptions{Due: &due}), func(r string) bool { return dueText(getMilestone(r).Due) == "2026-04-01" }, ""},
 		{"milestone labels", ms, milestoneEdit(pm.UpdateMilestoneOptions{Labels: strs("q1")}), func(r string) bool { return slices.Equal(getMilestone(r).Labels, []string{"q1"}) }, ""},
-		{"sprint title", sp, sprintEdit(pm.UpdateSprintOptions{Title: text("New")}), func(r string) bool { return getSprint(r).Title == "New" }, ""},
+		{"sprint title", sp, sprintEdit(pm.UpdateSprintOptions{Subject: text("New")}), func(r string) bool { return getSprint(r).Subject == "New" }, ""},
 		{"sprint body", sp, sprintEdit(pm.UpdateSprintOptions{Body: text("new body")}), func(r string) bool { return getSprint(r).Body == "new body" }, ""},
 		{"sprint state", sp, sprintEdit(pm.UpdateSprintOptions{State: &active}), func(r string) bool { return getSprint(r).State == active }, ""},
 		{"sprint start", sp, sprintEdit(pm.UpdateSprintOptions{Start: &start}), func(r string) bool { return getSprint(r).Start.Equal(start) }, ""},
