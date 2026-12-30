@@ -9,19 +9,19 @@ stage="$root/dist/bundle/$arch"
 app="$stage/GitSocial.app"
 name="$(basename "$binary")"
 
-# sign signs a file or a bundle with the Developer ID of /tmp/cert.p12, or ad hoc with no password.
+# sign signs a file or a bundle with the Developer ID of /tmp/cert.p12, or ad hoc with no password; a second argument is the signing identifier of a bare binary.
 sign() {
 	if [ -n "${APPLE_CERT_PASSWORD:-}" ]; then
-		rcodesign sign --p12-file=/tmp/cert.p12 --p12-password="$APPLE_CERT_PASSWORD" --code-signature-flags=runtime "$1"
+		rcodesign sign --p12-file=/tmp/cert.p12 --p12-password="$APPLE_CERT_PASSWORD" --code-signature-flags=runtime ${2:+"--binary-identifier=$2"} "$1"
 	else
 		echo "bundle-darwin: no APPLE_CERT_PASSWORD, signing $(basename "$1") ad hoc" >&2
-		rcodesign sign --code-signature-flags=runtime "$1"
+		rcodesign sign --code-signature-flags=runtime ${2:+"--binary-identifier=$2"} "$1"
 	fi
 }
 
-# The zip has the bare gitsocial one time; the app holds only the notifier.
+# The zip has the bare gitsocial one time; the app holds only the notifier. The identifier is set, because the Go linker gives an arm64 build the identifier a.out and an amd64 build none.
 if [ "$name" = gitsocial ]; then
-	sign "$binary"
+	sign "$binary" org.gitsocial.cli
 	exit 0
 fi
 mkdir -p "$app/Contents/MacOS"

@@ -8,7 +8,7 @@ Darwin release binaries are signed with an Apple Developer ID Application certif
 
 | Stage | Where | What runs |
 |---|---|---|
-| Sign | `scripts/bundle-darwin.sh`, the post hook of the `darwin` and `darwin-notifier` builds | `rcodesign sign --code-signature-flags=runtime` on the bare `gitsocial`, then on `GitSocial.app`, before archiving |
+| Sign | `scripts/bundle-darwin.sh`, the post hook of the `darwin` and `darwin-notifier` builds | `rcodesign sign --code-signature-flags=runtime` on the bare `gitsocial`, with `--binary-identifier=org.gitsocial.cli`, then on `GitSocial.app`, before archiving |
 | Bundle | the same script | `GitSocial.app` with `gitsocial-notifier` as its executable and the icon from `documentation/images/GitSocial.icon` compiled by `actool` |
 | Archive | `.goreleaser.yaml`, `archives.darwin` | the signed binary and the signed bundle in a `.zip`; the notary rejects `.tar.gz` |
 | Publish | `goreleaser release` | archives, SBOMs and checksums to the GitHub release |
@@ -17,6 +17,8 @@ Darwin release binaries are signed with an Apple Developer ID Application certif
 [`rcodesign`](https://github.com/indygreg/apple-platform-rs) runs on all operating systems, but the notifier build needs cgo and the icon needs `actool`, so the release runs on a Mac with the Xcode command line tools.
 
 Notification Center records the icon of a bundle identifier at its first authorization and keeps it. The bundle must be complete, with its icon, in `~/Applications` or `/Applications` before its first message; if not, the placeholder icon stays until a logout.
+
+The bare `gitsocial` has the signing identifier `org.gitsocial.cli` on the two architectures. With no identifier, `rcodesign` keeps `a.out`, which the Go linker gives its ad hoc signature of an arm64 build, and makes `gitsocial` from the file name of an amd64 build, which the linker does not sign. The bundle has the identifier of its `CFBundleIdentifier`, `org.gitsocial.GitSocial`.
 
 Keep the signing in the build hook. Do not use the `signs:` or `binary_signs:` blocks: they register each archive two times, and the GitHub upload then fails with `422 already_exists`.
 
@@ -58,6 +60,7 @@ curl -fsSLO https://gitsocial.org/artifacts/<X.Y.Z>/gitsocial_<X.Y.Z>_darwin_arm
 unzip gitsocial_<X.Y.Z>_darwin_arm64.zip
 codesign --verify --deep --strict --verbose=2 ./gitsocial     # valid on disk, satisfies its Designated Requirement
 codesign -dv --verbose ./gitsocial 2>&1 | grep Authority       # Developer ID Application: Mukhsimjon Rakhimov (J33FZDK3T7), then the two Apple authorities
+codesign -dv ./gitsocial 2>&1 | grep '^Identifier'             # Identifier=org.gitsocial.cli, on arm64 and amd64
 codesign --verify --deep --strict --verbose=2 ./GitSocial.app  # the bundle and the notifier in it
 spctl --assess --type execute --verbose ./GitSocial.app        # notarization; assess the app, not the zip
 ```
