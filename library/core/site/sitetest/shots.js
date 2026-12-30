@@ -1,4 +1,4 @@
-// shots.js - screenshot every repo-shape route at two widths in both themes.
+// shots.js - screenshot every repo-shape route at two widths in both themes, and fail when a page has no text, does not settle or is wider than its viewport.
 // Builds the fixtures (shapes.sh), serves them (serve.js) and drives one
 // headless Chrome into the directory given on argv. Exits 2 without Chrome.
 const fs = require("fs");
@@ -61,12 +61,27 @@ function buildFixtures() {
   return { served: path.join(home, "served"), now: fs.readFileSync(path.join(home, "now"), "utf8").trim() };
 }
 
-// capture opens one page at the shot's own viewport and writes its screenshot.
+// RENDER_EXPR reads what tells a drawn page from a broken one: its text, a boot or a load that did not end, and its width against the viewport.
+const RENDER_EXPR = `(function () {
+  var root = document.documentElement;
+  return { text: (document.body.innerText || "").trim().length, loading: root.classList.contains("gs-boot") || root.classList.contains("gs-loading"), width: root.scrollWidth, viewport: root.clientWidth };
+})()`;
+
+// renderProblem names what is wrong with a drawn page, or "" when it has text, settled and fits its viewport.
+function renderProblem(state) {
+  if (state.loading) return "the app did not settle";
+  if (!state.text) return "the page has no text";
+  if (state.width > state.viewport + 1) return "the page is " + state.width + " px wide in a viewport of " + state.viewport + " px";
+  return "";
+}
+
+// capture opens one page at the shot's own viewport, writes its screenshot and returns its render problem, "" when it has none.
 async function capture(browser, shot, out) {
   const page = await cdp.open(browser, shot.width, shot.height, shot.theme);
   try {
     await cdp.load(browser, page, shot.url, BUDGET);
     fs.writeFileSync(out, await cdp.screenshot(browser, page));
+    return renderProblem(await cdp.evaluate(browser, page, RENDER_EXPR));
   } finally {
     await cdp.close(browser, page);
   }
@@ -110,13 +125,15 @@ async function main() {
   const { child, port } = await startServer(served);
   const origin = "http://127.0.0.1:" + port;
   const browser = cdp.launch(bin, Object.assign({}, process.env, { TZ: "UTC" }));
+  let failed = 0;
   try {
     for (const [fixture, routes] of Object.entries(ROUTES)) {
       for (const route of routes) {
         for (const s of shotsFor(fixture, route, origin, now)) {
           const out = path.join(outDir, s.name);
-          await capture(browser, s, out);
-          console.log("shot " + s.name + " " + fs.statSync(out).size);
+          const problem = await capture(browser, s, out);
+          if (problem) failed++;
+          console.log((problem ? "FAIL " + s.name + ": " + problem : "shot " + s.name + " " + fs.statSync(out).size));
         }
       }
     }
@@ -124,6 +141,7 @@ async function main() {
     await cdp.quit(browser);
     child.kill();
   }
+  if (failed) process.exit(1);
 }
 
 main().catch((e) => { console.error(e.message); process.exit(1); });

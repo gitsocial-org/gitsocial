@@ -2,4 +2,3 @@
 .fixture/
 .shapes/
 .shots/
-goldens/*.diff.png

@@ -248,7 +248,7 @@ gitsocial/                     # module github.com/gitsocial-org/gitsocial
 │   ├── tui/                   # TUI
 │   └── internal/testutil/     # shared test fixtures
 ├── documentation/
-├── scripts/                   # check.sh, prose-check.sh, import-graph.sh, test.sh, coverage.sh, release.sh, bundle-darwin.sh, install.sh, site-test.sh, site-coverage.sh
+├── scripts/                   # check.sh, prose-check.sh, import-graph.sh, test.sh, coverage.sh, release.sh, bundle-darwin.sh, install.sh, site-test.sh, site-shots.sh, site-coverage.sh
 └── specs/
 ```
 

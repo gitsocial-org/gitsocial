@@ -115,4 +115,4 @@ function quit(b) {
   });
 }
 
-module.exports = { KEYCHAIN, launch, send, open, load, screenshot, evaluate, close, quit };
+module.exports = { KEYCHAIN, launch, send, once, open, load, screenshot, evaluate, close, quit };

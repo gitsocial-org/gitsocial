@@ -185,7 +185,7 @@ Known limit: a keyword in code has the cyan of the palette with no mix, which ha
 
 The bell in the sidebar header of the app opens the panel of [browser notifications](NOTIFICATIONS.md#in-the-browser), on the panel surface and tokens of the sidebar; a generated page shows the bell when the app starts on it.
 
-The tokens are declared once, in `pages-core.css`; `site_pages_tokens_test.go` fails on a spacing value off the scale or a token declared elsewhere. `sitetest/parity_fixtures.json` records the markup and wording that the page layer and the app share. A visual change includes its golden and baseline update in the same commit.
+The tokens are declared once, in `pages-core.css`; `site_pages_tokens_test.go` fails on a spacing value off the scale or a token declared elsewhere. `sitetest/parity_fixtures.json` records the markup and wording that the page layer and the app share. A visual change includes the update of its style baselines.
 
 ## Testing
 
@@ -195,16 +195,17 @@ scripts/site-test.sh --unit                                       # the unit sui
 go test -tags sitetest -timeout 30m ./library/core/site/      # the same from go test; skipped without node
 bin/locals3 -root <dir>                                           # serve a pushed site locally, see S3.md
 GS_STYLES_UPDATE=1 scripts/site-test.sh                           # recapture the style baselines
-go test -tags sitetest -run TestSiteShapeGoldens ./library/core/site/ -update   # regenerate the goldens
+scripts/site-shots.sh                                             # compare the shape screenshots with the last release tag
 ```
 
 - The harness is `library/core/site/sitetest/`. The gate runs the `unit_*` suites, which need no fixture, no server and no Chrome, in each tier. The `verify_*` suites run at release, and no test in `go test ./...` covers the browser side.
 - Every suite but `verify_styles.js` and `verify_place.js` runs under a DOM shim. `verify_place.js` drives a real Chrome through the place in a list on the bucket `place-demo`, at 1280 and 390 px. `verify_styles.js` drives a real Chrome, compares computed styles and structure on the routes of its `ROUTES` table in both themes to `sitetest/styles/`, and checks that the main routes fit a 390 px viewport.
-- `shapes.sh` builds six repository-shape fixtures: a non-`main` default branch, an `.mdx` docs site, an empty repository, code only, a 6,000-file tree, binary and LFS objects. `TestSiteShapeGoldens` compares their screenshots at 1280 and 390 px to `sitetest/goldens/`.
+- `shapes.sh` builds six repository-shape fixtures: a non-`main` default branch, an `.mdx` docs site, an empty repository, code only, a 6,000-file tree, binary and LFS objects. `TestSiteShapes` takes a screenshot of each of their routes at 1280 and 390 px in both themes, and fails when a page has no text, does not settle or is wider than its viewport.
+- The repository holds no screenshot. `scripts/site-shots.sh` takes the screenshots of the shapes at the last release tag, or at the revision that it gets, in a worktree of its own with the fixture builder and the binary of that revision, takes those of the work tree, and writes a red difference image for each pair that differs on more than 0.1% of its pixels, under `.test-artifacts/site-shots/`. Before a release, a person looks at each change. `unit_shotdiff.js` holds the two thresholds of the comparer.
 - The runner lists each suite: `runner.js` fails before it runs a suite when a `unit_*` or `verify_*` file of `sitetest` is not in its list, so each suite runs in a tier.
 - Two source gates hold the forms of a hand reader of a message value: `TestLibrary_siteReadsThroughResolve` for the page, with an empty list, and `unit_one_reader.js` for each `.js`, `.mjs` and `.html` file of `assets/` and its directories other than `gs-resolve.js`. Known limit: the item route of `pageURLForHash` in `gs-upgrade.js` captures the hash by its own regexp, because the page entry runs before `gs-resolve.js` loads; it is the one listed line. Each rule names a form by its tokens: a time parse, a regexp that captures a hash or a branch name, a cut of `#commit:` or `#branch:`, a compare of the `ref` of a section, a read of the `type` of a raw header, a compare of a state with a canceled spelling or its `cancel` prefix, the `Metadata` of a section outside `UnquoteContent`, two git trailer keys joined by `|` in the app; a form that no rule names passes. A regexp for a bare hash, such as a tip or an object name, and the repository part of a reference as written for a link have no rule. The corpus of `core/resolve`, not the gates, holds that the Go reader and its twin in `gs-resolve.js` give equal results.
 - `extractHeaderLine` cuts the raw `GitMsg: ` line of a git object for the items index at `protocol.HeaderLineStart`, the start that `protocol.ParseMessage` reads (`TestExtractHeaderLine_equalsTheParser`).
-- `chrome.js` finds Chrome from a `CHROME` override or a list of absolute paths. Without Chrome the style suite and the goldens skip; `release.sh` fails in its first step when it cannot find Chrome.
+- `chrome.js` finds Chrome from a `CHROME` override or a list of absolute paths. Without Chrome the style suite and the shape screenshots skip; `release.sh` fails in its first step when it cannot find Chrome.
 
 ## Reference
 

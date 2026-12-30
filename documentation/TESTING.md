@@ -222,6 +222,7 @@ A bare run sets `GITSOCIAL_TEST_FULL=1` itself, so its figures include the guard
 | the race detector, the browser suite and the vulnerability scan, at release | `scripts/release.sh vX.Y.Z` |
 | the vulnerability scan alone, which needs the network and downloads the module | `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` |
 | the full site battery, the unit suites and the browser suites | `scripts/site-test.sh`, or `go test -tags sitetest -timeout 30m ./library/core/site/` |
+| the screenshots of the repository shapes against the last release tag, with a difference image for each change | `scripts/site-shots.sh` |
 | the reader assets' per-file function coverage | `scripts/site-coverage.sh` |
 | the 100k-row thread benchmark | `go test -tags bench -run '^$' -bench . ./library/extensions/social/` |
 | one package with streamed per-test progress | `scripts/test.sh -run TestSmoke ./library/tui/test/` |
@@ -279,6 +280,7 @@ Every run writes under `.test-artifacts/`, which git ignores.
 | `coverage/packages.txt`, `coverage/agg.txt` | the package list and the per-package totals the report is built from |
 | `coverage/test.log` | the suite output of a bare `scripts/coverage.sh` run |
 | `jscov/` | the V8 coverage of one `scripts/site-coverage.sh` run, and the browser suite log beside it |
+| `site-shots/` | the `before` and `after` screenshots of one `scripts/site-shots.sh` run, their `diff` images and the two logs |
 | `release-race.log` | `go test -race ./...` at release |
 | `release-site.log` | the browser suite at release |
 | `release-vuln.log` | the vulnerability scan at release |

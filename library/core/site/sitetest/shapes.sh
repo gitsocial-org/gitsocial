@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shapes.sh - build the six repo-shape fixture buckets the screenshot goldens read.
+# shapes.sh - build the six repo-shape fixture buckets the screenshots read.
 # Each bucket is generated here by git and bin/gitsocial and pushed to the
 # disk-backed locals3 server, with all state isolated under <out>. Every commit
 # takes a fixed date off one clock, so a build's shas and dates never change.
@@ -18,8 +18,7 @@ EPOCH=1767225600
 # commit, so the app renders one relative-time bucket on every fixture.
 FROZEN=$((EPOCH + 3 * 86400 + 4 * 3600))
 
-# A stale stamp would let the goldens be compared against pages a previous
-# binary wrote.
+# A stale stamp would let the screenshots show pages a previous binary wrote.
 stamp=$(fixture_stamp "$here/shapes.sh")
 
 if [ "$(cat "$stampfile" 2>/dev/null)" = "$stamp" ]; then

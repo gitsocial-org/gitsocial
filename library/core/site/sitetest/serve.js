@@ -69,7 +69,7 @@ function createServer(root) {
         return;
       }
       // Screenshot controls read by shots.js: ?now=<unix> pins Date.now() before
-      // any app script runs, so a golden's relative times hold, and &nojs=1 drops
+      // any app script runs, so the relative times of a screenshot hold, and &nojs=1 drops
       // every script, serving the document a reader without JS gets.
       const frozen = /[?&]now=(\d+)/.exec(req.url);
       const bare = /[?&]nojs=1/.test(req.url);
