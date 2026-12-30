@@ -19,7 +19,7 @@ func isPersonField(field string) bool {
 	return field == "author" || field == "assignee" || field == "reviewer"
 }
 
-// groupBy groups scored items by the specified field and builds the Groups slice on Result; a group of a person is one for each key of the person and shows its first email as it is written.
+// groupBy groups scored items by the specified field and builds the Groups slice on Response; a group of a person is one for each key of the person and shows its first email as it is written.
 func groupBy(items []ScoredItem, field string, top int, countOnly bool) []Group {
 	type groupEntry struct {
 		key   string

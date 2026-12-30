@@ -40,8 +40,8 @@ type Params struct {
 	CountOnly bool   // only return counts per group, no items
 }
 
-// Result holds search results with metadata.
-type Result struct {
+// Response holds search results with metadata.
+type Response struct {
 	Query           string       `json:"query"`
 	Results         []ScoredItem `json:"results,omitempty"`
 	Total           int          `json:"total"`

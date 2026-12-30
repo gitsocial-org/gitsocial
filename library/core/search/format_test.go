@@ -19,14 +19,14 @@ func fiveMinutesAgo() time.Time {
 
 // TestFormatResultNoResults pins the empty-result line, which names the query.
 func TestFormatResultNoResults(t *testing.T) {
-	got := FormatResult(gitmsg.Workspace{Now: time.Now()}, Result{Query: "parser bug"})
+	got := FormatResult(gitmsg.Workspace{Now: time.Now()}, Response{Query: "parser bug"})
 	want := "No results for 'parser bug'."
 	if got != want {
 		t.Errorf("FormatResult() = %q, want %q", got, want)
 	}
 
 	t.Run("empty query", func(t *testing.T) {
-		if got := FormatResult(gitmsg.Workspace{Now: time.Now()}, Result{}); got != "No results for ''." {
+		if got := FormatResult(gitmsg.Workspace{Now: time.Now()}, Response{}); got != "No results for ''." {
 			t.Errorf("FormatResult() = %q", got)
 		}
 	})
@@ -35,7 +35,7 @@ func TestFormatResultNoResults(t *testing.T) {
 // TestFormatResultSingleItem pins the rendered block: header, content and
 // the trailing count line with its separator.
 func TestFormatResultSingleItem(t *testing.T) {
-	result := Result{
+	result := Response{
 		Query: "parser",
 		Results: []ScoredItem{{Item: Item{
 			AuthorName: "Alice",
@@ -56,7 +56,7 @@ func TestFormatResultSingleItem(t *testing.T) {
 // TestFormatResultMultipleItems checks that items are separated by the rule and
 // that the count line reports Total, not the number rendered.
 func TestFormatResultMultipleItems(t *testing.T) {
-	result := Result{
+	result := Response{
 		Query: "parser",
 		Results: []ScoredItem{
 			{Item: Item{AuthorName: "Alice", Content: "First", Timestamp: fiveMinutesAgo(), Extension: "social"}},
@@ -80,7 +80,7 @@ func TestFormatResultMultipleItems(t *testing.T) {
 // TestFormatResultPrefersGroups checks that a grouped result never falls through
 // to the flat renderer.
 func TestFormatResultPrefersGroups(t *testing.T) {
-	result := Result{
+	result := Response{
 		Query:   "parser",
 		GroupBy: "state",
 		Groups:  []Group{{Key: "open", Count: 2}},
@@ -219,7 +219,7 @@ func TestFormatItemMeta(t *testing.T) {
 // TestFormatGroupedResultWithAuthors checks the author sub-grouping path, which
 // runs whenever the grouped items still carry an author.
 func TestFormatGroupedResultWithAuthors(t *testing.T) {
-	result := Result{
+	result := Response{
 		GroupBy: "state",
 		Total:   3,
 		Groups: []Group{{
@@ -245,7 +245,7 @@ func TestFormatGroupedResultAuthorOverflow(t *testing.T) {
 	for i := 1; i <= 5; i++ {
 		items = append(items, GroupedItem{Author: "Alice", Subject: fmt.Sprintf("S%d", i)})
 	}
-	got := formatGroupedResult(Result{GroupBy: "state", Total: 5, Groups: []Group{{Key: "open", Count: 5, Items: items}}})
+	got := formatGroupedResult(Response{GroupBy: "state", Total: 5, Groups: []Group{{Key: "open", Count: 5, Items: items}}})
 	if !strings.Contains(got, "  Alice (5): S1, S2, S3, ... +2 more") {
 		t.Errorf("missing author overflow line:\n%s", got)
 	}
@@ -258,7 +258,7 @@ func TestFormatGroupedResultWithoutAuthors(t *testing.T) {
 	for i := 1; i <= 7; i++ {
 		items = append(items, GroupedItem{Subject: fmt.Sprintf("S%d", i)})
 	}
-	got := formatGroupedResult(Result{GroupBy: "author", Total: 7, Groups: []Group{{Key: "alice@test.com", Count: 7, Items: items}}})
+	got := formatGroupedResult(Response{GroupBy: "author", Total: 7, Groups: []Group{{Key: "alice@test.com", Count: 7, Items: items}}})
 	want := "## alice@test.com (7)\n  S1, S2, S3, S4, S5, ... +2 more\n\nTotal: 7 (grouped by author)"
 	if got != want {
 		t.Errorf("formatGroupedResult() =\n%q\nwant\n%q", got, want)
@@ -268,7 +268,7 @@ func TestFormatGroupedResultWithoutAuthors(t *testing.T) {
 // TestFormatGroupedResultCountOnly checks the --count-only shape: headers and
 // the total, with no item lines.
 func TestFormatGroupedResultCountOnly(t *testing.T) {
-	result := Result{
+	result := Response{
 		GroupBy: "state",
 		Total:   5,
 		Groups:  []Group{{Key: "open", Count: 3}, {Key: "closed", Count: 2}},
@@ -282,7 +282,7 @@ func TestFormatGroupedResultCountOnly(t *testing.T) {
 // TestFormatGroupedResultMissingAuthor checks that an item without an author,
 // in a group where others have one, is bucketed under "(unknown)".
 func TestFormatGroupedResultMissingAuthor(t *testing.T) {
-	result := Result{
+	result := Response{
 		GroupBy: "state",
 		Total:   2,
 		Groups: []Group{{
@@ -388,7 +388,7 @@ func TestFormatDate(t *testing.T) {
 // `search --group-by label` over the seeded corpus.
 func TestFormatGroupedResultFromCorpus(t *testing.T) {
 	seedCorpus(t)
-	result := Result{GroupBy: "label", Groups: corpusGroups(t, "label"), Total: 6}
+	result := Response{GroupBy: "label", Groups: corpusGroups(t, "label"), Total: 6}
 	want := strings.Join([]string{
 		"## bug (3)",
 		"  Alice (1): Broken parser",
@@ -411,7 +411,7 @@ func TestFormatGroupedResultFromCorpus(t *testing.T) {
 // group envelope, the per-item keys, and the fields omitted when empty.
 func TestFormatResultJSONShape(t *testing.T) {
 	seedCorpus(t)
-	result := Result{Query: "parser", GroupBy: "label", Groups: corpusGroups(t, "label"), Total: 6}
+	result := Response{Query: "parser", GroupBy: "label", Groups: corpusGroups(t, "label"), Total: 6}
 	encoded, err := json.Marshal(result)
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
@@ -451,7 +451,7 @@ func TestFormatResultJSONShape(t *testing.T) {
 	}
 
 	t.Run("count only drops the items key", func(t *testing.T) {
-		encoded, err := json.Marshal(Result{GroupBy: "label", Groups: groupBy(nil, "label", 0, true)})
+		encoded, err := json.Marshal(Response{GroupBy: "label", Groups: groupBy(nil, "label", 0, true)})
 		if err != nil {
 			t.Fatalf("Marshal: %v", err)
 		}

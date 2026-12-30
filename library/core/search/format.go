@@ -11,7 +11,7 @@ import (
 )
 
 // FormatResult formats search results for CLI text display.
-func FormatResult(ws gitmsg.Workspace, result Result) string {
+func FormatResult(ws gitmsg.Workspace, result Response) string {
 	if len(result.Groups) > 0 {
 		return formatGroupedResult(result)
 	}
@@ -91,7 +91,7 @@ func formatItemMeta(item ScoredItem) string {
 }
 
 // formatGroupedResult formats grouped search results for CLI text display.
-func formatGroupedResult(result Result) string {
+func formatGroupedResult(result Response) string {
 	var parts []string
 	for _, g := range result.Groups {
 		header := fmt.Sprintf("## %s (%d)", g.Key, g.Count)

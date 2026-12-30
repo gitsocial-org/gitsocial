@@ -16,7 +16,7 @@ import (
 )
 
 // Search performs full-text search across all extensions with filters and scoring.
-func Search(ws gitmsg.Workspace, params Params) (Result, error) {
+func Search(ws gitmsg.Workspace, params Params) (Response, error) {
 	startTime := time.Now()
 
 	parsed := parseSearchQuery(params.Query)
@@ -110,13 +110,13 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 		var err error
 		trueTotal, err = queryCount(q)
 		if err != nil {
-			return Result{}, fmt.Errorf("count results: %w", err)
+			return Response{}, fmt.Errorf("count results: %w", err)
 		}
 	}
 
 	items, err := queryItems(q)
 	if err != nil {
-		return Result{}, err
+		return Response{}, err
 	}
 
 	results := scoreAndFilter(items, params, parsed)
@@ -131,7 +131,7 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 	// Grouped output path
 	if params.GroupBy != "" {
 		groups := groupBy(results, params.GroupBy, params.Top, params.CountOnly)
-		return Result{
+		return Response{
 			Query:           params.Query,
 			GroupBy:         params.GroupBy,
 			Groups:          groups,
@@ -157,7 +157,7 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 		results = results[:params.Limit]
 	}
 
-	return Result{
+	return Response{
 		Query:           params.Query,
 		Results:         results,
 		Total:           total,

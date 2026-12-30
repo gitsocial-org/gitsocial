@@ -18,7 +18,7 @@ GitSocial is one Go library that implements [GITMSG.md](../specs/GITMSG.md), wit
 | `core/site`<br>Static site | `SiteCustomization`, `ForkPull`, `ForkPullSource`, `ForkPullArea` | `Rebuild`, `PostPushMaintenance`, `ReadWorkspaceSiteCustomization`, `EffectiveSiteCustomization`, `SiteKeys`, `SiteValue`, `SetWorkspaceSiteValue`, `SetRemoteSiteOverride`, `NormalizeSiteURL`, `NormalizeSiteImage`, `NormalizeSiteGlobs`, `ValidSiteAccent` |
 | `core/fetch`<br>Fetch orchestration | | `FetchAll`, `FetchRepository`, `FetchForks`, `FetchForkBranches`, `CommitProcessor`, `PostFetchHook`, `DefaultBranch` |
 | `core/settings`<br>User settings | | `Get`, `Set`, `ListAll` |
-| `core/search`<br>Cross-extension search | | `Search`, `Params`, `Result`, `Item`, `Group`, `GroupedItem`, `FormatResult`, `IsValidGroupBy` |
+| `core/search`<br>Cross-extension search | | `Search`, `Params`, `Response`, `Item`, `Group`, `GroupedItem`, `FormatResult`, `IsValidGroupBy` |
 | `core/result`<br>Result type | `Result[T]`, `Error` | `Ok`, `Err`, `ErrWithDetails` |
 | `core/notifications`<br>Notification aggregation | `Notification`, `Provider`, `Filter` | `RegisterProvider`, `GetAll`, `GetUnreadCount`, `Claim`, `MarkAsRead`, `MarkAsUnread`, `MarkAllAsRead`, `MarkAllAsUnread`, `MentionProcessor`, `ExtractMentions`, `TrailerProcessor`, `DesktopMessages`, `MessageText` |
 | `core/notifications/click`<br>Click socket of a TUI | | `SocketPath`, `Listen`, `Send` |
