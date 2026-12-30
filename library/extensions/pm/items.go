@@ -840,7 +840,9 @@ func PMItemToIssue(item PMItem) Issue {
 		Origin:           item.Origin,
 	}
 	issue.Adopts = item.Adopts
-	issue.EditorName, issue.EditorEmail = item.EditorName, item.EditorEmail
+	if item.EditorName != "" || item.EditorEmail != "" {
+		issue.Editor = &resolve.Author{Name: item.EditorName, Email: item.EditorEmail}
+	}
 	if item.ShowsOriginal {
 		issue.Adopter = &resolve.Author{Name: item.GitAuthorName, Email: item.GitAuthorEmail}
 	}

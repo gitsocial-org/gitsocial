@@ -158,8 +158,10 @@ func TestCLI_signedIssueShowsTheBadge(t *testing.T) {
 	if err := json.Unmarshal([]byte(mustRunCLI(t, dir, cacheDir, "--json", "pm", "issue", "show", id)), &shown); err != nil {
 		t.Fatalf("parse the JSON: %v", err)
 	}
-	if _, ok := shown["EditorName"]; ok {
-		t.Errorf("the JSON of pm issue show has the new key EditorName: %v", shown)
+	for _, key := range []string{"EditorName", "Editor"} {
+		if _, ok := shown[key]; ok {
+			t.Errorf("the JSON of pm issue show has the new key %s: %v", key, shown)
+		}
 	}
 }
 
@@ -218,4 +220,35 @@ func TestCLI_showsTheAdopterMark(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCLI_noEditorNoEditedByLine: the detail of an issue and of a pull request with no edit by another person has no Edited by line.
+func TestCLI_noEditorNoEditedByLine(t *testing.T) {
+	ws := gitmsg.Workspace{RepoURL: marksRepo}
+	t.Run("issue", func(t *testing.T) {
+		openMarksCache(t)
+		insertSignedVersion(t, "a10000000002", "gitmsg/pm", "Ann", "ann@example.test", "Leak\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`)
+		plain := string(marksRepo) + "#commit:a10000000002@gitmsg/pm"
+		if err := pm.InsertPMItem(pm.PMItem{RepoURL: marksRepo, Hash: "a10000000002", Branch: "gitmsg/pm", Type: "issue", State: "open"}); err != nil {
+			t.Fatalf("InsertPMItem: %v", err)
+		}
+		var out bytes.Buffer
+		printIssueDetails(&out, ws, pm.GetIssue(ws, plain).Data)
+		if !strings.Contains(out.String(), "Author: Ann") || strings.Contains(out.String(), "Edited by") {
+			t.Errorf("detail:\n%s\nwant the author and no Edited by line", out.String())
+		}
+	})
+	t.Run("pull request", func(t *testing.T) {
+		openMarksCache(t)
+		insertSignedVersion(t, "a10000000002", "gitmsg/review", "Ann", "ann@example.test", "Leak\n\n"+`GitMsg: ext="review"; type="pull-request"; state="open"; v="0.1.0"`)
+		plain := string(marksRepo) + "#commit:a10000000002@gitmsg/review"
+		if err := review.InsertReviewItem(review.ReviewItem{RepoURL: marksRepo, Hash: "a10000000002", Branch: "gitmsg/review", Type: "pull-request", State: "open"}); err != nil {
+			t.Fatalf("InsertReviewItem: %v", err)
+		}
+		var out bytes.Buffer
+		printPRDetails(&out, ws, review.GetPR(ws, plain).Data, false)
+		if !strings.Contains(out.String(), "Author: Ann") || strings.Contains(out.String(), "Edited by") {
+			t.Errorf("detail:\n%s\nwant the author and no Edited by line", out.String())
+		}
+	})
 }

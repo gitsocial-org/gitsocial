@@ -1332,8 +1332,8 @@ func printPRDetails(out io.Writer, ws gitmsg.Workspace, pr review.PullRequest, f
 	marks := identity.VerifiedItem(protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.ParseRef(pr.ID).Value})
 	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(pr.Author.Name, pr.Author.Email, marks.Author))
 	fmt.Fprintf(out, "Created: %s\n", pr.Timestamp.Format(time.RFC3339))
-	if pr.EditorName != "" {
-		fmt.Fprintf(out, "Edited by: %s\n", FormatAuthorWithVerification(pr.EditorName, pr.EditorEmail, marks.Editor))
+	if pr.Editor != nil && pr.Editor.Name != "" {
+		fmt.Fprintf(out, "Edited by: %s\n", FormatAuthorWithVerification(pr.Editor.Name, pr.Editor.Email, marks.Editor))
 	}
 	if pr.Adopts != "" {
 		fmt.Fprintf(out, "Adopted from: %s\n", pr.Adopts)

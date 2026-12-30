@@ -103,7 +103,11 @@ func issueToCardWithOptions(issue pm.Issue, opts issueToCardOptions) tuicore.Car
 		loc := tuicore.LocRepository(issue.Repository, issue.Branch)
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: ref, Link: &loc})
 	}
-	editedBy := tuicore.NameWithEmail(issue.EditorName, issue.EditorEmail, opts.ShowEmail)
+	var editor resolve.Author
+	if issue.Editor != nil {
+		editor = *issue.Editor
+	}
+	editedBy := tuicore.NameWithEmail(editor.Name, editor.Email, opts.ShowEmail)
 	card := tuicore.Card{
 		Header: tuicore.CardHeader{
 			Title:            issue.Subject,

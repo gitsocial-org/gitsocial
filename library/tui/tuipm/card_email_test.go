@@ -15,7 +15,7 @@ import (
 // TestPMCards_markFollowsShowEmail: the issue card prints the email of the author mark after its subject for each value of display.show_email, and the editor text holds the email only with the setting on; the milestone and the sprint cards, whose title is the author, print no email after the mark with the setting off and the email in the title with it on.
 func TestPMCards_markFollowsShowEmail(t *testing.T) {
 	ann := resolve.Author{Name: "Ann", Email: "ann@example.test"}
-	issue := pm.Issue{ID: "i", Subject: "Crash", Author: ann, IsEdited: true, EditorName: "Bob", EditorEmail: "bob@example.test"}
+	issue := pm.Issue{ID: "i", Subject: "Crash", Author: ann, IsEdited: true, Editor: &resolve.Author{Name: "Bob", Email: "bob@example.test"}}
 	for _, show := range []bool{false, true} {
 		cards := map[string]tuicore.Item{
 			"issue":     tuicore.NewItem("i", "pm", "issue", issue.Timestamp, issueItemData{Issue: issue, ShowEmail: show}),

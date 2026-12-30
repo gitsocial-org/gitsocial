@@ -975,6 +975,10 @@ func SocialItemToPost(item SocialItem) Post {
 	postType := PostType(resolve.ItemType("social", item.Type))
 
 	original, replyTo := postRefs(item)
+	var editor *resolve.Author
+	if item.EditorName != "" || item.EditorEmail != "" {
+		editor = &resolve.Author{Name: item.EditorName, Email: item.EditorEmail}
+	}
 
 	content := strings.ReplaceAll(item.Content, "\r", "")
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
@@ -993,8 +997,7 @@ func SocialItemToPost(item SocialItem) Post {
 		Original:          original,
 		ReplyTo:           replyTo,
 		EditOf:            item.EditOf,
-		EditorName:        item.EditorName,
-		EditorEmail:       item.EditorEmail,
+		Editor:            editor,
 		IsRetracted:       item.IsRetracted,
 		IsProposal:        item.IsProposal,
 		HistoryNumber:     item.HistoryNumber,

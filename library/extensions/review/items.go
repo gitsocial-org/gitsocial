@@ -754,7 +754,9 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 	}
 	pr.Origin = item.Origin
 	pr.Adopts = item.Adopts
-	pr.EditorName, pr.EditorEmail = item.EditorName, item.EditorEmail
+	if item.EditorName != "" || item.EditorEmail != "" {
+		pr.Editor = &resolve.Author{Name: item.EditorName, Email: item.EditorEmail}
+	}
 	if item.ShowsOriginal {
 		pr.Adopter = &resolve.Author{Name: item.GitAuthorName, Email: item.GitAuthorEmail}
 	}

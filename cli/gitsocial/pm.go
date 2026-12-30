@@ -1603,8 +1603,8 @@ func printIssueDetails(out io.Writer, ws gitmsg.Workspace, issue pm.Issue) {
 	fmt.Fprintf(out, "Subject: %s\n", issue.Subject)
 	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(issue.Author.Name, issue.Author.Email, marks.Author))
 	fmt.Fprintf(out, "Created: %s\n", issue.Timestamp.Format(time.RFC3339))
-	if issue.EditorName != "" {
-		fmt.Fprintf(out, "Edited by: %s\n", FormatAuthorWithVerification(issue.EditorName, issue.EditorEmail, marks.Editor))
+	if issue.Editor != nil && issue.Editor.Name != "" {
+		fmt.Fprintf(out, "Edited by: %s\n", FormatAuthorWithVerification(issue.Editor.Name, issue.Editor.Email, marks.Editor))
 	}
 	if issue.Adopts != "" {
 		fmt.Fprintf(out, "Adopted from: %s\n", issue.Adopts)

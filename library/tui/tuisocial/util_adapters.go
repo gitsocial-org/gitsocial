@@ -137,7 +137,11 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: "↗", Link: &loc})
 	}
 
-	editedBy := tuicore.NameWithEmail(post.EditorName, post.EditorEmail, cardOpts.ShowEmail || cardOpts.Detail && post.Display.IsEditorVerified)
+	var editor resolve.Author
+	if post.Editor != nil {
+		editor = *post.Editor
+	}
+	editedBy := tuicore.NameWithEmail(editor.Name, editor.Email, cardOpts.ShowEmail || cardOpts.Detail && post.Display.IsEditorVerified)
 	card := tuicore.Card{
 		Header: tuicore.CardHeader{
 			Title:            name,
@@ -246,8 +250,8 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 	if post.Display.IsVerified {
 		card.Header.VerifiedEmail = post.Author.Email
 	}
-	if post.Display.IsEditorVerified {
-		card.Header.EditorVerifiedEmail = post.EditorEmail
+	if post.Display.IsEditorVerified && post.Editor != nil {
+		card.Header.EditorVerifiedEmail = post.Editor.Email
 	}
 	card.Header.ForgeSignedHost = post.Display.ForgeSignedHost
 

@@ -63,8 +63,7 @@ type Post struct {
 	Original         *protocol.ResolvedRef
 	ReplyTo          *protocol.ResolvedRef
 	EditOf           string
-	EditorName       string
-	EditorEmail      string
+	Editor           *resolve.Author
 	IsRetracted      bool
 	IsProposal       bool   // in a history, an edit of another repository than that of the item
 	HistoryNumber    int    `json:",omitempty"` // in a history, the number of resolve.HistoryLabels

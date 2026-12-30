@@ -15,7 +15,7 @@ import (
 
 // TestPostCard_markFollowsShowEmail: the card of a post, whose title is its author, prints no email after the author and the editor marks with display.show_email off; with it on, the author and the editor texts hold the email one time each, before the mark.
 func TestPostCard_markFollowsShowEmail(t *testing.T) {
-	post := social.Post{ID: "p", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}, Content: "Hello", IsEdited: true, EditorName: "Bob", EditorEmail: "bob@example.test",
+	post := social.Post{ID: "p", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}, Content: "Hello", IsEdited: true, Editor: &resolve.Author{Name: "Bob", Email: "bob@example.test"},
 		Display: social.Display{IsVerified: true, IsEditorVerified: true}}
 	for _, tc := range []struct {
 		show  bool
@@ -35,6 +35,20 @@ func TestPostCard_markFollowsShowEmail(t *testing.T) {
 			if n := strings.Count(got, email); n != tc.count {
 				t.Errorf("show_email %v: card %q has %q %d times, want %d", tc.show, got, email, n, tc.count)
 			}
+		}
+	}
+}
+
+// TestPostCard_editorMarkWithNoEditor: a post with the editor mark and no editor, as a post of a notification can be, renders its card with no editor text and no editor email.
+func TestPostCard_editorMarkWithNoEditor(t *testing.T) {
+	post := social.Post{ID: "p", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}, Content: "Hello", IsEdited: true, Display: social.Display{IsVerified: true, IsEditorVerified: true}}
+	for _, show := range []bool{false, true} {
+		card := PostToCardWithOptions(post, nil, PostToCardOptions{ShowEmail: show})
+		if card.Header.EditorVerifiedEmail != "" || card.Header.EditedBy != "" {
+			t.Errorf("show_email %v: editor email %q, edited by %q, want none", show, card.Header.EditorVerifiedEmail, card.Header.EditedBy)
+		}
+		if got := ansi.Strip(tuicore.RenderCard(card, tuicore.CardOptions{Width: 200, WrapWidth: 199})); !strings.Contains(got, "Hello") {
+			t.Errorf("show_email %v: card %q, want the text of the post", show, got)
 		}
 	}
 }
@@ -59,7 +73,7 @@ func TestPostDetail_keepsTheEmailOfTheMark(t *testing.T) {
 
 // TestPostHistory_detailKeepsTheEmailOfTheMark: the detail of a version of the post history holds the email of its verified author in the name, one time, for each value of display.show_email.
 func TestPostHistory_detailKeepsTheEmailOfTheMark(t *testing.T) {
-	post := social.Post{ID: "a", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}, Content: "Hello", IsEdited: true, EditorName: "Bob", EditorEmail: "bob@example.test", Display: social.Display{IsVerified: true, IsEditorVerified: true}}
+	post := social.Post{ID: "a", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}, Content: "Hello", IsEdited: true, Editor: &resolve.Author{Name: "Bob", Email: "bob@example.test"}, Display: social.Display{IsVerified: true, IsEditorVerified: true}}
 	for _, show := range []bool{false, true} {
 		got := ansi.Strip(postVersionItem{Post: post, ShowEmail: show}.RenderDetail(200))
 		if !strings.Contains(got, "Ann <ann@example.test> ⚿") || strings.Count(got, "ann@example.test") != 1 {

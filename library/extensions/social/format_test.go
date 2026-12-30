@@ -402,7 +402,7 @@ func TestFormatLogs(t *testing.T) {
 	}
 }
 
-// TestPostJSON_hasNoDeadKeys checks that the --json output of a post has no key that no reader has: the copy of its text, the workspace mark outside the display, the remote, the edit key, the text form of its two references and the directory of the display; a post with no reference has Original and ReplyTo with null, and the display keeps UserEmail and IsWorkspacePost.
+// TestPostJSON_hasNoDeadKeys checks that the --json output of a post has no key that no reader has: the copy of its text, the workspace mark outside the display, the remote, the edit key, the text form of its two references, the flat form of its editor and the directory of the display; a post with no reference and no editor has Original, ReplyTo and Editor with null, and the display keeps UserEmail and IsWorkspacePost.
 func TestPostJSON_hasNoDeadKeys(t *testing.T) {
 	data, err := json.Marshal(Post{})
 	if err != nil {
@@ -412,12 +412,12 @@ func TestPostJSON_hasNoDeadKeys(t *testing.T) {
 	if err := json.Unmarshal(data, &post); err != nil {
 		t.Fatalf("Unmarshal() error = %v", err)
 	}
-	for _, key := range []string{"CleanContent", "IsWorkspacePost", "Remote", "EditRepoURL", "EditHash", "EditBranch", "OriginalPostID", "ParentCommentID"} {
+	for _, key := range []string{"CleanContent", "IsWorkspacePost", "Remote", "EditRepoURL", "EditHash", "EditBranch", "OriginalPostID", "ParentCommentID", "EditorName", "EditorEmail"} {
 		if _, ok := post[key]; ok {
 			t.Errorf("JSON of a post has the key %s, want none", key)
 		}
 	}
-	for _, key := range []string{"Original", "ReplyTo"} {
+	for _, key := range []string{"Original", "ReplyTo", "Editor"} {
 		if value, ok := post[key]; !ok || value != nil {
 			t.Errorf("JSON of a post with no %s has the value %v for the key, want the key with null", key, value)
 		}
@@ -430,5 +430,16 @@ func TestPostJSON_hasNoDeadKeys(t *testing.T) {
 		if _, ok := display[key]; !ok {
 			t.Errorf("JSON of the display of a post = %v, want the key %s", display, key)
 		}
+	}
+}
+
+// TestPostJSON_editorObject: the JSON of a post with an editor has the key Editor with Name and Email.
+func TestPostJSON_editorObject(t *testing.T) {
+	data, err := json.Marshal(Post{Editor: &resolve.Author{Name: "Bob", Email: "bob@example.test"}})
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	if want := `"Editor":{"Name":"Bob","Email":"bob@example.test"}`; !strings.Contains(string(data), want) {
+		t.Errorf("JSON of a post = %s, want %s", data, want)
 	}
 }
