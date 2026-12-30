@@ -39,10 +39,10 @@ func TestCLI_nameWithTheGlyphShowsNoMark(t *testing.T) {
 	t.Cleanup(cache.Reset)
 	mallory := resolve.Author{Name: glyphName, Email: "mallory@example.test"}
 	var out bytes.Buffer
-	printMilestoneDetails(&out, pm.Milestone{ItemHead: resolve.ItemHead{ID: "m", Subject: "M", Author: mallory}})
+	printMilestoneDetails(&out, pm.Milestone{ItemHead: resolve.ItemHead{ID: "m", Author: mallory}, Subject: "M"})
 	wantNoGlyph(t, "milestone show", out.String())
 	out.Reset()
-	printSprintDetails(&out, pm.Sprint{ItemHead: resolve.ItemHead{ID: "s", Subject: "S", Author: mallory}})
+	printSprintDetails(&out, pm.Sprint{ItemHead: resolve.ItemHead{ID: "s", Author: mallory}, Subject: "S"})
 	wantNoGlyph(t, "sprint show", out.String())
 	out.Reset()
 	printFeedbackLine(&out, review.Feedback{ItemHead: resolve.ItemHead{ID: "f", Author: mallory, Timestamp: time.Unix(0, 0).UTC()}, Content: "LGTM"})
@@ -57,7 +57,7 @@ func TestCLI_nameWithTheGlyphShowsNoMark(t *testing.T) {
 		t.Fatalf("insert the trailer ref: %v", err)
 	}
 	out.Reset()
-	printIssueDetails(&out, gitmsg.Workspace{}, pm.Issue{ItemHead: resolve.ItemHead{ID: string(glyphRepo) + "#commit:a10000000001@gitmsg/pm", Repository: glyphRepo, Subject: "Crash", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}}})
+	printIssueDetails(&out, gitmsg.Workspace{}, pm.Issue{ItemHead: resolve.ItemHead{ID: string(glyphRepo) + "#commit:a10000000001@gitmsg/pm", Repository: glyphRepo, Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}}, Subject: "Crash"})
 	_, refs, ok := strings.Cut(out.String(), "Referenced by:")
 	if !ok || !strings.Contains(refs, "Fix the crash") {
 		t.Fatalf("issue show has no reference line:\n%s", out.String())

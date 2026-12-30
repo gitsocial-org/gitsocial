@@ -15,7 +15,7 @@ import (
 
 // TestReleaseCard_subjectKeepsTheEmail: the release card prints the email of the author mark after its title for each value of display.show_email.
 func TestReleaseCard_subjectKeepsTheEmail(t *testing.T) {
-	rel := release.Release{ItemHead: resolve.ItemHead{ID: "r", Subject: "First", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}}, Version: "1.0.0"}
+	rel := release.Release{ItemHead: resolve.ItemHead{ID: "r", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}}, Subject: "First", Version: "1.0.0"}
 	for _, show := range []bool{false, true} {
 		item := tuicore.NewItem("r", "release", "release", time.Time{}, releaseItemData{Release: rel, ShowEmail: show})
 		item.VerifiedEmail = "ann@example.test"

@@ -47,6 +47,8 @@ const (
 
 type Issue struct {
 	resolve.ItemHead
+	Subject          string
+	Body             string
 	State            State
 	Assignees        []string
 	Due              *time.Time
@@ -67,6 +69,8 @@ type Issue struct {
 
 type Milestone struct {
 	resolve.ItemHead
+	Subject          string
+	Body             string
 	State            State
 	Due              *time.Time
 	HasProposedEdits bool
@@ -77,6 +81,8 @@ type Milestone struct {
 
 type Sprint struct {
 	resolve.ItemHead
+	Subject          string
+	Body             string
 	State            SprintState
 	Start            time.Time
 	End              time.Time

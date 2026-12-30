@@ -10,6 +10,8 @@ type Result[T any] = result.Result[T]
 
 type Release struct {
 	resolve.ItemHead
+	Subject          string
+	Body             string
 	Version          string
 	Tag              string
 	Prerelease       bool

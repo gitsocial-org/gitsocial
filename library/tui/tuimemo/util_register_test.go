@@ -17,7 +17,7 @@ func TestMemoToCard_expiredBadge(t *testing.T) {
 		{"2026-03-01", ""},
 		{"2026-03-02", ""},
 	} {
-		card := memoToCard(memoItemData{Memo: memo.Memo{ItemHead: resolve.ItemHead{Subject: "A memo", Labels: []string{"expires/" + c.date}}}, Today: "2026-03-01"})
+		card := memoToCard(memoItemData{Memo: memo.Memo{ItemHead: resolve.ItemHead{Labels: []string{"expires/" + c.date}}, Subject: "A memo"}, Today: "2026-03-01"})
 		if card.Header.Badge != c.want {
 			t.Errorf("expires/%s: badge %q, want %q", c.date, card.Header.Badge, c.want)
 		}

@@ -48,6 +48,8 @@ const (
 
 type PullRequest struct {
 	resolve.ItemHead
+	Subject          string
+	Body             string
 	State            PRState
 	IsDraft          bool
 	Base             string

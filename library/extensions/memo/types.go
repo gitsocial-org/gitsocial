@@ -21,6 +21,8 @@ type Result[T any] = result.Result[T]
 // serialization so JSON exports don't leak the OS username.
 type Memo struct {
 	resolve.ItemHead
+	Subject   string
+	Body      string
 	Tier      Tier
 	IsVirtual bool
 	IsStale   bool

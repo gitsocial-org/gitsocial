@@ -13,9 +13,9 @@ import (
 func TestIssueItem_ItemType(t *testing.T) {
 	issue := pm.Issue{
 		ItemHead: resolve.ItemHead{
-			ID:      "issue123",
-			Subject: "Test issue",
+			ID: "issue123",
 		},
+		Subject: "Test issue",
 	}
 	item := tuicore.NewItem(issue.ID, "pm", "issue", time.Now(), issue)
 	itemType := item.ItemType()
@@ -30,9 +30,9 @@ func TestIssueItem_ItemType(t *testing.T) {
 func TestMilestoneItem_ItemType(t *testing.T) {
 	milestone := pm.Milestone{
 		ItemHead: resolve.ItemHead{
-			ID:      "milestone123",
-			Subject: "v1.0",
+			ID: "milestone123",
 		},
+		Subject: "v1.0",
 	}
 	item := tuicore.NewItem(milestone.ID, "pm", "milestone", time.Now(), milestone)
 	itemType := item.ItemType()
@@ -47,9 +47,9 @@ func TestMilestoneItem_ItemType(t *testing.T) {
 func TestSprintItem_ItemType(t *testing.T) {
 	sprint := pm.Sprint{
 		ItemHead: resolve.ItemHead{
-			ID:      "sprint123",
-			Subject: "Sprint 1",
+			ID: "sprint123",
 		},
+		Subject: "Sprint 1",
 	}
 	item := tuicore.NewItem(sprint.ID, "pm", "sprint", time.Now(), sprint)
 	itemType := item.ItemType()

@@ -27,9 +27,9 @@ func jsonKeys(t *testing.T, value any) []string {
 	return keys
 }
 
-// TestPostJSON_keys: the JSON of a post has the keys of its head and of its own fields, each at the top level.
+// TestPostJSON_keys: the JSON of a post has the keys of its head and of its own fields, each at the top level, and its text only as Content.
 func TestPostJSON_keys(t *testing.T) {
-	want := strings.Fields("Action ActionSubject Author Body Branch Closes Content Depth Display EditOf Editor HasProposedEdits HeaderExt HeaderState HeaderType ID Interactions IsEdited IsProposal IsRetracted IsStale IsVirtual Labels Origin Original OriginalExtension OriginalType ReplyTo Repository Subject Timestamp Type")
+	want := strings.Fields("Action ActionSubject Author Branch Closes Content Depth Display EditOf Editor HasProposedEdits HeaderExt HeaderState HeaderType ID Interactions IsEdited IsProposal IsRetracted IsStale IsVirtual Labels Origin Original OriginalExtension OriginalType ReplyTo Repository Timestamp Type")
 	if got := jsonKeys(t, Post{}); !slices.Equal(got, want) {
 		t.Errorf("JSON keys of a post = %v, want %v", got, want)
 	}

@@ -85,7 +85,7 @@ func TestPRCreatedText_namesTheTarget(t *testing.T) {
 		"https://forge.example/team/app#branch:main": "Created: Fix, for https://forge.example/team/app",
 		"": "Created: Fix",
 	} {
-		if got := prCreatedText(review.PullRequest{ItemHead: resolve.ItemHead{Subject: "Fix", Repository: own}, Base: base}); got != want {
+		if got := prCreatedText(review.PullRequest{ItemHead: resolve.ItemHead{Repository: own}, Subject: "Fix", Base: base}); got != want {
 			t.Errorf("base %q: %q, want %q", base, got, want)
 		}
 	}

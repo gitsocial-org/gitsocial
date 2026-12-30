@@ -49,10 +49,10 @@ func TestReleaseDimmedChecker(t *testing.T) {
 func TestReleaseToCard_basic(t *testing.T) {
 	rel := release.Release{
 		ItemHead: resolve.ItemHead{
-			Subject:   "Initial release",
 			Author:    resolve.Author{Name: "Alice", Email: "alice@test.com"},
 			Timestamp: time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC),
 		},
+		Subject: "Initial release",
 		Version: "1.0.0",
 		Tag:     "v1.0.0",
 	}
@@ -68,7 +68,7 @@ func TestReleaseToCard_basic(t *testing.T) {
 
 func TestReleaseToCard_prerelease(t *testing.T) {
 	rel := release.Release{
-		ItemHead:   resolve.ItemHead{Subject: "Beta"},
+		Subject:    "Beta",
 		Prerelease: true,
 	}
 	card := releaseToCardWithOptions(rel, releaseToCardOptions{})
@@ -81,7 +81,7 @@ func TestReleaseToCard_prerelease(t *testing.T) {
 }
 
 func TestReleaseToCard_noVersion(t *testing.T) {
-	rel := release.Release{ItemHead: resolve.ItemHead{Subject: "Hotfix"}}
+	rel := release.Release{Subject: "Hotfix"}
 	card := releaseToCardWithOptions(rel, releaseToCardOptions{})
 	if card.Header.Title != "Hotfix" {
 		t.Errorf("Title = %q, want 'Hotfix' (no version prefix)", card.Header.Title)
@@ -91,9 +91,9 @@ func TestReleaseToCard_noVersion(t *testing.T) {
 func TestReleaseToCardWithOptions_showEmail(t *testing.T) {
 	rel := release.Release{
 		ItemHead: resolve.ItemHead{
-			Subject: "Release",
-			Author:  resolve.Author{Name: "Bob", Email: "bob@test.com"},
+			Author: resolve.Author{Name: "Bob", Email: "bob@test.com"},
 		},
+		Subject: "Release",
 	}
 	card := releaseToCardWithOptions(rel, releaseToCardOptions{ShowEmail: true})
 	found := false
@@ -110,9 +110,9 @@ func TestReleaseToCardWithOptions_showEmail(t *testing.T) {
 func TestReleaseToCard_withComments(t *testing.T) {
 	rel := release.Release{
 		ItemHead: resolve.ItemHead{
-			Subject: "Release",
-			ID:      "test-id",
+			ID: "test-id",
 		},
+		Subject:  "Release",
 		Comments: 5,
 	}
 	card := releaseToCardWithOptions(rel, releaseToCardOptions{})
@@ -132,10 +132,8 @@ func TestReleaseToCard_withComments(t *testing.T) {
 
 func TestReleaseToCard_body(t *testing.T) {
 	rel := release.Release{
-		ItemHead: resolve.ItemHead{
-			Subject: "v2.0",
-			Body:    "Major update with breaking changes",
-		},
+		Subject: "v2.0",
+		Body:    "Major update with breaking changes",
 	}
 	card := releaseToCardWithOptions(rel, releaseToCardOptions{})
 	if card.Content.Text != "Major update with breaking changes" {

@@ -15,12 +15,12 @@ import (
 // TestPMCards_markFollowsShowEmail: the issue card prints the email of the author mark after its subject for each value of display.show_email, and the editor text holds the email only with the setting on; the milestone and the sprint cards, whose title is the author, print no email after the mark with the setting off and the email in the title with it on.
 func TestPMCards_markFollowsShowEmail(t *testing.T) {
 	ann := resolve.Author{Name: "Ann", Email: "ann@example.test"}
-	issue := pm.Issue{ItemHead: resolve.ItemHead{ID: "i", Subject: "Crash", Author: ann, IsEdited: true}, Editor: &resolve.Author{Name: "Bob", Email: "bob@example.test"}}
+	issue := pm.Issue{ItemHead: resolve.ItemHead{ID: "i", Author: ann, IsEdited: true}, Subject: "Crash", Editor: &resolve.Author{Name: "Bob", Email: "bob@example.test"}}
 	for _, show := range []bool{false, true} {
 		cards := map[string]tuicore.Item{
 			"issue":     tuicore.NewItem("i", "pm", "issue", issue.Timestamp, issueItemData{Issue: issue, ShowEmail: show}),
-			"milestone": tuicore.NewItem("m", "pm", "milestone", issue.Timestamp, milestoneItemData{Milestone: pm.Milestone{ItemHead: resolve.ItemHead{ID: "m", Subject: "Beta", Author: ann}}, ShowEmail: show}),
-			"sprint":    tuicore.NewItem("s", "pm", "sprint", issue.Timestamp, sprintItemData{Sprint: pm.Sprint{ItemHead: resolve.ItemHead{ID: "s", Subject: "Week", Author: ann}}, ShowEmail: show}),
+			"milestone": tuicore.NewItem("m", "pm", "milestone", issue.Timestamp, milestoneItemData{Milestone: pm.Milestone{ItemHead: resolve.ItemHead{ID: "m", Author: ann}, Subject: "Beta"}, ShowEmail: show}),
+			"sprint":    tuicore.NewItem("s", "pm", "sprint", issue.Timestamp, sprintItemData{Sprint: pm.Sprint{ItemHead: resolve.ItemHead{ID: "s", Author: ann}, Subject: "Week"}, ShowEmail: show}),
 		}
 		editor := map[bool]string{false: "✎ Bob ⚿", true: "✎ Bob <bob@example.test> ⚿"}[show]
 		author := map[bool]string{false: "Ann ⚿", true: "Ann <ann@example.test> ⚿"}[show]

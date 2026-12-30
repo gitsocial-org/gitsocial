@@ -2,7 +2,6 @@
 package social
 
 import (
-	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -101,21 +100,7 @@ func TestWriters_returnTheReferencesOfThePost(t *testing.T) {
 	}
 }
 
-// postText gives the Subject, the Body and the Content of the JSON of a post.
-func postText(t *testing.T, post Post) [3]any {
-	t.Helper()
-	data, err := json.Marshal(post)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var keys map[string]any
-	if err := json.Unmarshal(data, &keys); err != nil {
-		t.Fatal(err)
-	}
-	return [3]any{keys["Subject"], keys["Body"], keys["Content"]}
-}
-
-// TestWriters_returnTheTextOfThePost: each writer of a post returns the subject, the body and the content that GetPost gives for the post: the content as written, and its first line and the rest as the subject and the body.
+// TestWriters_returnTheTextOfThePost: each writer of a post returns the content that GetPost gives for the post, the text as written.
 func TestWriters_returnTheTextOfThePost(t *testing.T) {
 	ws := gitmsg.ReadWorkspace(initWorkspace(t))
 	const text = "A first line\n\nA body of two lines\nwith a second line"
@@ -143,12 +128,8 @@ func TestWriters_returnTheTextOfThePost(t *testing.T) {
 		if !read.Success {
 			t.Fatalf("%s: GetPost: %s", writer.name, read.Error.Message)
 		}
-		got, want := postText(t, writer.written.Data), postText(t, read.Data)
-		if want[0] == nil || want[0] == "" || want[1] == "" || want[0] == want[2] {
-			t.Fatalf("%s: the reader gives the subject %v, the body %v and the content %v", writer.name, want[0], want[1], want[2])
-		}
-		if got != want {
-			t.Errorf("%s returns the subject, the body and the content %v, and the reader gives %v", writer.name, got, want)
+		if got, want := writer.written.Data.Content, read.Data.Content; want == "" || got != want {
+			t.Errorf("%s returns the content %q, and the reader gives %q", writer.name, got, want)
 		}
 	}
 }

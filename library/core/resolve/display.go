@@ -21,8 +21,6 @@ type ItemHead struct {
 	Branch      string
 	Author      Author
 	Timestamp   time.Time
-	Subject     string
-	Body        string
 	Labels      []string
 	Origin      *protocol.Origin
 	IsEdited    bool

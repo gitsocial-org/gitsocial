@@ -35,9 +35,9 @@ func TestPullRequestJSON_keys(t *testing.T) {
 	}
 }
 
-// TestFeedbackJSON_keys: the JSON of a feedback has the keys of its head and of its own fields, each at the top level.
+// TestFeedbackJSON_keys: the JSON of a feedback has the keys of its head and of its own fields, each at the top level, and its text only as Content.
 func TestFeedbackJSON_keys(t *testing.T) {
-	want := strings.Fields("Author Body Branch Comments Commit Content File ID IsEdited IsRetracted Labels NewLine NewLineEnd OldLine OldLineEnd Origin PullRequest Repository ReviewState Subject Suggestion Timestamp")
+	want := strings.Fields("Author Branch Comments Commit Content File ID IsEdited IsRetracted Labels NewLine NewLineEnd OldLine OldLineEnd Origin PullRequest Repository ReviewState Suggestion Timestamp")
 	if got := jsonKeys(t, Feedback{}); !slices.Equal(got, want) {
 		t.Errorf("JSON keys of a feedback = %v, want %v", got, want)
 	}

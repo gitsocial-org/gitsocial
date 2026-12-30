@@ -734,12 +734,12 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 				Email: item.AuthorEmail,
 			},
 			Timestamp:   item.Timestamp,
-			Subject:     subject,
-			Body:        body,
 			Labels:      text.SplitCSV(item.Labels),
 			IsEdited:    item.IsEdited,
 			IsRetracted: item.IsRetracted,
 		},
+		Subject:          subject,
+		Body:             body,
 		State:            PRState(resolve.ItemState(item.State)),
 		IsDraft:          resolve.IsDraft(item.State, strconv.FormatBool(item.Draft)),
 		MergeBase:        item.MergeBase,
@@ -777,7 +777,6 @@ func markPullRequests(ws gitmsg.Workspace, prs []PullRequest) []PullRequest {
 // reviewItemToFeedback converts a ReviewItem to a Feedback; Content is the text of the message, with no split and no join.
 func reviewItemToFeedback(item ReviewItem) Feedback {
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
-	subject, body := protocol.SplitSubjectBody(item.Content)
 	return Feedback{
 		ItemHead: resolve.ItemHead{
 			ID:         id,
@@ -788,8 +787,6 @@ func reviewItemToFeedback(item ReviewItem) Feedback {
 				Email: item.AuthorEmail,
 			},
 			Timestamp:   item.Timestamp,
-			Subject:     subject,
-			Body:        body,
 			Labels:      text.SplitCSV(item.Labels),
 			Origin:      item.Origin,
 			IsEdited:    item.IsEdited,

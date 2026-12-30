@@ -9,21 +9,21 @@ import (
 	"testing"
 )
 
-// headValues holds each value of the extension API that embeds resolve.ItemHead.
-func headValues() []string {
-	return []string{
-		"library/extensions/memo.Memo",
-		"library/extensions/pm.Issue",
-		"library/extensions/pm.Milestone",
-		"library/extensions/pm.Sprint",
-		"library/extensions/release.Release",
-		"library/extensions/review.Feedback",
-		"library/extensions/review.PullRequest",
-		"library/extensions/social.Post",
+// headValues holds each value of the extension API that embeds resolve.ItemHead, and reports if it has a title: a value with a title declares Subject and Body, and a value with none declares Content.
+func headValues() map[string]bool {
+	return map[string]bool{
+		"library/extensions/memo.Memo":          true,
+		"library/extensions/pm.Issue":           true,
+		"library/extensions/pm.Milestone":       true,
+		"library/extensions/pm.Sprint":          true,
+		"library/extensions/release.Release":    true,
+		"library/extensions/review.Feedback":    false,
+		"library/extensions/review.PullRequest": true,
+		"library/extensions/social.Post":        false,
 	}
 }
 
-// TestLibrary_itemHead: in the non-test source of the library and the CLI, resolve.ItemHead has its eleven fields and no method, each of the eight values embeds it, and no struct type that embeds it declares a field with the name of one of its fields, which would take the JSON key with no compile error.
+// TestLibrary_itemHead: in the non-test source of the library and the CLI, resolve.ItemHead has its nine fields and no method, each of the eight values embeds it, no struct type that embeds it declares a field with the name of one of its fields, which would take the JSON key with no compile error, and a value gives its text as Subject and Body when it has a title and as Content when it has none, not as both.
 func TestLibrary_itemHead(t *testing.T) {
 	const resolvePkg = "library/core/resolve"
 	files := parseGateFiles(t, moduleRoot(t), "library", "cli")
@@ -54,10 +54,10 @@ func TestLibrary_itemHead(t *testing.T) {
 			}
 		}
 	}
-	if want := []string{"ID", "Repository", "Branch", "Author", "Timestamp", "Subject", "Body", "Labels", "Origin", "IsEdited", "IsRetracted"}; !slices.Equal(head, want) {
+	if want := []string{"ID", "Repository", "Branch", "Author", "Timestamp", "Labels", "Origin", "IsEdited", "IsRetracted"}; !slices.Equal(head, want) {
 		t.Fatalf("fields of resolve.ItemHead = %v, want %v", head, want)
 	}
-	embeds := map[string]bool{}
+	embeds := map[string][]string{}
 	for _, f := range files {
 		for _, decl := range f.ast.Decls {
 			owner := f.pkg
@@ -88,9 +88,10 @@ func TestLibrary_itemHead(t *testing.T) {
 					return true
 				}
 				key := owner + "." + named.Name.Name
-				embeds[key] = true
+				embeds[key] = []string{}
 				for _, field := range st.Fields.List {
 					for _, name := range field.Names {
+						embeds[key] = append(embeds[key], name.Name)
 						if slices.Contains(head, name.Name) {
 							got = append(got, key+" declares the head field "+name.Name)
 						}
@@ -100,9 +101,18 @@ func TestLibrary_itemHead(t *testing.T) {
 			})
 		}
 	}
-	for _, value := range headValues() {
-		if !embeds[value] {
+	for value, titled := range headValues() {
+		fields, ok := embeds[value]
+		if !ok {
 			got = append(got, value+" does not embed resolve.ItemHead")
+			continue
+		}
+		subject, body, content := slices.Contains(fields, "Subject"), slices.Contains(fields, "Body"), slices.Contains(fields, "Content")
+		if titled && (!subject || !body || content) {
+			got = append(got, value+" has a title and does not declare Subject and Body with no Content")
+		}
+		if !titled && (subject || body || !content) {
+			got = append(got, value+" has no title and does not declare Content with no Subject and no Body")
 		}
 	}
 	sort.Strings(got)

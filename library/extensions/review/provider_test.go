@@ -851,7 +851,7 @@ func TestNotificationText_fields(t *testing.T) {
 	if err != nil || len(items) != 1 || items[0].Subject != "Add a dark theme" || items[0].Glyph != "▲" {
 		t.Errorf("merge = %+v, %v, want the subject of the pull request and the merged glyph", items, err)
 	}
-	branch := branchStateNotif("", PullRequest{ItemHead: resolve.ItemHead{ID: wsURL + "#commit:900000000001", Subject: "Add a dark theme", Author: resolve.Author{Name: "Me", Email: "me@test.com"}}}, "head-advanced", "#branch:feature", "aaa", "bbb", true)
+	branch := branchStateNotif("", PullRequest{ItemHead: resolve.ItemHead{ID: wsURL + "#commit:900000000001", Author: resolve.Author{Name: "Me", Email: "me@test.com"}}, Subject: "Add a dark theme"}, "head-advanced", "#branch:feature", "aaa", "bbb", true)
 	checkItemActors(t, append(items, branch))
 	if n := branch; n.Subject != "Add a dark theme" || n.Glyph != "⎇" {
 		t.Errorf("branch condition = %q, %q, want the subject of the pull request and the branch glyph", n.Subject, n.Glyph)

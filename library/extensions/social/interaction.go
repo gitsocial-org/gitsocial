@@ -234,7 +234,6 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 	recordSocialCommit(ws, item, stored, author, authorTime, signing)
 	storedLabels, storedOrigin := storedLabelsAndOrigin(stored)
 	postOriginal, postReplyTo := postRefs(item)
-	subject, body := protocol.SplitSubjectBody(content)
 
 	return success(Post{
 		ItemHead: resolve.ItemHead{
@@ -243,8 +242,6 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 			Branch:     branch,
 			Author:     author,
 			Timestamp:  authorTime,
-			Subject:    subject,
-			Body:       body,
 			Labels:     storedLabels,
 			Origin:     storedOrigin,
 		},
@@ -475,7 +472,6 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 	}, stored, author, authorTime, signing)
 	storedLabels, _ := storedLabelsAndOrigin(stored)
 	original, replyTo := postRefs(*targetItem)
-	subject, body := protocol.SplitSubjectBody(newContent)
 
 	return success(Post{
 		ItemHead: resolve.ItemHead{
@@ -484,8 +480,6 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 			Branch:     branch,
 			Author:     author,
 			Timestamp:  authorTime,
-			Subject:    subject,
-			Body:       body,
 			Labels:     storedLabels,
 			Origin:     targetItem.Origin,
 		},

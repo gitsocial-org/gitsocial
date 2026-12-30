@@ -2,7 +2,6 @@
 package review
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -348,32 +347,5 @@ func TestEditFeedback_stateOnlyKeepsTheText(t *testing.T) {
 	}
 	if edited.Data.Content != text || edited.Data.ReviewState != state {
 		t.Errorf("the edited feedback has the text %q and the state %q, want %q and %q", edited.Data.Content, edited.Data.ReviewState, text, state)
-	}
-}
-
-// TestGetFeedback_subjectAndBody: the JSON of a feedback has its content as written, and the first line and the rest of it as the subject and the body.
-func TestGetFeedback_subjectAndBody(t *testing.T) {
-	ws, prID := feedbackTextFixture(t)
-	const text = "First line\n    an indented second line"
-	created := CreateFeedback(ws, text, CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved})
-	if !created.Success {
-		t.Fatalf("CreateFeedback: %s", created.Error.Message)
-	}
-	read := GetFeedback(ws, created.Data.ID)
-	if !read.Success {
-		t.Fatalf("GetFeedback: %s", read.Error.Message)
-	}
-	for name, feedback := range map[string]Feedback{"the writer": created.Data, "the reader": read.Data} {
-		data, err := json.Marshal(feedback)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var keys map[string]any
-		if err := json.Unmarshal(data, &keys); err != nil {
-			t.Fatal(err)
-		}
-		if keys["Content"] != text || keys["Subject"] != "First line" || keys["Body"] != "an indented second line" {
-			t.Errorf("%s gives the content %v, the subject %v and the body %v", name, keys["Content"], keys["Subject"], keys["Body"])
-		}
 	}
 }

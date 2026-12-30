@@ -40,7 +40,7 @@ func TestMemosLoadFailureSurfaces(t *testing.T) {
 // TestMemosLoad_cardsOfTheValue: a memo card of the load marks the user of the value as own and reads the expired badge on the date of the value.
 func TestMemosLoad_cardsOfTheValue(t *testing.T) {
 	ws := gitmsg.Workspace{RepoURL: "local:/work/repo", Email: "me@example.com", Today: "2099-06-01"}
-	m := memo.Memo{ItemHead: resolve.ItemHead{ID: "#commit:abc123456789@gitmsg/memo", Repository: ws.RepoURL, Branch: "gitmsg/memo", Author: resolve.Author{Name: "Me", Email: ws.Email}, Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC), Subject: "note", Labels: []string{"expires/2099-01-01"}}}
+	m := memo.Memo{ItemHead: resolve.ItemHead{ID: "#commit:abc123456789@gitmsg/memo", Repository: ws.RepoURL, Branch: "gitmsg/memo", Author: resolve.Author{Name: "Me", Email: ws.Email}, Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC), Labels: []string{"expires/2099-01-01"}}, Subject: "note"}
 	view := newMemosView(t.TempDir())
 	view.Update(memosLoadedMsg{memos: []memo.Memo{m}, verified: []string{""}, ws: ws}, &tuicore.State{})
 	items := view.cardList.Items()

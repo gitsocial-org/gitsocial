@@ -28,7 +28,7 @@ func detailKeyCases(t *testing.T) []detailKeyCase {
 		fresh := func() *milestoneDetailView {
 			v := newMilestoneDetailView(t.TempDir())
 			v.workspaceURL, v.loaded = repo, true
-			v.milestone = &pm.Milestone{ItemHead: resolve.ItemHead{ID: repo + "#commit:aaaaaaaaaaaa@gitmsg/pm", Repository: repo, Subject: "v1"}, State: s}
+			v.milestone = &pm.Milestone{ItemHead: resolve.ItemHead{ID: repo + "#commit:aaaaaaaaaaaa@gitmsg/pm", Repository: repo}, Subject: "v1", State: s}
 			v.SetSize(160, 40)
 			return v
 		}
@@ -43,7 +43,7 @@ func detailKeyCases(t *testing.T) []detailKeyCase {
 		fresh := func() *sprintDetailView {
 			v := newSprintDetailView(t.TempDir())
 			v.workspaceURL, v.loaded = repo, true
-			v.sprint = &pm.Sprint{ItemHead: resolve.ItemHead{ID: repo + "#commit:bbbbbbbbbbbb@gitmsg/pm", Repository: repo, Subject: "Sprint 1"}, State: s}
+			v.sprint = &pm.Sprint{ItemHead: resolve.ItemHead{ID: repo + "#commit:bbbbbbbbbbbb@gitmsg/pm", Repository: repo}, Subject: "Sprint 1", State: s}
 			v.SetSize(160, 40)
 			return v
 		}
