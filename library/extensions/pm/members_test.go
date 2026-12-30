@@ -2,6 +2,7 @@
 package pm
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -49,6 +50,39 @@ func TestMemberProgress_repositoryOfTheMilestone(t *testing.T) {
 		if want := []string{repo + " a1a2c3d4e5f6", repo + " a2a2c3d4e5f6"}; !slices.Equal(got, want) {
 			t.Errorf("GetMilestoneIssues(%s) = %v, want %v", repo, got, want)
 		}
+	}
+}
+
+// TestMemberIssues_olderThanTheNewestThousand checks that the members of a milestone and of a sprint are each member issue of the repository, also one that is older than its newest 1,000 issues, so the list has the length of the progress count.
+func TestMemberIssues_olderThanTheNewestThousand(t *testing.T) {
+	setupTestDB(t)
+	const repo = "https://github.com/test/members-many"
+	const ms, sp = "f1b2c3d4e5f6", "f2b2c3d4e5f6"
+	commit := func(hash string, minute int, message string) git.Commit {
+		return git.Commit{Hash: hash, Author: "Bob", Email: "bob@x.com", Message: message, Timestamp: time.Date(2025, 10, 21, 12, minute, 0, 0, time.UTC)}
+	}
+	commits := make([]git.Commit, 0, 1003)
+	commits = append(commits,
+		commit(ms, 0, "v1\n\n"+`GitMsg: ext="pm"; type="milestone"; state="open"; v="0.1.0"`),
+		commit(sp, 1, "Sprint\n\n"+`GitMsg: ext="pm"; type="sprint"; state="active"; v="0.1.0"`),
+		commit("a1b2c3d4e5f6", 2, "Old member\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; milestone="#commit:`+ms+`@gitmsg/pm"; sprint="#commit:`+sp+`@gitmsg/pm"; v="0.1.0"`),
+	)
+	for i := range 1000 {
+		commits = append(commits, commit(fmt.Sprintf("b%011x", i), 3+i, "Other\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`))
+	}
+	if _, err := fetch.ProcessCommits("", commits, protocol.RepoID(repo), PMBranch, Processors()); err != nil {
+		t.Fatalf("ProcessCommits() error = %v", err)
+	}
+	milestones := GetMilestones(gitmsg.Workspace{}, protocol.RepoID(repo), PMBranch, nil, "", 0)
+	sprints := GetSprints(gitmsg.Workspace{}, protocol.RepoID(repo), PMBranch, nil, "", 0)
+	if !milestones.Success || len(milestones.Data) != 1 || !sprints.Success || len(sprints.Data) != 1 {
+		t.Fatalf("GetMilestones() = %+v, GetSprints() = %+v, want one of each", milestones, sprints)
+	}
+	if members := GetMilestoneIssues(gitmsg.Workspace{}, milestones.Data[0].ID, nil); len(members.Data) != 1 || milestones.Data[0].IssueCount != 1 {
+		t.Errorf("GetMilestoneIssues() = %d issues, progress count %d, want 1 and 1", len(members.Data), milestones.Data[0].IssueCount)
+	}
+	if members := GetSprintIssues(gitmsg.Workspace{}, sprints.Data[0].ID, nil); len(members.Data) != 1 || sprints.Data[0].IssueCount != 1 {
+		t.Errorf("GetSprintIssues() = %d issues, progress count %d, want 1 and 1", len(members.Data), sprints.Data[0].IssueCount)
 	}
 }
 

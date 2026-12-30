@@ -246,6 +246,10 @@ type ItemQuery struct {
 	FilterStr string // Query filter string (e.g., "state:open priority:high")
 	SortField string // Sort field (priority, created, due)
 	SortOrder string // Sort order (asc, desc)
+
+	// memberOf is milestone or sprint, and the query then gives only the member issues of the item of that type with the key owner; an owner with no repository names the repository of each issue.
+	memberOf string
+	owner    protocol.CommitKey
 }
 
 // GetPMItems queries PM items with filtering and pagination; the filter string is read with the date of the workspace value.
@@ -349,6 +353,14 @@ func pmQueryConditions(q ItemQuery, parsed Query) ([]string, []any) {
 	if q.Assignee != "" {
 		where = append(where, `v.assignees LIKE ? ESCAPE '\'`)
 		args = append(args, "%"+cache.EscapeLike(q.Assignee)+"%")
+	}
+	if q.memberOf != "" {
+		where = append(where, memberCondition(q.memberOf)+" AND substr(v."+q.memberOf+"_hash, 1, 12) = ?")
+		args = append(args, shortKey(q.owner).Hash)
+		if q.owner.RepoURL != "" {
+			where = append(where, "v.repo_url = ?")
+			args = append(args, q.owner.RepoURL)
+		}
 	}
 	if q.Since != nil {
 		where = append(where, "v.timestamp >= ?")
@@ -584,12 +596,17 @@ func progressOf(p progressCounts, key protocol.CommitKey) (int, int) {
 	return c[0], c[1]
 }
 
+// memberCondition is the condition that a row of the pm view aliased v names a milestone or sprint of its own repository (resolve.Members); field is milestone or sprint.
+func memberCondition(field string) string {
+	return "v." + field + "_hash IS NOT NULL AND v." + field + "_repo_url = v.repo_url"
+}
+
 // memberProgress counts the live member issues of each milestone or sprint by the repository and the hash its field names, in any state, and those in state closed (resolve.Members); a member is an issue of the repository of the milestone or sprint, field is milestone or sprint, and an error gives no counts.
 func memberProgress(field string) progressCounts {
 	counts, err := cache.QueryLocked(func(db *sql.DB) (progressCounts, error) {
 		rows, err := db.Query(`SELECT v.`+field+`_repo_url, substr(v.`+field+`_hash, 1, 12), COUNT(*), SUM(CASE WHEN v.state = 'closed' THEN 1 ELSE 0 END)
 			FROM pm_items_resolved v
-			WHERE v.type = ? AND v.`+field+`_hash IS NOT NULL AND v.`+field+`_repo_url = v.repo_url AND `+cache.LiveItemFilter+`
+			WHERE v.type = ? AND `+memberCondition(field)+` AND `+cache.LiveItemFilter+`
 			GROUP BY 1, 2`, string(ItemTypeIssue))
 		if err != nil {
 			return nil, err
@@ -616,20 +633,14 @@ func memberProgress(field string) progressCounts {
 // memberIssues returns the issues of a milestone or sprint reference (resolve.Members): each issue of the repository of the reference whose field names it by repository and hash, a relative reference naming the repository of the issue; field is milestone or sprint.
 func memberIssues(ref, field string, states []string) ([]Issue, error) {
 	parsed := protocol.ParseRef(ref)
-	q := ItemQuery{Types: []string{string(ItemTypeIssue)}, States: states, RepoURL: parsed.Repository, Limit: 1000}
+	q := ItemQuery{Types: []string{string(ItemTypeIssue)}, States: states, memberOf: field, owner: protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value}}
 	items, err := pmItems(q, Query{})
 	if err != nil {
 		return nil, err
 	}
-	var issues []Issue
-	for _, item := range items {
-		named := item.Milestone
-		if field == "sprint" {
-			named = item.Sprint
-		}
-		if named.Hash != "" && named.RepoURL == item.RepoURL && shortKey(protocol.CommitKey{RepoURL: named.RepoURL, Hash: named.Hash}) == shortKey(protocol.CommitKey{RepoURL: item.RepoURL, Hash: parsed.Value}) {
-			issues = append(issues, PMItemToIssue(item))
-		}
+	issues := make([]Issue, len(items))
+	for i, item := range items {
+		issues[i] = PMItemToIssue(item)
 	}
 	return issues, nil
 }
