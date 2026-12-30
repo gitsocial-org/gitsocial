@@ -25,7 +25,7 @@ const pmExt = "pm"
 // warnIfFeatureHidden prints a warning if the feature is hidden by the current framework.
 func warnIfFeatureHidden(out io.Writer, ws gitmsg.Workspace, feature string) {
 	hasMilestones, hasSprints := pm.FrameworkFeatures(ws)
-	config := pm.GetPMConfig(ws)
+	config := pm.GetConfig(ws)
 	switch feature {
 	case "milestone":
 		if !hasMilestones {
@@ -90,7 +90,7 @@ func newPMStatusCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			pmConfig := pm.GetPMConfig(ws)
+			pmConfig := pm.GetConfig(ws)
 
 			branch := pm.PMBranch
 			framework := pmConfig.Framework
@@ -145,17 +145,17 @@ func newPMInitCmd() *cobra.Command {
 			}
 			// An init of an initialized extension writes only the framework, when given or absent.
 			if !gitmsg.IsExtInitialized(cfg.WorkDir, "pm") {
-				if err := pm.SavePMConfig(cfg.Workspace, pm.PMConfig{Version: "0.1.0", Framework: framework}); err != nil {
+				if err := pm.SavePMConfig(cfg.Workspace, pm.Config{Version: "0.1.0", Framework: framework}); err != nil {
 					PrintError(cmd, "save pm config: "+err.Error())
 					return exit(ExitError)
 				}
-			} else if cmd.Flags().Changed("framework") || pm.GetPMConfig(cfg.Workspace).Framework == "" {
+			} else if cmd.Flags().Changed("framework") || pm.GetConfig(cfg.Workspace).Framework == "" {
 				if err := gitmsg.SetExtConfigValue(cfg.WorkDir, "pm", "framework", framework); err != nil {
 					PrintError(cmd, "save pm config: "+err.Error())
 					return exit(ExitError)
 				}
 			}
-			current := pm.GetPMConfig(cfg.Workspace).Framework
+			current := pm.GetConfig(cfg.Workspace).Framework
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, map[string]string{

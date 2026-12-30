@@ -127,7 +127,7 @@ func TestMergePR_registeredForkApproves(t *testing.T) {
 // TestMergePR_unregisteredForkCannotApproveItself checks that pr merge refuses a pull request of a fork that is not registered, that with require-review on the summary of the gate does not count the approval of that fork on its own pull request, and that the same feedback commit under the workspace URL counts.
 func TestMergePR_unregisteredForkCannotApproveItself(t *testing.T) {
 	alice, pr := registeredForkPR(t, false)
-	if err := SaveReviewConfig(gitmsg.ReadWorkspace(alice), ReviewConfig{RequireReview: true}); err != nil {
+	if err := SaveReviewConfig(gitmsg.ReadWorkspace(alice), Config{RequireReview: true}); err != nil {
 		t.Fatal(err)
 	}
 	ref := protocol.ParseRef(pr.ID)
@@ -218,7 +218,7 @@ func TestGetPRDetail_summaryAndStateChange(t *testing.T) {
 	if !open.Success || open.Data.ReviewSummary != (ReviewSummary{Approved: 1, Pending: 1}) || open.Data.MergedBy != nil {
 		t.Fatalf("GetPRDetail() of the open pull request = %+v, want one approval, one pending reviewer and no merge author", open.Data)
 	}
-	if err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{}); err != nil {
+	if err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), Config{}); err != nil {
 		t.Fatal(err)
 	}
 	if res := MergePR(gitmsg.ReadWorkspace(dir), prID, MergeStrategyFF); !res.Success {

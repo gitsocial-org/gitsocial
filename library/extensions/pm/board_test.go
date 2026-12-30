@@ -11,8 +11,8 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
-func TestDefaultPMConfig(t *testing.T) {
-	config := DefaultPMConfig()
+func TestDefaultConfig(t *testing.T) {
+	config := DefaultConfig()
 	if config.Version != "0.1.0" {
 		t.Errorf("Version = %q, want %q", config.Version, "0.1.0")
 	}
@@ -22,7 +22,7 @@ func TestDefaultPMConfig(t *testing.T) {
 }
 
 func TestResolveBoardConfig_customBoard(t *testing.T) {
-	config := PMConfig{
+	config := Config{
 		Boards: []resolve.Board{
 			{ID: "custom", Name: "My Board", Columns: []resolve.Column{{Name: "Todo", Filter: "state:open"}}},
 		},
@@ -37,7 +37,7 @@ func TestResolveBoardConfig_customBoard(t *testing.T) {
 }
 
 func TestResolveBoardConfig_firstBoard(t *testing.T) {
-	config := PMConfig{
+	config := Config{
 		Boards: []resolve.Board{
 			{ID: "first", Name: "First"},
 			{ID: "second", Name: "Second"},
@@ -50,7 +50,7 @@ func TestResolveBoardConfig_firstBoard(t *testing.T) {
 }
 
 func TestResolveBoardConfig_framework(t *testing.T) {
-	config := PMConfig{Framework: "kanban"}
+	config := Config{Framework: "kanban"}
 	board := ResolveBoardConfig(config, "")
 	if board.ID != "kanban" {
 		t.Errorf("ID = %q, want %q", board.ID, "kanban")
@@ -61,7 +61,7 @@ func TestResolveBoardConfig_framework(t *testing.T) {
 }
 
 func TestResolveBoardConfig_default(t *testing.T) {
-	config := PMConfig{}
+	config := Config{}
 	board := ResolveBoardConfig(config, "")
 	if board.ID != "default" {
 		t.Errorf("ID = %q, want %q (default fallback)", board.ID, "default")
@@ -69,7 +69,7 @@ func TestResolveBoardConfig_default(t *testing.T) {
 }
 
 func TestResolveBoardConfig_unknownBoardID(t *testing.T) {
-	config := PMConfig{
+	config := Config{
 		Framework: "scrum",
 		Boards:    []resolve.Board{{ID: "first", Name: "First"}},
 	}
@@ -81,7 +81,7 @@ func TestResolveBoardConfig_unknownBoardID(t *testing.T) {
 }
 
 func TestResolveBoardConfig_frameworkUnknown(t *testing.T) {
-	config := PMConfig{Framework: "nonexistent"}
+	config := Config{Framework: "nonexistent"}
 	board := ResolveBoardConfig(config, "")
 	if board.ID != "default" {
 		t.Errorf("unknown framework should return default board, got ID = %q", board.ID)
@@ -100,7 +100,7 @@ func TestIssueFields_assignees(t *testing.T) {
 	}
 }
 
-// TestSetBoardConfig_keepsOtherKeys: a board write through SavePMConfig keeps each stored key that PMConfig does not own.
+// TestSetBoardConfig_keepsOtherKeys: a board write through SavePMConfig keeps each stored key that Config does not own.
 func TestSetBoardConfig_keepsOtherKeys(t *testing.T) {
 	workdir := cloneFixture(t)
 	ws := gitmsg.ReadWorkspace(workdir)
@@ -127,7 +127,7 @@ func TestSavePMConfig_refusesAnUnreadableConfig(t *testing.T) {
 	testutil.DamageExtConfig(t, workdir, "pm")
 	gitmsg.InvalidateExtConfig(workdir, "pm")
 	before := testutil.Must(git.ReadRef(workdir, "refs/gitmsg/pm/config"))
-	if err := SavePMConfig(ws, PMConfig{Framework: "scrum"}); err == nil || !strings.Contains(err.Error(), "refs/gitmsg/pm/config") {
+	if err := SavePMConfig(ws, Config{Framework: "scrum"}); err == nil || !strings.Contains(err.Error(), "refs/gitmsg/pm/config") {
 		t.Errorf("SavePMConfig() error = %v, want the error of the read", err)
 	}
 	if err := SetBoardConfig(ws, resolve.Board{ID: "team", Name: "Team"}); err == nil || !strings.Contains(err.Error(), "refs/gitmsg/pm/config") {
@@ -136,7 +136,7 @@ func TestSavePMConfig_refusesAnUnreadableConfig(t *testing.T) {
 	if after := testutil.Must(git.ReadRef(workdir, "refs/gitmsg/pm/config")); after != before {
 		t.Errorf("the pm config ref moved from %s to %s", before, after)
 	}
-	if got := GetPMConfig(ws); got.Framework != DefaultPMConfig().Framework {
-		t.Errorf("GetPMConfig() = %+v, want the default", got)
+	if got := GetConfig(ws); got.Framework != DefaultConfig().Framework {
+		t.Errorf("GetConfig() = %+v, want the default", got)
 	}
 }

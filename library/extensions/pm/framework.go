@@ -28,7 +28,7 @@ func ListFrameworks() []string {
 
 // FrameworkFeatures returns which features are enabled for the current framework.
 func FrameworkFeatures(ws gitmsg.Workspace) (milestones bool, sprints bool) {
-	config := GetPMConfig(ws)
+	config := GetConfig(ws)
 	fw := GetFramework(config.Framework)
 	if fw == nil {
 		fw = GetFramework("minimal")

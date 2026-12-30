@@ -526,7 +526,7 @@ func TestCacheReleaseFromCommit_crossRepoEdit(t *testing.T) {
 func TestSaveReleaseConfig_storesTheVersion(t *testing.T) {
 	dir := initTestRepo(t)
 
-	err := SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{Version: "0.1.0"})
+	err := SaveReleaseConfig(gitmsg.ReadWorkspace(dir), Config{Version: "0.1.0"})
 	if err != nil {
 		t.Fatalf("SaveReleaseConfig() error = %v", err)
 	}
@@ -543,7 +543,7 @@ func TestSaveReleaseConfig_gitError(t *testing.T) {
 	dir := initTestRepo(t)
 	os.RemoveAll(filepath.Join(dir, ".git", "objects"))
 
-	err := SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{Version: "0.1.0"})
+	err := SaveReleaseConfig(gitmsg.ReadWorkspace(dir), Config{Version: "0.1.0"})
 	if err == nil {
 		t.Error("should fail with corrupted git repo")
 	}
@@ -552,7 +552,7 @@ func TestSaveReleaseConfig_gitError(t *testing.T) {
 func TestSaveReleaseConfig_defaultVersion(t *testing.T) {
 	dir := initTestRepo(t)
 
-	err := SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{})
+	err := SaveReleaseConfig(gitmsg.ReadWorkspace(dir), Config{})
 	if err != nil {
 		t.Fatalf("SaveReleaseConfig() error = %v", err)
 	}
@@ -561,8 +561,8 @@ func TestSaveReleaseConfig_defaultVersion(t *testing.T) {
 func TestSaveReleaseConfig_update(t *testing.T) {
 	dir := initTestRepo(t)
 
-	SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{Version: "0.1.0"})
-	SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{Version: "0.2.0"})
+	SaveReleaseConfig(gitmsg.ReadWorkspace(dir), Config{Version: "0.1.0"})
+	SaveReleaseConfig(gitmsg.ReadWorkspace(dir), Config{Version: "0.2.0"})
 
 	if v := gitmsg.ReadExtConfigOrNone(dir, "release")["version"]; v != "0.2.0" {
 		t.Errorf("stored version = %v, want 0.2.0", v)

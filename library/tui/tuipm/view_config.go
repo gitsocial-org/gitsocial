@@ -71,7 +71,7 @@ func (v *configView) Refresh(*tuicore.State) tea.Cmd {
 // loadConfig loads PM configuration.
 func (v *configView) loadConfig(keepCursor bool) tea.Cmd {
 	return func() tea.Msg {
-		config := pm.GetPMConfig(gitmsg.ReadWorkspace(v.workdir))
+		config := pm.GetConfig(gitmsg.ReadWorkspace(v.workdir))
 		return pmConfigLoadedMsg{framework: config.Framework, keepCursor: keepCursor}
 	}
 }

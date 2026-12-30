@@ -494,13 +494,13 @@ func cacheReleaseFromCommit(ws gitmsg.Workspace, row cache.RowKey, signing git.S
 	return nil
 }
 
-// ReleaseConfig holds release extension configuration.
-type ReleaseConfig struct {
+// Config holds release extension configuration.
+type Config struct {
 	Version string `json:"version"`
 }
 
 // SaveReleaseConfig saves the release extension configuration.
-func SaveReleaseConfig(ws gitmsg.Workspace, config ReleaseConfig) error {
+func SaveReleaseConfig(ws gitmsg.Workspace, config Config) error {
 	if config.Version == "" {
 		config.Version = "0.1.0"
 	}

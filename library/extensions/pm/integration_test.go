@@ -946,10 +946,10 @@ func TestSprintCRUD(t *testing.T) {
 func TestBoardAndConfig(t *testing.T) {
 	t.Parallel()
 
-	t.Run("GetPMConfig_default", func(t *testing.T) {
+	t.Run("GetConfig_default", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		config := GetPMConfig(gitmsg.ReadWorkspace(workdir))
+		config := GetConfig(gitmsg.ReadWorkspace(workdir))
 		if config.Version != "0.1.0" {
 			t.Errorf("Version = %q", config.Version)
 		}
@@ -961,14 +961,14 @@ func TestBoardAndConfig(t *testing.T) {
 	t.Run("SavePMConfig_andReload", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		config := PMConfig{
+		config := Config{
 			Version:   "0.2.0",
 			Framework: "scrum",
 		}
 		if err := SavePMConfig(gitmsg.ReadWorkspace(workdir), config); err != nil {
 			t.Fatalf("SavePMConfig() error = %v", err)
 		}
-		loaded := GetPMConfig(gitmsg.ReadWorkspace(workdir))
+		loaded := GetConfig(gitmsg.ReadWorkspace(workdir))
 		if loaded.Framework != "scrum" {
 			t.Errorf("Framework = %q, want scrum", loaded.Framework)
 		}
@@ -980,17 +980,17 @@ func TestBoardAndConfig(t *testing.T) {
 	t.Run("SavePMConfig_emptyVersion", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		config := PMConfig{Framework: "minimal"}
+		config := Config{Framework: "minimal"}
 		if err := SavePMConfig(gitmsg.ReadWorkspace(workdir), config); err != nil {
 			t.Fatalf("SavePMConfig() error = %v", err)
 		}
-		loaded := GetPMConfig(gitmsg.ReadWorkspace(workdir))
+		loaded := GetConfig(gitmsg.ReadWorkspace(workdir))
 		if loaded.Version != "0.1.0" {
 			t.Errorf("Version = %q, want 0.1.0 (default)", loaded.Version)
 		}
 	})
 
-	t.Run("GetPMConfig_emptyVersionField", func(t *testing.T) {
+	t.Run("GetConfig_emptyVersionField", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		hash, err := git.CreateCommitTree(workdir, `{"framework":"scrum"}`, "")
@@ -998,7 +998,7 @@ func TestBoardAndConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 		git.WriteRef(workdir, "refs/gitmsg/pm/config", hash)
-		config := GetPMConfig(gitmsg.ReadWorkspace(workdir))
+		config := GetConfig(gitmsg.ReadWorkspace(workdir))
 		if config.Version != "0.1.0" {
 			t.Errorf("empty version should default to 0.1.0, got %q", config.Version)
 		}
@@ -1007,7 +1007,7 @@ func TestBoardAndConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("GetPMConfig_invalidJSON", func(t *testing.T) {
+	t.Run("GetConfig_invalidJSON", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		hash, err := git.CreateCommitTree(workdir, "not valid json{", "")
@@ -1015,7 +1015,7 @@ func TestBoardAndConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 		git.WriteRef(workdir, "refs/gitmsg/pm/config", hash)
-		config := GetPMConfig(gitmsg.ReadWorkspace(workdir))
+		config := GetConfig(gitmsg.ReadWorkspace(workdir))
 		if config.Version != "0.1.0" {
 			t.Errorf("invalid JSON should return default config, got %+v", config)
 		}
@@ -1024,7 +1024,7 @@ func TestBoardAndConfig(t *testing.T) {
 	t.Run("ResolveBoardConfig_default", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		board := ResolveBoardConfig(GetPMConfig(gitmsg.ReadWorkspace(workdir)), "")
+		board := ResolveBoardConfig(GetConfig(gitmsg.ReadWorkspace(workdir)), "")
 		if board.Name == "" {
 			t.Error("board name should not be empty")
 		}
@@ -1047,7 +1047,7 @@ func TestBoardAndConfig(t *testing.T) {
 		if err := SetBoardConfig(gitmsg.ReadWorkspace(workdir), board); err != nil {
 			t.Fatalf("SetBoardConfig() error = %v", err)
 		}
-		loaded := ResolveBoardConfig(GetPMConfig(gitmsg.ReadWorkspace(workdir)), "custom")
+		loaded := ResolveBoardConfig(GetConfig(gitmsg.ReadWorkspace(workdir)), "custom")
 		if loaded.ID != "custom" {
 			t.Errorf("ID = %q, want custom", loaded.ID)
 		}
@@ -1070,7 +1070,7 @@ func TestBoardAndConfig(t *testing.T) {
 		if err := SetBoardConfig(gitmsg.ReadWorkspace(workdir), board); err != nil {
 			t.Fatalf("SetBoardConfig() update error = %v", err)
 		}
-		loaded := ResolveBoardConfig(GetPMConfig(gitmsg.ReadWorkspace(workdir)), "update-me")
+		loaded := ResolveBoardConfig(GetConfig(gitmsg.ReadWorkspace(workdir)), "update-me")
 		if loaded.Name != "Updated" {
 			t.Errorf("Name = %q, want Updated", loaded.Name)
 		}
@@ -1253,7 +1253,7 @@ func TestFrameworkIntegration(t *testing.T) {
 	t.Run("FrameworkFeatures_withKanban", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		SavePMConfig(gitmsg.ReadWorkspace(workdir), PMConfig{Framework: "kanban"})
+		SavePMConfig(gitmsg.ReadWorkspace(workdir), Config{Framework: "kanban"})
 		milestones, sprints := FrameworkFeatures(gitmsg.ReadWorkspace(workdir))
 		if !milestones {
 			t.Error("kanban should have milestones")
@@ -1266,7 +1266,7 @@ func TestFrameworkIntegration(t *testing.T) {
 	t.Run("FrameworkFeatures_withScrum", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		SavePMConfig(gitmsg.ReadWorkspace(workdir), PMConfig{Framework: "scrum"})
+		SavePMConfig(gitmsg.ReadWorkspace(workdir), Config{Framework: "scrum"})
 		milestones, sprints := FrameworkFeatures(gitmsg.ReadWorkspace(workdir))
 		if !milestones {
 			t.Error("scrum should have milestones")
@@ -1279,7 +1279,7 @@ func TestFrameworkIntegration(t *testing.T) {
 	t.Run("FrameworkFeatures_minimalFramework", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		SavePMConfig(gitmsg.ReadWorkspace(workdir), PMConfig{Framework: "minimal"})
+		SavePMConfig(gitmsg.ReadWorkspace(workdir), Config{Framework: "minimal"})
 		milestones, sprints := FrameworkFeatures(gitmsg.ReadWorkspace(workdir))
 		if milestones {
 			t.Error("minimal should not have milestones")
@@ -1292,7 +1292,7 @@ func TestFrameworkIntegration(t *testing.T) {
 	t.Run("FrameworkFeatures_unknownFramework", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		SavePMConfig(gitmsg.ReadWorkspace(workdir), PMConfig{Framework: "unknown"})
+		SavePMConfig(gitmsg.ReadWorkspace(workdir), Config{Framework: "unknown"})
 		milestones, sprints := FrameworkFeatures(gitmsg.ReadWorkspace(workdir))
 		if milestones {
 			t.Error("unknown framework should default to minimal milestones")

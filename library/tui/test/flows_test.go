@@ -711,7 +711,7 @@ func TestFlows(t *testing.T) {
 	})
 	t.Run("BoardFiltersAndScroll", func(t *testing.T) {
 		iso := SetupFixture(t)
-		if err := pm.SavePMConfig(gitmsg.ReadWorkspace(iso.Workdir), pm.PMConfig{Framework: "kanban"}); err != nil {
+		if err := pm.SavePMConfig(gitmsg.ReadWorkspace(iso.Workdir), pm.Config{Framework: "kanban"}); err != nil {
 			t.Fatalf("SavePMConfig: %v", err)
 		}
 		for _, subject := range []string{"Fork one", "Fork two"} {

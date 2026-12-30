@@ -16,7 +16,7 @@ import (
 func gatePR(t *testing.T, reviewers []string) (dir, prID string) {
 	t.Helper()
 	dir, _ = pushedFeatureRepo(t)
-	if err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{RequireReview: true}); err != nil {
+	if err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), Config{RequireReview: true}); err != nil {
 		t.Fatalf("SaveReviewConfig: %v", err)
 	}
 	created := CreatePR(gitmsg.ReadWorkspace(dir), "Add feature", "", CreatePROptions{Base: "main", Head: "feature", Reviewers: reviewers})
@@ -191,7 +191,7 @@ func TestMergePR_approvalWithNoHeadTip(t *testing.T) {
 	setupTestDB(t)
 	noTipPR := func(t *testing.T) (string, string) {
 		dir := initTestRepo(t)
-		if err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{RequireReview: true}); err != nil {
+		if err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), Config{RequireReview: true}); err != nil {
 			t.Fatalf("SaveReviewConfig: %v", err)
 		}
 		created := CreatePR(gitmsg.ReadWorkspace(dir), "Later work", "", CreatePROptions{Base: "main", Head: "later", AllowUnpublishedHead: true})

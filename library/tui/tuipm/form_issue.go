@@ -60,7 +60,7 @@ type issueForm struct {
 // newIssueForm creates a new issue form based on the current framework.
 func newIssueForm(workdir string) *issueForm {
 	ws := gitmsg.ReadWorkspace(workdir)
-	pmConfig := pm.GetPMConfig(ws)
+	pmConfig := pm.GetConfig(ws)
 	fw := pm.GetFramework(pmConfig.Framework)
 
 	repoURL := ws.RepoURL
@@ -101,7 +101,7 @@ func newIssueForm(workdir string) *issueForm {
 // newIssueEditForm creates an edit form pre-populated with issue data.
 func newIssueEditForm(workdir string, issue pm.Issue) *issueForm {
 	ws := gitmsg.ReadWorkspace(workdir)
-	pmConfig := pm.GetPMConfig(ws)
+	pmConfig := pm.GetConfig(ws)
 	fw := pm.GetFramework(pmConfig.Framework)
 
 	// Split labels: structured scopes (status/priority/kind) feed dedicated

@@ -98,7 +98,7 @@ func newReviewInitCmd() *cobra.Command {
 			}
 			// An init of an initialized extension keeps its config.
 			if !gitmsg.IsExtInitialized(cfg.WorkDir, "review") {
-				if err := review.SaveReviewConfig(cfg.Workspace, review.ReviewConfig{Version: "0.1.0"}); err != nil {
+				if err := review.SaveReviewConfig(cfg.Workspace, review.Config{Version: "0.1.0"}); err != nil {
 					PrintError(cmd, "save review config: "+err.Error())
 					return exit(ExitError)
 				}

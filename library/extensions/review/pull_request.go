@@ -524,7 +524,7 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 		return result.Err[PullRequest]("CONFIG_ERROR", "cannot merge: "+err.Error())
 	}
 	// GITREVIEW.md 1.8 and 2: require-review makes an approving verdict a merge condition; the workspace is the repository of the pull request, so only a trusted repository gives a verdict.
-	if GetReviewConfig(ws).RequireReview {
+	if GetConfig(ws).RequireReview {
 		feedback := feedbackForPR(ws, rowKeyOf(*existing).CommitKey, repoURL)
 		if !feedback.Success {
 			return result.ErrFrom[PullRequest](feedback.Error)
@@ -950,14 +950,14 @@ func RetractPR(ws gitmsg.Workspace, prRef string) Result[bool] {
 // ReviewBranch is the branch review content lives on; it is not configurable (GITREVIEW.md).
 const ReviewBranch = "gitmsg/review"
 
-// ReviewConfig holds review extension configuration.
-type ReviewConfig struct {
+// Config holds review extension configuration.
+type Config struct {
 	Version       string `json:"version"`
 	RequireReview bool   `json:"require-review,omitempty"`
 }
 
 // SaveReviewConfig saves the review extension configuration.
-func SaveReviewConfig(ws gitmsg.Workspace, config ReviewConfig) error {
+func SaveReviewConfig(ws gitmsg.Workspace, config Config) error {
 	if config.Version == "" {
 		config.Version = "0.1.0"
 	}
@@ -968,13 +968,13 @@ func SaveReviewConfig(ws gitmsg.Workspace, config ReviewConfig) error {
 	return gitmsg.WriteExtConfig(ws.Dir, "review", raw)
 }
 
-// GetReviewConfig reads the review extension configuration.
-func GetReviewConfig(ws gitmsg.Workspace) ReviewConfig {
+// GetConfig reads the review extension configuration.
+func GetConfig(ws gitmsg.Workspace) Config {
 	configMap := gitmsg.ReadExtConfigOrNone(ws.Dir, "review")
 	if configMap == nil {
-		return ReviewConfig{}
+		return Config{}
 	}
-	var config ReviewConfig
+	var config Config
 	if v, ok := configMap["version"].(string); ok {
 		config.Version = v
 	}

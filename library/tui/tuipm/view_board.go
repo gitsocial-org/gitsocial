@@ -78,7 +78,7 @@ func (v *boardView) loadBoard() tea.Cmd {
 		if !result.Success {
 			return boardLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		return boardLoadedMsg{Workspace: ws, Framework: pm.GetPMConfig(ws).Framework, Board: result.Data}
+		return boardLoadedMsg{Workspace: ws, Framework: pm.GetConfig(ws).Framework, Board: result.Data}
 	}
 }
 

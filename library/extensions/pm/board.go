@@ -14,8 +14,8 @@ import (
 // PMBranch is the branch PM content lives on; it is not configurable (GITPM.md).
 const PMBranch = "gitmsg/pm"
 
-// PMConfig represents the full PM configuration from refs/gitmsg/pm/config.
-type PMConfig struct {
+// Config represents the full PM configuration from refs/gitmsg/pm/config.
+type Config struct {
 	Version   string          `json:"version"`
 	Framework string          `json:"framework,omitempty"`
 	Boards    []resolve.Board `json:"boards,omitempty"`
@@ -28,27 +28,27 @@ type BoardView struct {
 	Columns []BoardColumn
 }
 
-// DefaultPMConfig returns the default PM configuration.
-func DefaultPMConfig() PMConfig {
-	return PMConfig{
+// DefaultConfig returns the default PM configuration.
+func DefaultConfig() Config {
+	return Config{
 		Version:   "0.1.0",
 		Framework: "minimal",
 	}
 }
 
-// GetPMConfig reads the full PM configuration from refs/gitmsg/pm/config.
-func GetPMConfig(ws gitmsg.Workspace) PMConfig {
+// GetConfig reads the full PM configuration from refs/gitmsg/pm/config.
+func GetConfig(ws gitmsg.Workspace) Config {
 	raw := gitmsg.ReadExtConfigOrNone(ws.Dir, "pm")
 	if raw == nil {
-		return DefaultPMConfig()
+		return DefaultConfig()
 	}
 	data, err := json.Marshal(raw)
 	if err != nil {
-		return DefaultPMConfig()
+		return DefaultConfig()
 	}
-	var config PMConfig
+	var config Config
 	if err := json.Unmarshal(data, &config); err != nil {
-		return DefaultPMConfig()
+		return DefaultConfig()
 	}
 	if config.Version == "" {
 		config.Version = "0.1.0"
@@ -56,8 +56,8 @@ func GetPMConfig(ws gitmsg.Workspace) PMConfig {
 	return config
 }
 
-// ResolveBoardConfig derives board config from PMConfig through resolve.ResolveBoard.
-func ResolveBoardConfig(config PMConfig, boardID string) resolve.Board {
+// ResolveBoardConfig derives board config from Config through resolve.ResolveBoard.
+func ResolveBoardConfig(config Config, boardID string) resolve.Board {
 	return resolve.ResolveBoard(config.Framework, config.Boards, boardID)
 }
 
@@ -68,7 +68,7 @@ func GetBoardView(ws gitmsg.Workspace) Result[BoardView] {
 
 // GetBoardViewByID builds the board view for a specific board ID.
 func GetBoardViewByID(ws gitmsg.Workspace, boardID string) Result[BoardView] {
-	pmConfig := GetPMConfig(ws)
+	pmConfig := GetConfig(ws)
 	boardConfig := ResolveBoardConfig(pmConfig, boardID)
 
 	issueResult := GetIssuesWithForks(ws, nil, "", 1000)
@@ -106,8 +106,8 @@ func IssueFields(issue Issue) map[string]string {
 	return map[string]string{"state": string(issue.State), "labels": strings.Join(issue.Labels, ","), "assignees": strings.Join(issue.Assignees, ",")}
 }
 
-// SavePMConfig saves the PM configuration to refs/gitmsg/pm/config and keeps each stored key that PMConfig does not own.
-func SavePMConfig(ws gitmsg.Workspace, config PMConfig) error {
+// SavePMConfig saves the PM configuration to refs/gitmsg/pm/config and keeps each stored key that Config does not own.
+func SavePMConfig(ws gitmsg.Workspace, config Config) error {
 	if config.Version == "" {
 		config.Version = "0.1.0"
 	}
@@ -138,7 +138,7 @@ func SavePMConfig(ws gitmsg.Workspace, config PMConfig) error {
 
 // SetBoardConfig saves or updates a board configuration.
 func SetBoardConfig(ws gitmsg.Workspace, boardConfig resolve.Board) error {
-	config := GetPMConfig(ws)
+	config := GetConfig(ws)
 	// Find and update existing board or append new one
 	found := false
 	for i, b := range config.Boards {

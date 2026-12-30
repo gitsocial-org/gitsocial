@@ -92,7 +92,7 @@ func newReleaseInitCmd() *cobra.Command {
 			}
 			// An init of an initialized extension keeps its config.
 			if !gitmsg.IsExtInitialized(cfg.WorkDir, "release") {
-				if err := release.SaveReleaseConfig(cfg.Workspace, release.ReleaseConfig{Version: "0.1.0"}); err != nil {
+				if err := release.SaveReleaseConfig(cfg.Workspace, release.Config{Version: "0.1.0"}); err != nil {
 					PrintError(cmd, "save release config: "+err.Error())
 					return exit(ExitError)
 				}

@@ -489,13 +489,13 @@ func TestPMInit_keepsConfig(t *testing.T) {
 	if out := mustRunCLI(t, dir, cacheDir, "pm", "init"); !strings.Contains(out, "framework: scrum") {
 		t.Errorf("second pm init output = %q, want framework: scrum", out)
 	}
-	if got := pm.GetPMConfig(gitmsg.ReadWorkspace(dir)); got.Framework != "scrum" || len(got.Boards) != 1 || got.Boards[0].ID != "team" {
+	if got := pm.GetConfig(gitmsg.ReadWorkspace(dir)); got.Framework != "scrum" || len(got.Boards) != 1 || got.Boards[0].ID != "team" {
 		t.Errorf("config after second init = %+v, want scrum and the board team", got)
 	}
 	if out := mustRunCLI(t, dir, cacheDir, "pm", "init", "--framework", "kanban"); !strings.Contains(out, "framework: kanban") {
 		t.Errorf("pm init --framework kanban output = %q, want framework: kanban", out)
 	}
-	if got := pm.GetPMConfig(gitmsg.ReadWorkspace(dir)); got.Framework != "kanban" || len(got.Boards) != 1 || got.Boards[0].ID != "team" {
+	if got := pm.GetConfig(gitmsg.ReadWorkspace(dir)); got.Framework != "kanban" || len(got.Boards) != 1 || got.Boards[0].ID != "team" {
 		t.Errorf("config after init --framework = %+v, want kanban and the board team", got)
 	}
 }

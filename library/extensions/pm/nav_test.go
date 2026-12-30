@@ -54,7 +54,7 @@ func TestNavRegistration(t *testing.T) {
 	t.Run("UpdatePMNavItems_scrum", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		SavePMConfig(gitmsg.ReadWorkspace(workdir), PMConfig{Framework: "scrum"})
+		SavePMConfig(gitmsg.ReadWorkspace(workdir), Config{Framework: "scrum"})
 
 		r := tuinav.NewNavRegistry()
 		r.Register(tuinav.NavItem{ID: "pm", Label: "PM", Order: 1, Enabled: true})
@@ -73,7 +73,7 @@ func TestNavRegistration(t *testing.T) {
 	t.Run("UpdatePMNavItems_minimal", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		SavePMConfig(gitmsg.ReadWorkspace(workdir), PMConfig{Framework: "minimal"})
+		SavePMConfig(gitmsg.ReadWorkspace(workdir), Config{Framework: "minimal"})
 
 		r := tuinav.NewNavRegistry()
 		r.Register(tuinav.NavItem{ID: "pm", Label: "PM", Order: 1, Enabled: true})

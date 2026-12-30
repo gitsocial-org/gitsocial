@@ -1,7 +1,7 @@
 // site_config.go - push-maintained static-site PM board config artifact.
 //
 // The repo's PM config lives at refs/gitmsg/pm/config as a commit whose message
-// is the PMConfig JSON (see extensions/pm/board.go). The static reader cannot
+// is the pm.Config JSON (see extensions/pm/board.go). The static reader cannot
 // resolve a board from a raw config the way the TUI does, so this resolves the
 // configured board (framework columns or a custom board) at push time and emits
 // it as .gitsocial/site/pm-config.json alongside the other mutable site
@@ -39,7 +39,7 @@ type siteResolvedBoard struct {
 	Sprints         bool             `json:"sprints"`
 }
 
-// resolveSiteBoard derives the board the site shows from a PMConfig through resolve.ResolveBoard, with the features of its framework, minimal for an unknown one.
+// resolveSiteBoard derives the board the site shows from a pm.Config through resolve.ResolveBoard, with the features of its framework, minimal for an unknown one.
 func resolveSiteBoard(cfg sitePMConfig) siteResolvedBoard {
 	resolved := resolve.ResolveBoard(cfg.Framework, cfg.Boards, "")
 	board := siteResolvedBoard{Name: resolved.Name, Columns: append([]resolve.Column{}, resolved.Columns...), DefaultSwimlane: resolved.DefaultSwimlane}
@@ -51,7 +51,7 @@ func resolveSiteBoard(cfg sitePMConfig) siteResolvedBoard {
 	return board
 }
 
-// readSitePMConfig resolves refs/gitmsg/pm/config and parses its PMConfig
+// readSitePMConfig resolves refs/gitmsg/pm/config and parses its pm.Config
 // JSON, reading the commit from the local odb when src is available (nil =
 // bucket-only) and otherwise from the bucket — loose key or, on a sealed
 // bucket, the pack map. Returns ok=false (no error) when the ref is absent,

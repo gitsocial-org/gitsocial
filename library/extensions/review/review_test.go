@@ -587,7 +587,7 @@ func TestMergeOperations(t *testing.T) {
 
 	t.Run("MergePR_requireReview", func(t *testing.T) {
 		dir := initTestRepo(t)
-		if err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{RequireReview: true}); err != nil {
+		if err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), Config{RequireReview: true}); err != nil {
 			t.Fatalf("SaveReviewConfig() failed: %v", err)
 		}
 		git.ExecGit(dir, []string{"checkout", "-b", "feature"})
@@ -846,13 +846,13 @@ func TestForkMerge(t *testing.T) {
 	})
 }
 
-func TestReviewConfig(t *testing.T) {
+func TestConfig(t *testing.T) {
 	t.Parallel()
 
-	t.Run("GetReviewConfig_empty", func(t *testing.T) {
+	t.Run("GetConfig_empty", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		config := GetReviewConfig(gitmsg.ReadWorkspace(dir))
+		config := GetConfig(gitmsg.ReadWorkspace(dir))
 		if config.Version != "" {
 			t.Errorf("Version = %q, want empty", config.Version)
 		}
@@ -867,17 +867,17 @@ func TestReviewConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("SaveAndGetReviewConfig", func(t *testing.T) {
+	t.Run("SaveAndGetConfig", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{
+		err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), Config{
 			Version:       "0.1.0",
 			RequireReview: true,
 		})
 		if err != nil {
 			t.Fatalf("SaveReviewConfig() error = %v", err)
 		}
-		config := GetReviewConfig(gitmsg.ReadWorkspace(dir))
+		config := GetConfig(gitmsg.ReadWorkspace(dir))
 		if config.Version != "0.1.0" {
 			t.Errorf("Version = %q, want 0.1.0", config.Version)
 		}
@@ -892,7 +892,7 @@ func TestReviewConfig(t *testing.T) {
 	t.Run("SaveReviewConfig_defaultVersion", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{})
+		err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), Config{})
 		if err != nil {
 			t.Fatalf("SaveReviewConfig() error = %v", err)
 		}
@@ -901,9 +901,9 @@ func TestReviewConfig(t *testing.T) {
 	t.Run("SaveReviewConfig_update", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{Version: "0.1.0"})
-		SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{Version: "0.2.0"})
-		config := GetReviewConfig(gitmsg.ReadWorkspace(dir))
+		SaveReviewConfig(gitmsg.ReadWorkspace(dir), Config{Version: "0.1.0"})
+		SaveReviewConfig(gitmsg.ReadWorkspace(dir), Config{Version: "0.2.0"})
+		config := GetConfig(gitmsg.ReadWorkspace(dir))
 		if config.Version != "0.2.0" {
 			t.Errorf("Version = %q, want 0.2.0", config.Version)
 		}
@@ -923,7 +923,7 @@ func TestReviewConfig(t *testing.T) {
 	t.Run("AddFork", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{Version: "0.1.0"})
+		SaveReviewConfig(gitmsg.ReadWorkspace(dir), Config{Version: "0.1.0"})
 		if err := gitmsg.AddFork(dir, "https://github.com/fork/repo"); err != nil {
 			t.Fatalf("AddFork() error = %v", err)
 		}
@@ -936,7 +936,7 @@ func TestReviewConfig(t *testing.T) {
 	t.Run("AddFork_duplicate", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{Version: "0.1.0"})
+		SaveReviewConfig(gitmsg.ReadWorkspace(dir), Config{Version: "0.1.0"})
 		gitmsg.AddFork(dir, "https://github.com/fork/repo")
 		gitmsg.AddFork(dir, "https://github.com/fork/repo")
 		forks := gitmsg.ReadWorkspace(dir).Forks
@@ -948,7 +948,7 @@ func TestReviewConfig(t *testing.T) {
 	t.Run("RemoveFork", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{Version: "0.1.0"})
+		SaveReviewConfig(gitmsg.ReadWorkspace(dir), Config{Version: "0.1.0"})
 		gitmsg.AddFork(dir, "https://github.com/fork1/repo")
 		gitmsg.AddFork(dir, "https://github.com/fork2/repo")
 		if err := gitmsg.RemoveFork(dir, "https://github.com/fork1/repo"); err != nil {
@@ -964,20 +964,20 @@ func TestReviewConfig(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		os.RemoveAll(filepath.Join(dir, ".git", "objects"))
-		err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{Version: "0.1.0"})
+		err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), Config{Version: "0.1.0"})
 		if err == nil {
 			t.Error("should fail with corrupted git repo")
 		}
 	})
 }
 
-// TestGetReviewConfig_stringTrue checks that the string "true" of an older config turns the gate on.
-func TestGetReviewConfig_stringTrue(t *testing.T) {
+// TestGetConfig_stringTrue checks that the string "true" of an older config turns the gate on.
+func TestGetConfig_stringTrue(t *testing.T) {
 	dir := initTestRepo(t)
 	if err := gitmsg.WriteExtConfig(dir, "review", map[string]interface{}{"version": "0.1.0", "require-review": "true"}); err != nil {
 		t.Fatalf("WriteExtConfig() error = %v", err)
 	}
-	if !GetReviewConfig(gitmsg.ReadWorkspace(dir)).RequireReview {
+	if !GetConfig(gitmsg.ReadWorkspace(dir)).RequireReview {
 		t.Error("RequireReview = false, want true for the string \"true\"")
 	}
 }
@@ -987,7 +987,7 @@ func requireReviewPR(t *testing.T, reviewers []string) (string, string) {
 	t.Helper()
 	setupTestDB(t)
 	dir := initTestRepo(t)
-	if err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{RequireReview: true}); err != nil {
+	if err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), Config{RequireReview: true}); err != nil {
 		t.Fatalf("SaveReviewConfig() failed: %v", err)
 	}
 	git.ExecGit(dir, []string{"checkout", "-b", "feature"})
