@@ -77,6 +77,11 @@ const clicks = [{ button: 0 }, { button: 0, metaKey: true }, { button: 0, ctrlKe
 });
 eq(clicks, [[true, "#file:docs/B.md@trunk"]].concat(Array(5).fill([false, "#/"])), "page-URL link routes in-app on a plain click");
 
+const atCommit = findTag(GS.renderMarkdown("[b](B.md) [sec](B.md#The-Rules)\n\n<a href=\"../C.md\">raw</a>\n", { branch: "trunk", dir: "docs", ctx: pageCtx, commit: "abcdef123456" }), "a");
+eq(atCommit.map((a) => [href(a), a.getAttribute("data-route")]),
+  [["#file:docs/B.md@trunk:abcdef123456", null], ["#file:docs/B.md@trunk:abcdef123456:the-rules", null], ["#file:C.md@trunk:abcdef123456", null]],
+  "a relative link of a file at a commit keeps the commit and has no page URL");
+
 console.log("=== heading ids and in-page anchors ===");
 const heads = GS.renderMarkdown("# The Rules!\n\n## The Rules!\n\n[jump](#the-rules)\n");
 eq([findTag(heads, "h1")[0].getAttribute("id"), findTag(heads, "h2")[0].getAttribute("id")], ["md-the-rules", "md-the-rules-1"], "a repeated heading slug is suffixed");
@@ -90,6 +95,9 @@ eq(pushed, ["#file:documentation/GUIDE.md@trunk:the-rules"], "an in-page anchor 
 global.location.hash = "#/";
 fire(findTag(heads, "a")[0], "click");
 eq(pushed[1], "#the-rules", "off a file route the plain fragment is pushed");
+global.location.hash = "#file:documentation/GUIDE.md@trunk:abcdef123456:other";
+fire(findTag(GS.renderMarkdown("# The Rules!\n\n[jump](#the-rules)\n", { branch: "trunk", dir: "documentation", ctx: null, commit: "abcdef123456" }), "a")[0], "click");
+eq(pushed[2], "#file:documentation/GUIDE.md@trunk:abcdef123456:the-rules", "an in-page anchor of a file at a commit keeps the commit");
 
 console.log("=== admonitions ===");
 const adm = GS.renderMarkdown(":::note\nBe **careful** with [the docs](https://example.com/d) and `x`.\n:::\n");

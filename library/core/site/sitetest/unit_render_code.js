@@ -366,6 +366,75 @@ async function main() {
   const fbChip = findClass(GS.feedbackCard({ commit: { hash: sha("e1"), short: sha("e1").slice(0, 12), authorTime: 1750000000 }, header: { file: "README.md", "new-line": "2" }, content: "A note", author: "Ada" }, false, { head: "#branch:trunk", base: "#branch:trunk" }), "chip").find((c) => c.tagName === "A");
   eq(fbChip ? linkOf(fbChip) : null, ["#file:README.md@trunk:L2", null], "file chip carries its page URL");
 
+  console.log("=== a file route names a commit after its branch ===");
+  const full = sha("c3"), at = full.slice(0, 12);
+  eq([GS.fileRef("a/b.md", "dev", null, null, full), GS.fileRef("a/b.md", "dev", 3, null, full), GS.fileRef("a/b.md", "dev", 3, 9, full), GS.fileRef("a/b.md", "dev", 3), GS.fileRef("a/b.md", "dev")],
+    ["#file:a/b.md@dev:" + full, "#file:a/b.md@dev:" + full + ":L3", "#file:a/b.md@dev:" + full + ":L3-9", "#file:a/b.md@dev:L3", "#file:a/b.md@dev"], "fileRef writes the commit as given, before the lines");
+  const place = (rest) => Object.assign({ type: "file", path: "a/b.md", branch: "dev", line: null, lineEnd: null }, rest);
+  const routeForms = [["", {}], [":" + at, { commit: at }], [":" + at + ":L3", { line: 3, commit: at }], [":" + at + ":L3-9", { line: 3, lineEnd: 9, commit: at }], [":" + at + ":the-rules", { commit: at, anchor: "the-rules" }],
+    [":" + full, { commit: full }], [":abcdef1", { commit: "abcdef1" }], [":L3-9", { line: 3, lineEnd: 9 }], [":the-rules", { anchor: "the-rules" }], [":abcdef", { anchor: "abcdef" }], [":ABCDEF1", { anchor: "ABCDEF1" }]];
+  eq(routeForms.map(([suffix]) => GS.parseRoute("#file:a/b.md@dev" + suffix)), routeForms.map(([, rest]) => place(rest)), "parseRoute reads a commit, a commit and lines, a commit and a heading, lines, a heading, and none");
+  eq([[null, null, full], [3, null, full], [3, 9, full], [3, 9, at], [3, 9]].map(([line, end, commit]) => { const r = GS.parseRoute(GS.fileRef("a/b.md", "dev", line, end, commit)); return [r.path, r.branch, r.line, r.lineEnd, r.commit]; }),
+    [["a/b.md", "dev", null, null, full], ["a/b.md", "dev", 3, null, full], ["a/b.md", "dev", 3, 9, full], ["a/b.md", "dev", 3, 9, at], ["a/b.md", "dev", 3, 9, undefined]], "each form that fileRef writes reads back");
+  eq([GS.filePageHref(pctx, "README.md", "trunk"), GS.filePageHref(pctx, "README.md", "trunk", at)], ["http://seeded/f/README.html", null], "a file at a commit has no page URL");
+
+  console.log("=== the file view at a commit ===");
+  put("ba", "blob", "# deadbeef\n\n[code](main.go) [part](docs/deep.txt#One) [jump](#deadbeef)\n");
+  put("a3", "tree", treeBody([{ mode: "40000", name: "docs", sha: sha("a9") }, { mode: "100644", name: "GUIDE.md", sha: sha("ba") }, { mode: "100644", name: "gone.txt", sha: sha("b5") }, { mode: "120000", name: "link", sha: sha("b7") }, { mode: "100644", name: "main.go", sha: sha("b1") }]));
+  put("a4", "tree", treeBody([{ mode: "40000", name: "docs", sha: sha("a9") }, { mode: "100644", name: "GUIDE.md", sha: sha("ba") }, { mode: "100644", name: "main.go", sha: sha("b2") }, { mode: "100644", name: "new.txt", sha: sha("b4") }]));
+  put("c3", "commit", "tree " + sha("a3") + "\nauthor Ada <ada@example.com> 1750000300 +0000\n\nOld files\n");
+  put("c4", "commit", "tree " + sha("a4") + "\nparent " + sha("c3") + "\nauthor Ada <ada@example.com> 1750000400 +0000\n\nNew files\n");
+  const workRefs = { "refs/heads/work": sha("c4"), "refs/tags/v2": sha("c4"), "refs/tags/v1": sha("c3") };
+  const workPages = { branch: "work", keys: { "main.go": "f/main.html", "GUIDE.md": "f/GUIDE.html" } };
+  const wctx = { base: "http://seeded/", refMode: "etag", objects: ctx.objects, refMisses: new Set(), treeExpanded: new Set(), walks: {}, packs: ctx.packs, filePages: workPages, filePagesLoad: Promise.resolve(workPages),
+    head: Promise.resolve({ branch: "refs/heads/work", sha: sha("c4") }), manifest: Promise.resolve(workRefs) };
+  require("../assets/gs-app.js");
+  const scrolled = [];
+  const byId = document.getElementById;
+  document.getElementById = (id) => { if (/^md-/.test(id)) scrolled.push(id); return byId(id); };
+  // open routes a hash through the app and returns the view.
+  const open = async (hash) => { scrolled.length = 0; global.location.hash = hash; await GS.route(wctx, hash); await tick(20); return global.__shim.viewNode; };
+  const hrefs = (nodes) => nodes.map((n) => n.getAttribute("href"));
+  const old = await open("#file:main.go@work:" + at + ":L3");
+  ok(textOf(old).includes("package old") && !textOf(old).includes("package new"), "a file shows its content at the commit, not at the branch tip", textOf(old).slice(0, 60));
+  eq(findClass(old, "breadcrumb").map((b) => [textOf(b), hrefs(findTag(b, "a")), findClass(b, "hash").map((a) => a.tagName)]), [["work @ " + at + " / main.go", ["#file:@work:" + at, "#commit:" + at + "@work", "#file:main.go@work:" + at], ["A"]]], "the breadcrumb names the commit after the branch, links its page, and keeps it in each segment");
+  const lineNumbers = findClass(old, "ln");
+  eq([lineNumbers.length ? lineNumbers[6].getAttribute("href") : "", findClass(old, "hl").length], ["#file:main.go@work:" + at + ":L7", 1], "a line number keeps the commit, and the line of the route is marked");
+  if (lineNumbers.length) { fire(lineNumbers[6], "click"); fire(lineNumbers[9], "click", { shiftKey: true }); }
+  eq(global.location.hash, "#file:main.go@work:" + at + ":L7-10", "a shift-click range keeps the commit");
+  eq(findClass(await open("#file:main.go@work:" + full), "breadcrumb").map((b) => [textOf(b), hrefs(findTag(b, "a"))]), [["work @ " + at + " / main.go", ["#file:@work:" + full, "#commit:" + full + "@work", "#file:main.go@work:" + full]]], "a route with a full hash shows 12 characters and keeps the full hash in its links");
+  await open("#file:main.go@work:" + at);
+  const workSlot = document.getElementById("nav-tree-slot");
+  const rowText = (r) => textOf(r).replace(/[^\w./ -]/g, "").trim();
+  eq([findClass(workSlot, "tree-row").map(rowText), hrefs(findClass(workSlot, "tree-row").filter((r) => r.tagName === "A")), hrefs(findClass(workSlot, "tree-name"))],
+    [["docs", "gone.txt", "GUIDE.md", "link", "main.go"], ["gone.txt", "GUIDE.md", "link", "main.go"].map((p) => "#file:" + p + "@work:" + at), ["#file:docs@work:" + at]], "the sidebar tree is the tree of the commit, and each row keeps the commit");
+  ok(textOf(await open("#file:gone.txt@work:" + at)).includes("leaf text"), "a path that the branch tip lost opens at the commit");
+  eq(textOf(await open("#file:gone.txt@work")), "Path not found: gone.txt", "the same path with no commit is not at the branch tip");
+  const dir = await open("#file:docs@work:" + at);
+  eq([hrefs(findClass(dir, "tree-row").filter((r) => r.tagName === "A")), hrefs(findClass(dir, "tree-name"))], [["#file:docs/deep.txt@work:" + at], ["#file:docs/nested@work:" + at]], "the rows of a directory view keep the commit");
+  fire(findClass(dir, "tree-dir")[0], "keydown", { key: "Enter" });
+  eq(global.location.hash, "#file:docs/nested@work:" + at, "a directory row opens its directory at the commit");
+  if (dir._children[0].__tree) await dir._children[0].__tree.setFilter("leaf");
+  eq(hrefs(findClass(dir, "tree-row").filter((r) => r.tagName === "A")), ["#file:docs/nested/leaf.md@work:" + at], "a match of the tree search keeps the commit");
+  eq(findClass(await open("#file:link@work:" + at), "breadcrumb").map(textOf), ["work @ " + at + " / link"], "a labeled object names the commit in its breadcrumb");
+  const guide = await open("#file:GUIDE.md@work:" + at);
+  eq(hrefs(findTag(findClass(guide, "markdown")[0], "a")), ["#file:main.go@work:" + at, "#file:docs/deep.txt@work:" + at + ":one", "#deadbeef"], "a relative link of a markdown file at a commit keeps the commit");
+  eq(scrolled, [], "a commit is not a heading to scroll to");
+  await open("#file:GUIDE.md@work:" + at + ":deadbeef");
+  eq(scrolled[0], "md-deadbeef", "a heading after the commit is scrolled to");
+  eq([textOf(await open("#file:main.go@work:abcdef123456:L3")), workSlot.childNodes.length], ["Commit not found: abcdef123456", 0], "a commit with a line that names no object says so, with no sidebar tree");
+
+  console.log("=== a hex suffix that names no commit is a heading ===");
+  const pushedURLs = [];
+  global.history = { pushState: (_s, _t, url) => pushedURLs.push(url) };
+  const heading = await open("#file:GUIDE.md@work:deadbeef");
+  eq([findClass(heading, "breadcrumb").map(textOf), scrolled[0], hrefs(findClass(workSlot, "tree-row")).filter(Boolean)], [["work / GUIDE.md"], "md-deadbeef", ["#file:docs/deep.txt@work", "http://seeded/f/GUIDE.html", "http://seeded/f/main.html", "#file:new.txt@work"]], "the file and the sidebar tree are at the branch tip, and the app scrolls to the heading");
+  fire(findTag(findClass(heading, "markdown")[0], "a").find((a) => a.getAttribute("href") === "#deadbeef"), "click");
+  eq(pushedURLs, ["#file:GUIDE.md@work:deadbeef"], "an anchor of that view does not take the heading as a commit");
+  for (const [hash, what] of [[sha("ee"), "no object"], [sha("b1"), "an object that is no commit"]])
+    eq([textOf(await open("#file:GUIDE.md@work:" + hash)), scrolled.length], ["Commit not found: " + hash, 0], "a full hash that names " + what + " says so and does not show the branch tip");
+  document.getElementById = byId;
+
   console.log("\n" + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
 }

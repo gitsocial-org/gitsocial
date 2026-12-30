@@ -727,6 +727,18 @@ async function main() {
       withMeta("/", () => UP.syncURL(base));
       ok("file line range keeps the hash", win.href() === base + "index.html#file:docs/A.md@main:L3-9" && UP.routeAnchor("file:docs/A.md@main:L3-9") === "", "href=" + win.href());
     }
+    {
+      const AT = ["file:docs/A.md@main:abcdef123456", "file:docs/A.md@main:abcdef1:L3-9", "file:docs/A.md@main:abcdef123456:lists"];
+      const reflected = AT.map((route) => {
+        const win = mkBrowser(base + "index.html#" + route);
+        global.window.__gsFilePages = FILE_PAGES;
+        UP._resetSync();
+        withMeta("/", () => UP.syncURL(base));
+        return win.href();
+      });
+      ok("a file route with a commit has no page URL and keeps the hash", AT.every((route) => UP.pageURLForHash(base, route) === null) && JSON.stringify(reflected) === JSON.stringify(AT.map((route) => base + "index.html#" + route)), JSON.stringify(reflected));
+      ok("the page entry reads no hex suffix as a heading anchor", AT.every((route) => UP.routeAnchor(route) === "") && UP.routeAnchor("file:docs/A.md@main:abcdef") === "#md-abcdef", JSON.stringify(AT.map((route) => UP.routeAnchor(route))));
+    }
   }
   global.window = savedWindow; global.history = savedHistory; global.location = savedLocation;
 

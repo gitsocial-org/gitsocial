@@ -6,7 +6,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
 (function () {
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
-  const { COMMIT_VIEW, LIST_EMPTY, deriveBase, ownBase, findForkPull, findRefItem, repoTitle, loadExtItemsAll, loadExtItemsWindow, laneType, newestFirst, hydrateItems, loadForkPulls, loadInteractionCounts, loadFilePages, countsFor, manifestFor, loadSiteCustomization, HEX_RE, siteFaviconHref, loadTimelineWindow, completeTimeline, mdSlug, newContext, objectStore, parseRoute, readRefMode, routeTitle, PR_STATES, analyticsView, autoScrollListView, boardView, branchLogView, branchesView, commitsView, compareView, highlightsSettled, loadAvatarManifest, setAvatarKeys, loadMarkChecks, setSiteChecks, setGrammarBase, setRefContext, graphView, codeView, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, issuesBody, milestonesBody, sprintsBody, itemDetail, listDetailView, listsView, memoCard, pagedListView, prCard, releaseCard, renderList, revokeObjectUrls, searchIconEl, searchView, spinner, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, applyIssuesView, beginPlace, placeRows, showPlace, keepPlace, wirePlace, notifyPanel, notifyState, notifyStorage, readNotifyEmail, loadNotifyItems, notifyRun, pickNotifyItems, notifyMessages, showNotifications } = NS;
+  const { COMMIT_VIEW, LIST_EMPTY, deriveBase, ownBase, findForkPull, findRefItem, repoTitle, loadExtItemsAll, loadExtItemsWindow, laneType, newestFirst, hydrateItems, loadForkPulls, loadInteractionCounts, loadFilePages, countsFor, manifestFor, loadSiteCustomization, HEX_RE, siteFaviconHref, loadTimelineWindow, completeTimeline, mdSlug, newContext, objectStore, parseRoute, readRefMode, routeTitle, PR_STATES, analyticsView, autoScrollListView, boardView, branchLogView, branchesView, commitsView, compareView, highlightsSettled, loadAvatarManifest, setAvatarKeys, loadMarkChecks, setSiteChecks, setGrammarBase, setRefContext, graphView, codeView, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, issuesBody, milestonesBody, sprintsBody, itemDetail, listDetailView, listsView, memoCard, pagedListView, prCard, releaseCard, renderList, revokeObjectUrls, searchIconEl, searchView, spinner, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, resolveFileRoute, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, applyIssuesView, beginPlace, placeRows, showPlace, keepPlace, wirePlace, notifyPanel, notifyState, notifyStorage, readNotifyEmail, loadNotifyItems, notifyRun, pickNotifyItems, notifyMessages, showNotifications } = NS;
 
   // pendingTreeFocus defers focusing the file-tree search until after a Code
   // route renders (when the magnifier is clicked from a non-code view).
@@ -160,6 +160,8 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
     beginPlace(ctx.base, r.type === "index" ? r.tab : "", again || restoresPlace(click, myGen === 1, kind), myGen === 1);
     const placeShown = () => { if (myGen === routeGen) showPlace(); };
     let subject = "";
+    // shown is the route the view and the sidebar tree render, a file route with its commit resolved.
+    let shown = r;
     // An adopted served page stays as the view until the route's data replaces it.
     const adopted = !!(entry && entry.adopted);
     if (!adopted && !again) setView([el("div", { class: "loading" }, [spinner()])]);
@@ -324,8 +326,9 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
       } else if (r.type === "code") {
         setView(await codeView(ctx));
       } else if (r.type === "file") {
-        setView(await treeOrBlob(ctx, r.path, r.branch, r.line, r.lineEnd));
-        if (r.anchor) scrollToAnchor(r.anchor, 10);
+        shown = await resolveFileRoute(ctx, r);
+        setView(await treeOrBlob(ctx, shown.path, shown.branch, shown.line, shown.lineEnd, shown.commit, shown.sha));
+        if (shown.anchor) scrollToAnchor(shown.anchor, 10);
       } else {
         setView([el("div", { class: "empty" }, ["Not found."])]);
       }
@@ -355,7 +358,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
     // Record this hash as the "came from" for the NEXT navigation's back link.
     // Detail routes are excluded so back never bounces detail→detail.
     // Content is rendered (cache warmed); reflect the code-context sidebar tree.
-    await updateCodeSidebar(ctx, r);
+    await updateCodeSidebar(ctx, shown);
     // Honor a deferred magnifier focus once the Code tree (and its search) exist.
     if (pendingTreeFocus && r.type === "code") { pendingTreeFocus = false; focusTreeSearch(); }
   }

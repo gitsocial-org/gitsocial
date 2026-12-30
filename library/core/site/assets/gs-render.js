@@ -1551,9 +1551,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   }
 
   // fileLinkAttrs returns the link attributes of a file: its page URL with the file route in data-route when it has a page, else the file route.
-  function fileLinkAttrs(ctx, path, branch) {
-    const route = fileRef(path, branch);
-    const page = filePageHref(ctx, path, branch);
+  function fileLinkAttrs(ctx, path, branch, commit) {
+    const route = fileRef(path, branch, null, null, commit);
+    const page = filePageHref(ctx, path, branch, commit);
     return page ? { href: page, "data-route": route } : { href: route };
   }
 
@@ -1678,12 +1678,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     if (!path) return null;
     const slug = frag ? mdSlug(frag) : "";
     const joined = joinPath(mdctx.dir || "", decodePart(path));
-    return { path: joined, slug, route: fileRef(joined, mdctx.branch) + (slug ? ":" + slug : "") };
+    return { path: joined, slug, route: fileRef(joined, mdctx.branch, null, null, mdctx.commit) + (slug ? ":" + slug : "") };
   }
 
   // targetPageHref returns the page URL of a relative target, a section as #md-<slug>, or null when it has no page.
   function targetPageHref(t, mdctx) {
-    const page = filePageHref(mdctx.ctx, t.path, mdctx.branch);
+    const page = filePageHref(mdctx.ctx, t.path, mdctx.branch, mdctx.commit);
     return page ? page + (t.slug ? "#md-" + t.slug : "") : null;
   }
 
@@ -1985,14 +1985,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     }
   }
 
-  // renderMarkdown builds a sanitized DOM subtree from markdown; mdctx carries { ctx, branch, dir, tip }.
+  // renderMarkdown builds a sanitized DOM subtree from markdown; mdctx carries { ctx, branch, dir, tip, commit }.
   function renderMarkdown(text, mdctx) {
     mdctx = mdctx || {};
     if (!mdctx.slugs) mdctx.slugs = new Set();
     const root = el("div", { class: "markdown" }, []);
     renderBlocksInto(root, parseMarkdown(text), mdctx);
     if (mdctx.ctx) resolveImages(root, mdctx.ctx, mdctx.tip);
-    wireInPageAnchors(root);
+    wireInPageAnchors(root, mdctx.commit);
     wireRouteLinks(root);
     return root;
   }
@@ -2009,8 +2009,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     });
   }
 
-  // wireInPageAnchors scrolls plain #fragment links to their md- heading and pushes a shareable URL.
-  function wireInPageAnchors(root) {
+  // wireInPageAnchors scrolls plain #fragment links to their md- heading and pushes a shareable URL, at the commit of the file when it has one.
+  function wireInPageAnchors(root, commit) {
     if (!root.querySelectorAll) return;
     for (const a of Array.from(root.querySelectorAll('a[href^="#"]'))) {
       const frag = (a.getAttribute("href") || "").slice(1);
@@ -2021,7 +2021,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
         const slug = mdSlug(frag);
         if (typeof history !== "undefined" && history.pushState && typeof location !== "undefined") {
           const cur = parseRoute(location.hash);
-          const target = cur.type === "file" ? fileRef(cur.path, cur.branch) + ":" + slug : "#" + frag;
+          const target = cur.type === "file" ? fileRef(cur.path, cur.branch, null, null, commit) + ":" + slug : "#" + frag;
           history.pushState(null, "", target);
         }
         const t = document.getElementById("md-" + slug);
@@ -2091,17 +2091,18 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return { modes, pane };
   }
 
-  // breadcrumb renders a path as the root plus one link per segment; a segment with a page links it.
-  function breadcrumb(path, branch, ctx) {
+  // breadcrumb renders a path as the root, the commit when it has one, and one link per segment; a segment with a page links it.
+  function breadcrumb(path, branch, ctx, commit) {
     const row = el("div", { class: "breadcrumb mono" }, []);
-    const rootA = el("a", { href: fileRef("", branch) }, [branch || "root"]);
+    const rootA = el("a", { href: fileRef("", branch, null, null, commit) }, [branch || "root"]);
     row.append(rootA);
+    if (commit) row.append(" @ ", el("a", { class: "hash", href: commitRef(commit, branch) }, [commit.slice(0, 12)]));
     const parts = (path || "").split("/").filter(Boolean);
     let acc = "";
     for (const part of parts) {
       acc = acc ? acc + "/" + part : part;
       row.append(document.createTextNode(" / "));
-      row.append(el("a", fileLinkAttrs(ctx, acc, branch), [part]));
+      row.append(el("a", fileLinkAttrs(ctx, acc, branch, commit), [part]));
     }
     wireRouteLinks(row);
     return row;
@@ -2153,8 +2154,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return el("span", { class: "tree-chevron" + (open ? " open" : "") }, [open ? "▾" : "▸"]);
   }
 
-  // mountTree renders a lazily-expanding directory tree into listNode; returns { expanded, rerender, setFilter, buildIndex }.
-  function mountTree(ctx, listNode, rootEntries, rootPath, branch, opts) {
+  // mountTree renders a lazily-expanding directory tree into listNode, each link at the commit when one is given; returns { expanded, rerender, setFilter, buildIndex }.
+  function mountTree(ctx, listNode, rootEntries, rootPath, branch, opts, commit) {
     opts = opts || {};
     const expanded = opts.expanded || new Set();
     const activePath = opts.activePath || "";
@@ -2169,7 +2170,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     // fileRow is a navigating anchor row (Enter activates natively).
     function fileRow(entry, childPath, depth) {
       const cls = "tree-row" + (childPath === activePath ? " tree-active" : "");
-      return el("a", { class: cls, ...fileLinkAttrs(ctx, childPath, branch) }, [
+      return el("a", { class: cls, ...fileLinkAttrs(ctx, childPath, branch, commit) }, [
         indent(depth), el("span", { class: "tree-chevron-spacer" }, []),
         treeIcon(entry), el("span", { class: "mono", title: entry.name }, [entry.name]),
       ]);
@@ -2182,7 +2183,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       const row = el("div", { class: dirCls, role: "button", tabindex: "0", "aria-expanded": "false" }, []);
       const node = el("div", { class: "tree-node" }, [row, childrenEl]);
       let open = false;
-      const navigate = () => { if (typeof location !== "undefined") location.hash = fileRef(childPath, branch); };
+      const navigate = () => { if (typeof location !== "undefined") location.hash = fileRef(childPath, branch, null, null, commit); };
       const paint = () => {
         const chevBtn = el("span", {
           class: "tree-chevron-btn", role: "button", tabindex: "-1",
@@ -2192,7 +2193,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
           ev.preventDefault(); if (ev.stopPropagation) ev.stopPropagation();
           open ? closeDir() : openDir();
         });
-        const nameA = el("a", { class: "mono tree-name", href: fileRef(childPath, branch), title: entry.name, tabindex: "-1" }, [entry.name]);
+        const nameA = el("a", { class: "mono tree-name", href: fileRef(childPath, branch, null, null, commit), title: entry.name, tabindex: "-1" }, [entry.name]);
         nameA.addEventListener("click", (ev) => {
           if (ev.metaKey || ev.ctrlKey || ev.shiftKey || (ev.button && ev.button !== 0)) return;
           ev.preventDefault(); if (ev.stopPropagation) ev.stopPropagation();
@@ -2299,7 +2300,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
             await renderFiltered(childrenEl, kids, childPath, depth + 1, f);
           }
         } else {
-          container.append(el("a", { class: "tree-row", ...fileLinkAttrs(ctx, childPath, branch) }, [
+          container.append(el("a", { class: "tree-row", ...fileLinkAttrs(ctx, childPath, branch, commit) }, [
             indent(depth), el("span", { class: "tree-chevron-spacer" }, []), treeIcon(e), nameSpan,
           ]));
         }
@@ -2352,12 +2353,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   }
 
   // treeView renders a breadcrumb and search input above the interactive tree rooted at path.
-  function treeView(ctx, entries, path, branch) {
+  function treeView(ctx, entries, path, branch, commit) {
     const wrap = el("div", { class: "detail" }, []);
-    wrap.append(breadcrumb(path, branch, ctx));
+    wrap.append(breadcrumb(path, branch, ctx, commit));
     const listNode = el("div", { class: "tree-list" }, []);
     if (!entries.length) { listNode.append(el("div", { class: "empty" }, ["Empty directory."])); wrap.append(listNode); return [wrap]; }
-    const ctrl = mountTree(ctx, listNode, entries, path, branch, { expanded: ctx.treeExpanded });
+    const ctrl = mountTree(ctx, listNode, entries, path, branch, { expanded: ctx.treeExpanded }, commit);
     wrap.__tree = ctrl;
     const input = el("input", { class: "tree-search mono", type: "text", placeholder: "Search files…", "aria-label": "Search files", spellcheck: "false" }, []);
     lastTreeSearch = input;
@@ -2383,7 +2384,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   let blobAnchor = null;
 
   // rawBlobPane builds the line-numbered blob body with lazy highlighting; returns { code, firstHl }.
-  function rawBlobPane(textStr, path, branch, line, lineEnd) {
+  function rawBlobPane(textStr, path, branch, line, lineEnd, commit) {
     const from = line || 0, to = lineEnd || line || 0;
     const lang = langForPath(path);
     blobAnchor = line || null;
@@ -2397,13 +2398,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
         const n = idx + 1;
         const hl = n >= from && n <= to && from > 0;
         const row = el("div", { class: "blob-row" + (hl ? " hl" : "") }, []);
-        const num = el("a", { class: "ln mono", href: fileRef(path, branch, n) }, [String(n)]);
+        const num = el("a", { class: "ln mono", href: fileRef(path, branch, n, null, commit) }, [String(n)]);
         num.addEventListener("click", (ev) => {
           ev.preventDefault();
           let lo = n, hi = n;
           if (ev.shiftKey && blobAnchor) { lo = Math.min(blobAnchor, n); hi = Math.max(blobAnchor, n); }
           else blobAnchor = n;
-          location.hash = fileRef(path, branch, lo, hi === lo ? null : hi);
+          location.hash = fileRef(path, branch, lo, hi === lo ? null : hi, commit);
         });
         row.append(num);
         row.append(appendSegments(el("span", { class: "lc mono" }, []), segs));
@@ -2417,18 +2418,18 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   }
 
   // blobLabelView renders an object the blob view labels instead of rendering: the breadcrumb, then one naming line.
-  function blobLabelView(path, branch, label, title) {
+  function blobLabelView(path, branch, label, title, commit) {
     const line = el("div", { class: "empty" }, [label]);
     if (title) line.setAttribute("title", title);
-    return [el("div", { class: "detail" }, [el("div", { class: "blob-head" }, [breadcrumb(path, branch)]), line])];
+    return [el("div", { class: "detail" }, [el("div", { class: "blob-head" }, [breadcrumb(path, branch, null, commit)]), line])];
   }
 
   // blobView renders a file: images and videos inline before the binary sniff, else text with a Raw toggle for markdown.
-  function blobView(bytes, path, branch, line, lineEnd, ctx, tip) {
-    if (isLFSPointer(bytes)) return blobLabelView(path, branch, "Git LFS pointer");
+  function blobView(bytes, path, branch, line, lineEnd, ctx, tip, commit) {
+    if (isLFSPointer(bytes)) return blobLabelView(path, branch, "Git LFS pointer", "", commit);
     const wrap = el("div", { class: "detail" }, []);
     const blobMeta = el("div", { class: "meta blob-meta" }, [humanSize(bytes.length)]);
-    const head = el("div", { class: "blob-head" }, [breadcrumb(path, branch, ctx), blobMeta]);
+    const head = el("div", { class: "blob-head" }, [breadcrumb(path, branch, ctx, commit), blobMeta]);
     wrap.append(head);
     if (imageExt(path)) {
       const u = bytesObjectUrl(bytes, path);
@@ -2456,7 +2457,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const textStr = new TextDecoder().decode(slice);
     if (truncated) wrap.append(el("div", { class: "notice" }, ["Large file truncated to the first " + humanSize(BLOB_CAP) + "."]));
     const renderRaw = () => {
-      const raw = rawBlobPane(textStr, path, branch, line, lineEnd);
+      const raw = rawBlobPane(textStr, path, branch, line, lineEnd, commit);
       if (raw.firstHl) setTimeout(() => raw.firstHl.scrollIntoView({ block: "center" }), 0);
       return wrapFullscreen(raw.code, textStr);
     };
@@ -2466,7 +2467,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       const prose = isMDXPath(path) ? stripMDX(stripped) : stripped;
       const pane = el("div", {}, []);
       const btn = rawToggle(
-        () => pane.replaceChildren(renderMarkdown(prose, { ctx, branch, dir, tip })),
+        () => pane.replaceChildren(renderMarkdown(prose, { ctx, branch, dir, tip, commit })),
         () => pane.replaceChildren(renderRaw()),
         !!line);
       head.append(el("div", { class: "view-modes" }, [btn]));
@@ -4752,22 +4753,31 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return [wrap];
   }
 
-  // treeOrBlob resolves a path on a branch and renders a directory or file.
-  async function treeOrBlob(ctx, path, branch, line, lineEnd) {
+  // resolveFileRoute returns a file route with the full sha of its commit; a short commit alone that names no commit object is the heading anchor of the file on the branch.
+  async function resolveFileRoute(ctx, r) {
+    if (!r.commit) return r;
+    const sha = await resolveCommitRouteSha(ctx, r.commit, r.branch);
+    const obj = sha ? await getObject(ctx, sha) : null;
+    if (obj && obj.type === "commit") return Object.assign({}, r, { sha });
+    return r.line || r.anchor || r.commit.length === 40 ? r : Object.assign({}, r, { commit: "", anchor: r.commit });
+  }
+
+  // treeOrBlob resolves a path on a branch, or in the commit of the route with its full sha, and renders a directory or file.
+  async function treeOrBlob(ctx, path, branch, line, lineEnd, commit, sha) {
     const pagesReady = loadFilePages(ctx);
-    const tip = await refTip(ctx, "refs/heads/" + branch);
-    if (!tip) return [el("div", { class: "err" }, ["Branch not found: " + branch])];
+    const tip = commit ? sha : await refTip(ctx, "refs/heads/" + branch);
+    if (!tip) return [el("div", { class: "err" }, [commit ? "Commit not found: " + commit : "Branch not found: " + branch])];
     const node = await resolvePath(ctx, tip, path);
     if (!node) return [el("div", { class: "err" }, ["Path not found: " + path])];
     if (node.type === "tree") {
       const [entries] = await Promise.all([getTree(ctx, node.sha), pagesReady]);
-      return treeView(ctx, entries || [], path, branch);
+      return treeView(ctx, entries || [], path, branch, commit);
     }
-    if (node.type === "commit") return blobLabelView(path, branch, "Submodule at " + node.sha.slice(0, 12), node.sha);
+    if (node.type === "commit") return blobLabelView(path, branch, "Submodule at " + node.sha.slice(0, 12), node.sha, commit);
     if (node.mode === "120000") {
       const target = await getContentObject(ctx, node.sha);
       if (!target) return [el("div", { class: "err" }, ["Object not found."])];
-      return blobLabelView(path, branch, "Symlink to " + new TextDecoder().decode(target.body).trim());
+      return blobLabelView(path, branch, "Symlink to " + new TextDecoder().decode(target.body).trim(), "", commit);
     }
     // A file view awaits the tokenizer, bounded, so the pane renders highlighted the first time.
     const prismReady = langForPath(path) ? ensurePrism() : null;
@@ -4775,7 +4785,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     if (!obj) return [el("div", { class: "err" }, ["Object not found."])];
     if (prismReady) await withPrismDeadline(prismReady);
     await pagesReady;
-    return blobView(obj.body, path, branch, line, lineEnd, ctx, tip);
+    return blobView(obj.body, path, branch, line, lineEnd, ctx, tip, commit);
   }
 
   // codeView renders the root tree of the default branch.
@@ -4937,17 +4947,17 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   function codeSidebarTarget(r) {
     if (!r) return null;
     if (r.type === "code") return { path: "", branch: null };
-    if (r.type === "file") return { path: r.path || "", branch: r.branch || null };
+    if (r.type === "file") return { path: r.path || "", branch: r.branch || null, commit: r.commit, sha: r.sha };
     return null;
   }
 
-  // codeSidebarList builds the sidebar file tree of a code or file route, or null when the route has none or a read fails.
+  // codeSidebarList builds the sidebar file tree of a code or file route, at its commit when it has one, or null when the route has none or a read fails.
   async function codeSidebarList(ctx, target) {
     try {
       const head = await headFor(ctx);
       const branch = target.branch || headBranchName(head);
       if (!branch) return null;
-      const tip = await refTip(ctx, "refs/heads/" + branch);
+      const tip = target.commit ? target.sha : await refTip(ctx, "refs/heads/" + branch);
       if (!tip) return null;
       const rootNode = await resolvePath(ctx, tip, "");
       const [rootEntries] = await Promise.all([rootNode && getTree(ctx, rootNode.sha), loadFilePages(ctx)]);
@@ -4960,7 +4970,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
         if (node && node.type === "tree") ctx.treeExpanded.add(target.path);
       }
       const listNode = el("div", { class: "tree-list nav-tree-list" }, []);
-      mountTree(ctx, listNode, rootEntries, "", branch, { expanded: ctx.treeExpanded, activePath: target.path });
+      mountTree(ctx, listNode, rootEntries, "", branch, { expanded: ctx.treeExpanded, activePath: target.path }, target.commit);
       return listNode;
     } catch (e) { return null; }
   }
@@ -5269,6 +5279,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   }
 
 
-  Object.assign(NS, { shareURL, LIST_HEADINGS, LIST_EMPTY, routeTitle, headingRow, DIFF_FILE_CAP, PR_DIFF_NOTICE, isGeneratedFile, REF_LINK_RE, MENTION_RE, notificationText, safeLine, newItemPhrase, notifyPanel, notifyState, notifyStorage, readNotifyEmail, notifyRun, pickNotifyItems, notifyMessages, showNotifications, RELEASE_DETAIL_SKIP, trailerRows, FORK_DIFF_NOTICE, forkDiffSection, diffSection, diffStatusLabel, hunkHeadText, prDiffNotice, listHeading, analyticsView, mdSlug, authorEl, embeddedQuotes, missingParentQuote, authorAvatar, setAvatarKeys, avatarInitials, avatarHue, AVATAR_HUES, countHead, autoScrollListView, boardView, boardBody, branchLogView, branchesView, commitsView, compareView, enrichDetail, ensureGrammar, ensurePrism, feedbackCard, feedbackFileRef, highlightsSettled, setGrammarBase, setRefContext, chipEl, highlightTo, langForPath, langForFence, graphView, headTagLink, codeSidebarTarget, codeView, commitCard, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, icon, iconEl, issuesBody, milestonesBody, sprintsBody, MILESTONE_STATES, SPRINT_STATES, itemDetail, listDetailView, listMemberRow, listsView, memoCard, metaRow, mountTree, openFullscreen, pagedListView, prCard, PR_STATES, releaseCard, renderInline, renderList, renderMarkdown, renderCommitBody, revokeObjectUrls, sanitizeInert, searchIconEl, searchResultCard, searchView, setView, spinner, subjectBody, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, navFeaturesOff, listLink, applyIssuesView, readPlaces, writePlace, placeOf, placeY, beginPlace, placeRows, showPlace, keepPlace, wirePlace });
+  Object.assign(NS, { shareURL, LIST_HEADINGS, LIST_EMPTY, routeTitle, headingRow, DIFF_FILE_CAP, PR_DIFF_NOTICE, isGeneratedFile, REF_LINK_RE, MENTION_RE, notificationText, safeLine, newItemPhrase, notifyPanel, notifyState, notifyStorage, readNotifyEmail, notifyRun, pickNotifyItems, notifyMessages, showNotifications, RELEASE_DETAIL_SKIP, trailerRows, FORK_DIFF_NOTICE, forkDiffSection, diffSection, diffStatusLabel, hunkHeadText, prDiffNotice, listHeading, analyticsView, mdSlug, authorEl, embeddedQuotes, missingParentQuote, authorAvatar, setAvatarKeys, avatarInitials, avatarHue, AVATAR_HUES, countHead, autoScrollListView, boardView, boardBody, branchLogView, branchesView, commitsView, compareView, enrichDetail, ensureGrammar, ensurePrism, feedbackCard, feedbackFileRef, highlightsSettled, setGrammarBase, setRefContext, chipEl, highlightTo, langForPath, langForFence, graphView, headTagLink, codeSidebarTarget, codeView, commitCard, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, icon, iconEl, issuesBody, milestonesBody, sprintsBody, MILESTONE_STATES, SPRINT_STATES, itemDetail, listDetailView, listMemberRow, listsView, memoCard, metaRow, mountTree, openFullscreen, pagedListView, prCard, PR_STATES, releaseCard, renderInline, renderList, renderMarkdown, renderCommitBody, revokeObjectUrls, sanitizeInert, searchIconEl, searchResultCard, searchView, setView, spinner, subjectBody, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, resolveFileRoute, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, navFeaturesOff, listLink, applyIssuesView, readPlaces, writePlace, placeOf, placeY, beginPlace, placeRows, showPlace, keepPlace, wirePlace });
   if (typeof module !== "undefined" && module.exports) module.exports = NS;
 })();

@@ -286,8 +286,11 @@
   // COMMITS_ROUTE mirrors gs-core's /commits[/<n>][:<anchor>] grammar: the page is the object, the anchor the place in it.
   var COMMITS_ROUTE = /^\/commits(?:\/(\d+))?(?::([A-Za-z0-9][\w.-]*))?$/;
 
-  // FILE_ROUTE mirrors gs-core's file:<path>@<branch>[:<suffix>] grammar; a suffix is a line range or a heading anchor.
+  // FILE_ROUTE mirrors gs-core's file:<path>@<branch>[:<suffix>] grammar; a suffix is a commit, a line range or a heading anchor.
   var FILE_ROUTE = /^(file:([^@]*)@([^:]*))(?::(.*))?$/;
+
+  // COMMIT_SUFFIX matches the suffix of a file route whose first part is a commit.
+  var COMMIT_SUFFIX = /^[0-9a-f]{7,40}(?=:|$)/;
 
   // routeParts splits a route fragment into its page route and its in-page anchor: a commits row, or a file heading as its md- id.
   function routeParts(frag) {
@@ -295,7 +298,7 @@
     var c = COMMITS_ROUTE.exec(frag);
     if (c && c[2]) return { route: frag.slice(0, frag.length - c[2].length - 1), anchor: "#" + c[2] };
     var f = FILE_ROUTE.exec(frag);
-    if (f && f[4] !== undefined && /^[A-Za-z0-9][\w.-]*$/.test(f[4]) && !/^L\d+(?:-\d+)?$/.test(f[4])) return { route: f[1], anchor: "#md-" + f[4] };
+    if (f && f[4] !== undefined && /^[A-Za-z0-9][\w.-]*$/.test(f[4]) && !/^L\d+(?:-\d+)?$/.test(f[4]) && !COMMIT_SUFFIX.test(f[4])) return { route: f[1], anchor: "#md-" + f[4] };
     return { route: frag, anchor: "" };
   }
 

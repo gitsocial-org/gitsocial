@@ -2859,9 +2859,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return "#/compare:" + encodeURIComponent(base || "") + "..." + encodeURIComponent(head || "");
   }
 
-  // fileRef builds a workspace-relative gitmsg file ref fragment, its path URL-encoded except "/". Mirrors siteFileRoute in site_pages_html.go.
-  function fileRef(path, branch, line, lineEnd) {
-    let s = "#file:" + encodeURIComponent(path || "").replace(/%2F/g, "/") + "@" + (branch || "");
+  // fileRef builds a workspace-relative gitmsg file ref fragment, its path URL-encoded except "/", with the commit as given before the lines. Mirrors siteFileRoute in site_pages_html.go.
+  function fileRef(path, branch, line, lineEnd, commit) {
+    let s = "#file:" + encodeURIComponent(path || "").replace(/%2F/g, "/") + "@" + (branch || "") + (commit ? ":" + commit : "");
     if (line) s += ":L" + line + (lineEnd ? "-" + lineEnd : "");
     return s;
   }
@@ -2932,17 +2932,21 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       const at = value.indexOf("@");
       const path = decodePart(at < 0 ? value : value.slice(0, at));
       let branch = at < 0 ? "" : value.slice(at + 1);
-      // Branch names cannot contain ":", so a suffix after it is a line anchor or a heading anchor.
-      let line = null, lineEnd = null, anchor = "";
+      // Branch names cannot contain ":", so a suffix after it is a commit, then a line anchor or a heading anchor.
+      let line = null, lineEnd = null, anchor = "", commit = "";
       const lc = branch.indexOf(":");
       if (lc >= 0) {
-        const suffix = branch.slice(lc + 1);
+        const after = branch.slice(lc + 1);
+        const cm = /^[0-9a-f]{7,40}(?=:|$)/.exec(after);
+        if (cm) commit = cm[0];
+        const suffix = cm ? after.slice(commit.length + 1) : after;
         const lm = /^L(\d+)(?:-(\d+))?$/.exec(suffix);
         if (lm) { line = parseInt(lm[1], 10); if (lm[2]) lineEnd = parseInt(lm[2], 10); }
         else if (/^[A-Za-z0-9][\w.-]*$/.test(suffix)) anchor = suffix;
         branch = branch.slice(0, lc);
       }
       const route = { type: "file", path, branch, line, lineEnd };
+      if (commit) route.commit = commit;
       if (anchor) route.anchor = anchor;
       return route;
     }
@@ -3656,10 +3660,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return ctx.filePagesLoad;
   }
 
-  // filePageHref returns the URL of the page of a path on a branch, or null when ctx.filePages has no page for it.
-  function filePageHref(ctx, path, branch) {
+  // filePageHref returns the URL of the page of a path on a branch, or null at a commit and when ctx.filePages has no page for it.
+  function filePageHref(ctx, path, branch, commit) {
     const pages = ctx && ctx.filePages;
-    if (!pages || branch !== pages.branch || !Object.prototype.hasOwnProperty.call(pages.keys, path)) return null;
+    if (commit || !pages || branch !== pages.branch || !Object.prototype.hasOwnProperty.call(pages.keys, path)) return null;
     return ctx.base + pages.keys[path];
   }
 
