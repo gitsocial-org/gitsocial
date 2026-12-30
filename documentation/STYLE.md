@@ -168,12 +168,25 @@ The same rules apply to Go, JS, CSS, HTML, shell and tests.
 - Subject: `Area: what changed`, under 72 characters, one change.
 - Body: why, in two to six lines. Name the user-visible effect if there is one.
 - A subject with "and" or a semicolon is two commits.
+- The body has up to three parts, in this order: the behavior before the commit, the cause, the behavior after it.
+- The behavior before is in the past tense, and its first sentence starts with "Before".
+- The behavior after is in the present tense, and its first sentence starts with "Now".
+- A fact that the commit does not change, such as how git or a linker works, is in the present tense, names its owner and is between the two.
+- A commit with no behavior before it, such as a new command, has no "Before" and no "Now".
 
 Example. Before, one commit with no body:
 
 `S3 backend: bucket writes go out in parallel and retry transient faults, a first push publishes the whole site, and push maintenance reports progress`
 
 After, three commits: `S3: upload bucket writes in parallel with retry`, with a body naming the concurrency default and the retried status codes; `S3: publish the whole site on a first push`; `Push: report maintenance progress`.
+
+Example. A body with the tense of its verbs as the only signal:
+
+> The Go linker signs an arm64 build ad hoc with the identifier a.out and does not sign an amd64 build, so rcodesign kept a.out for one and made gitsocial from the file name for the other. The sign call of the bare binary now sets org.gitsocial.cli.
+
+The same body with the two marks and the fact between them:
+
+> Before, the arm64 binary had the signing identifier a.out and the amd64 one had gitsocial. The Go linker signs an arm64 build ad hoc as a.out and does not sign an amd64 build, and rcodesign keeps the identifier that it finds. Now the sign call of the bare binary sets org.gitsocial.cli.
 
 ## Tests
 
