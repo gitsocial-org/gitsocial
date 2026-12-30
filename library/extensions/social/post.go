@@ -157,6 +157,7 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 		Type:    "post",
 	}, stored, author, authorTime, signing)
 	labels, origin := storedLabelsAndOrigin(stored)
+	subject, body := protocol.SplitSubjectBody(content)
 
 	return success(Post{
 		ID:         protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
@@ -165,6 +166,8 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 		Author:     author,
 		Timestamp:  authorTime,
 		Content:    content,
+		Subject:    subject,
+		Body:       body,
 		Type:       PostTypePost,
 		Labels:     labels,
 		Origin:     origin,

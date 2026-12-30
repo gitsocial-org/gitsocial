@@ -89,6 +89,8 @@ type Feedback struct {
 	Author      resolve.Author
 	Timestamp   time.Time
 	Content     string
+	Subject     string
+	Body        string
 	PullRequest protocol.ResolvedRef
 	Commit      string
 	File        string
@@ -98,6 +100,8 @@ type Feedback struct {
 	NewLineEnd  int
 	ReviewState ReviewState
 	Suggestion  bool
+	Labels      []string
+	Origin      *protocol.Origin
 	IsEdited    bool
 	IsRetracted bool
 	Comments    int

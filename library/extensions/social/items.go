@@ -981,6 +981,7 @@ func SocialItemToPost(item SocialItem) Post {
 	}
 
 	content := strings.ReplaceAll(item.Content, "\r", "")
+	subject, body := protocol.SplitSubjectBody(content)
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 
 	return Post{
@@ -993,6 +994,8 @@ func SocialItemToPost(item SocialItem) Post {
 		},
 		Timestamp:         item.Timestamp,
 		Content:           content,
+		Subject:           subject,
+		Body:              body,
 		Type:              postType,
 		Original:          original,
 		ReplyTo:           replyTo,

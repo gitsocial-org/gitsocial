@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 type ReviewItem struct {
@@ -774,6 +775,7 @@ func markPullRequests(ws gitmsg.Workspace, prs []PullRequest) []PullRequest {
 // reviewItemToFeedback converts a ReviewItem to a Feedback; Content is the text of the message, with no split and no join.
 func reviewItemToFeedback(item ReviewItem) Feedback {
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
+	subject, body := protocol.SplitSubjectBody(item.Content)
 	return Feedback{
 		ID:         id,
 		Repository: item.RepoURL,
@@ -784,6 +786,8 @@ func reviewItemToFeedback(item ReviewItem) Feedback {
 		},
 		Timestamp:   item.Timestamp,
 		Content:     item.Content,
+		Subject:     subject,
+		Body:        body,
 		PullRequest: item.PullRequest,
 		Commit:      item.CommitRef,
 		File:        item.File,
@@ -793,6 +797,8 @@ func reviewItemToFeedback(item ReviewItem) Feedback {
 		NewLineEnd:  item.NewLineEnd,
 		ReviewState: ReviewState(item.ReviewState),
 		Suggestion:  item.Suggestion,
+		Labels:      text.SplitCSV(item.Labels),
+		Origin:      item.Origin,
 		IsEdited:    item.IsEdited,
 		IsRetracted: item.IsRetracted,
 		Comments:    item.Comments,

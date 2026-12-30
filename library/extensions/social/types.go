@@ -59,6 +59,8 @@ type Post struct {
 	Author           resolve.Author
 	Timestamp        time.Time
 	Content          string
+	Subject          string
+	Body             string
 	Type             PostType
 	Original         *protocol.ResolvedRef
 	ReplyTo          *protocol.ResolvedRef
