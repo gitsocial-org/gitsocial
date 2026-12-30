@@ -60,6 +60,8 @@ async function main() {
   await tick(60);
   const pageBits = elems(findClass(findClass(issue, "detail-meta")[0], "meta")[0]).map((n) => String(n.className || "").split(/\s+/)[0]);
   eq(pageBits.slice(0, PAGE_BITS.length), PAGE_BITS, "the detail meta line leads with the avatar, the author and the glyph, then the time and the hash");
+  const headHash = () => { const a = findClass(findClass(issue, "detail-meta")[0], "hash")[0]; return [textOf(a), a.getAttribute("href")]; };
+  eq(headHash(), [sha("d1").slice(0, 12), GS.commitRef(sha("d1"), "gitmsg/pm")], "the meta line of an edited item shows the hash of the item and links the item, not the commit of its edit");
   const history = findClass(issue, "version-history")[0];
   ok(!!history, "an edited item carries a version picker");
   eq(text(findClass(history, "version-history-head")[0]), "History (2 versions)", "the picker counts the versions");
@@ -70,6 +72,7 @@ async function main() {
   eq(rows.length, 2, "one row per version");
   fire(rows[1], "click");
   ok(text(issue).indexOf("The first version of the body.") !== -1, "selecting the original repaints the body", text(issue).slice(0, 120));
+  eq(headHash(), [sha("d1").slice(0, 12), GS.commitRef(sha("d1"), "gitmsg/pm")], "the meta line keeps the hash of the item for each selected version");
   ok(rows[1]._cls.has("active"), "the selected row is marked active");
   ok(!rows[0]._cls.has("active"), "the other row loses the mark");
   fire(rows[0], "keydown", { key: "Enter" });

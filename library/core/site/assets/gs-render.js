@@ -1211,7 +1211,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return btn;
   }
 
-  // versionMetaRow renders a version's meta row with its plain marks, first the commit of the first version, at the top of the page that a mark would link; the state pill rides the detail head, not this row.
+  // versionMetaRow renders a version's meta row with its plain marks and the hash of the item, first the commit of its first version, at the top of the page that a mark would link; the state pill rides the detail head, not this row.
   function versionMetaRow(v, branch, glyph, first) {
     const when = v.effectiveTime || (v.commit && v.commit.authorTime);
     const email = v.authorEmail != null ? v.authorEmail : effectiveAuthorEmail(v.commit, v.header);
@@ -1220,7 +1220,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     // The glyph follows the name after a space, as on the static page; the face is the column of the detailMeta block around the line.
     return authorLine({ name: v.author || "unknown", email, check: marks.author }, [
       glyph ? { sep: " ", node: glyph } : null, timeEl(when),
-      el("a", { class: "hash", href: commitRef(v.commit.hash, branch) }, [v.commit.short]),
+      el("a", { class: "hash", href: commitRef(first.hash, branch) }, [first.short]),
       v.edited ? editedBit(v.editorName, when, v.editorEmail, marks.editor) : null,
       adopted,
       adopted ? adopterBit(marks.adopter, first) : null,
