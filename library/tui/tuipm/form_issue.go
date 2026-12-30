@@ -48,7 +48,7 @@ type issueForm struct {
 	bodyOtherRows int // count of non-body field rows, for body sizing
 	data          issueFormData
 	framework     *resolve.Framework
-	contributors  []cache.Contributor
+	contributors  []resolve.Author
 	milestones    []pm.Milestone
 	sprints       []pm.Sprint
 	issues        []pm.Issue
@@ -75,7 +75,7 @@ func newIssueForm(workdir string) *issueForm {
 		sprints = res.Data
 	}
 
-	var contributors []cache.Contributor
+	var contributors []resolve.Author
 	if c, err := cache.GetContributors(repoURL); err == nil {
 		contributors = c
 	}
@@ -143,7 +143,7 @@ func newIssueEditForm(workdir string, issue pm.Issue) *issueForm {
 		sprints = res.Data
 	}
 
-	var contributors []cache.Contributor
+	var contributors []resolve.Author
 	if c, err := cache.GetContributors(repoURL); err == nil {
 		contributors = c
 	}

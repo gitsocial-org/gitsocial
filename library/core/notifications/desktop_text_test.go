@@ -13,12 +13,13 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // unread returns one unread mention on a commit.
 func unread(hash string) Notification {
-	return Notification{RepoURL: "https://example.com/owner/repo", Hash: hash, Branch: "gitmsg/social", Type: "mention", Actor: Actor{Name: "Alice"}}
+	return Notification{RepoURL: "https://example.com/owner/repo", Hash: hash, Branch: "gitmsg/social", Type: "mention", Actor: resolve.Author{Name: "Alice"}}
 }
 
 // noURL gives no click target.
@@ -48,7 +49,7 @@ func TestDesktopMessages_oneMessagePerItem(t *testing.T) {
 	if len(unknown) != 1 || unknown[0] != "" {
 		t.Errorf("an unmapped type with no parts gave the body %q, want none", unknown)
 	}
-	if title, _ := MessageText(Notification{Type: "new-kind", Actor: Actor{Name: "Alice"}}); title != "Alice new-kind" {
+	if title, _ := MessageText(Notification{Type: "new-kind", Actor: resolve.Author{Name: "Alice"}}); title != "Alice new-kind" {
 		t.Errorf("an unmapped type gave the title %q, want the type name", title)
 	}
 }
@@ -87,7 +88,7 @@ func parityFixture(t *testing.T) (cases []textCase, phrases map[string]string) {
 
 // fixtureNotification returns the notification of the inputs of one fixture case.
 func fixtureNotification(c textCase) Notification {
-	n := Notification{Type: c.Type, Actor: Actor{Name: c.Actor}, Subject: c.Subject, Excerpt: c.Excerpt, Phrase: c.Phrase, Glyph: c.Glyph}
+	n := Notification{Type: c.Type, Actor: resolve.Author{Name: c.Actor}, Subject: c.Subject, Excerpt: c.Excerpt, Phrase: c.Phrase, Glyph: c.Glyph}
 	if c.Repo != "" {
 		n.RepoURL = protocol.RepoID("https://example.com/" + c.Repo)
 	}
@@ -155,7 +156,7 @@ func TestNewItemPhrase_parity(t *testing.T) {
 }
 
 func TestNotificationText_missingParts(t *testing.T) {
-	base := Notification{Type: "comment", Actor: Actor{Name: "Alice"}, RepoURL: "https://example.com/owner/repo", Glyph: "↩"}
+	base := Notification{Type: "comment", Actor: resolve.Author{Name: "Alice"}, RepoURL: "https://example.com/owner/repo", Glyph: "↩"}
 	cases := []struct {
 		name, subject, excerpt, wantBody string
 	}{
@@ -175,7 +176,7 @@ func TestNotificationText_missingParts(t *testing.T) {
 			t.Errorf("%s: title = %q, want the glyph, the actor and the verb only", c.name, title)
 		}
 	}
-	if title, body := MessageText(Notification{Type: "follow", Actor: Actor{Name: "owner/repo"}, RepoURL: "https://example.com/owner/repo", Subject: "x"}); title != "owner/repo added your repository to a list" || body != "" {
+	if title, body := MessageText(Notification{Type: "follow", Actor: resolve.Author{Name: "owner/repo"}, RepoURL: "https://example.com/owner/repo", Subject: "x"}); title != "owner/repo added your repository to a list" || body != "" {
 		t.Errorf("a follow gave %q, %q, want the repository as the actor and no body", title, body)
 	}
 }
@@ -191,7 +192,7 @@ func TestNotificationText_titleLimit(t *testing.T) {
 	actor := strings.Repeat("A", 200) + "\n" + strings.Repeat("B", 200)
 	for _, words := range []map[string]string{typeSentences, typeVerbs} {
 		for typ := range words {
-			title, _ := MessageText(Notification{Type: typ, Actor: Actor{Name: actor}, Glyph: "↩", Subject: strings.Repeat("S", 200), Excerpt: strings.Repeat("E", 200)})
+			title, _ := MessageText(Notification{Type: typ, Actor: resolve.Author{Name: actor}, Glyph: "↩", Subject: strings.Repeat("S", 200), Excerpt: strings.Repeat("E", 200)})
 			if got := utf8.RuneCountInString(title); got > limit {
 				t.Errorf("%s: title has %d code points, want at most %d", typ, got, limit)
 			}

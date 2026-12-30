@@ -18,6 +18,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
@@ -332,7 +333,7 @@ func TestDeliver_offRepoNoDesktop(t *testing.T) {
 		t.Errorf("unread = %+v, want the claimed mention in the list", unread)
 	}
 	event := func(repoURL, hash string) notifications.Notification {
-		return notifications.Notification{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: "gitmsg/social", Type: "mention", Actor: notifications.Actor{Name: "Bea"}}
+		return notifications.Notification{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: "gitmsg/social", Type: "mention", Actor: resolve.Author{Name: "Bea"}}
 	}
 	const other = "https://example.com/other/repo"
 	claimed := []notifications.Notification{

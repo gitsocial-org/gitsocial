@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -42,7 +43,7 @@ type prForm struct {
 	data          prFormData
 	editBase      string // the base the edit form starts with
 	editHead      string // the head the edit form starts with
-	contributors  []cache.Contributor
+	contributors  []resolve.Author
 	branches      []string
 	issues        []pm.Issue
 	openPRs       []review.PullRequest
@@ -52,7 +53,7 @@ type prForm struct {
 
 // prFormDataMsg carries async-loaded data for PR form construction.
 type prFormDataMsg struct {
-	Contributors []cache.Contributor
+	Contributors []resolve.Author
 	Branches     []string
 	Issues       []pm.Issue
 	OpenPRs      []review.PullRequest
@@ -70,7 +71,7 @@ func loadPRFormData(workdir string) tea.Cmd {
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
 		repoURL := ws.RepoURL
-		var contributors []cache.Contributor
+		var contributors []resolve.Author
 		if c, err := cache.GetContributors(repoURL); err == nil {
 			contributors = c
 		}

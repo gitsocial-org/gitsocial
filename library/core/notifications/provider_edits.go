@@ -102,7 +102,7 @@ func (p *editProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) ([]N
 					Canonical:   canonical,
 					IsRetracted: isRetracted == 1,
 				},
-				Actor:     Actor{Name: authorName, Email: authorEmail},
+				Actor:     resolve.Author{Name: authorName, Email: authorEmail},
 				ActorRepo: editRepoURL,
 				Timestamp: timestamp,
 				IsRead:    isRead == 1,

@@ -457,20 +457,14 @@ func MarkCommitsStale(repoURL protocol.RepoID, branch string, liveHashes map[str
 	})
 }
 
-// Contributor represents a unique author from cached commits.
-type Contributor struct {
-	Name  string
-	Email string
-}
-
 // GetContributors returns one author for each key of a person (LOWER of the email) in a repository, with the name and email of its latest commit, ordered by most recent activity.
 //
 // SQLite's "bare column" rule: when SELECT pairs a non-aggregated column with
 // MAX()/MIN(), the bare column comes from the row that produced the max/min.
 // This avoids the self-join the previous implementation needed and runs in
 // hundreds of milliseconds (vs ~30s) on a 1.4M-row commits table.
-func GetContributors(repoURL protocol.RepoID) ([]Contributor, error) {
-	return QueryLocked(func(db *sql.DB) ([]Contributor, error) {
+func GetContributors(repoURL protocol.RepoID) ([]resolve.Author, error) {
+	return QueryLocked(func(db *sql.DB) ([]resolve.Author, error) {
 		rows, err := db.Query(`
 			SELECT author_name, author_email, MAX(timestamp) AS latest
 			FROM core_commits
@@ -481,9 +475,9 @@ func GetContributors(repoURL protocol.RepoID) ([]Contributor, error) {
 			return nil, fmt.Errorf("query contributors: %w", err)
 		}
 		defer rows.Close()
-		var contributors []Contributor
+		var contributors []resolve.Author
 		for rows.Next() {
-			var c Contributor
+			var c resolve.Author
 			var latest string
 			if err := rows.Scan(&c.Name, &c.Email, &latest); err != nil {
 				return nil, fmt.Errorf("scan contributor: %w", err)
@@ -495,8 +489,8 @@ func GetContributors(repoURL protocol.RepoID) ([]Contributor, error) {
 }
 
 // GetAllContributors returns one author for each key of a person across all repositories, with the name and email of its latest commit, ordered by most recent activity.
-func GetAllContributors() ([]Contributor, error) {
-	return QueryLocked(func(db *sql.DB) ([]Contributor, error) {
+func GetAllContributors() ([]resolve.Author, error) {
+	return QueryLocked(func(db *sql.DB) ([]resolve.Author, error) {
 		rows, err := db.Query(`
 			SELECT author_name, author_email, MAX(timestamp) AS latest
 			FROM core_commits
@@ -507,9 +501,9 @@ func GetAllContributors() ([]Contributor, error) {
 			return nil, fmt.Errorf("query all contributors: %w", err)
 		}
 		defer rows.Close()
-		var contributors []Contributor
+		var contributors []resolve.Author
 		for rows.Next() {
-			var c Contributor
+			var c resolve.Author
 			var latest string
 			if err := rows.Scan(&c.Name, &c.Email, &latest); err != nil {
 				return nil, fmt.Errorf("scan contributor: %w", err)

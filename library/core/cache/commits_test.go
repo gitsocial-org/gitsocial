@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 func TestInsertCommits_empty(t *testing.T) {
@@ -864,8 +865,8 @@ func TestContributors_oneForEachKey(t *testing.T) {
 		{Hash: "bbb111222334", RepoURL: repo, Branch: "main", AuthorName: "Bob", AuthorEmail: "bob@example.com", Message: "m2", Timestamp: now.Add(-time.Hour)},
 		{Hash: "ccc111222334", RepoURL: repo, Branch: "main", AuthorName: "Carol", AuthorEmail: "carol@example.com", Message: "m3", Timestamp: now.Add(-3 * time.Hour)},
 	})
-	for name, read := range map[string]func() ([]Contributor, error){
-		"GetContributors":    func() ([]Contributor, error) { return GetContributors(repo) },
+	for name, read := range map[string]func() ([]resolve.Author, error){
+		"GetContributors":    func() ([]resolve.Author, error) { return GetContributors(repo) },
 		"GetAllContributors": GetAllContributors,
 	} {
 		got, err := read()

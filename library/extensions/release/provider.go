@@ -119,7 +119,7 @@ func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int)
 				Type:      "new-release",
 				Source:    "release",
 				Item:      rn,
-				Actor:     notifications.Actor{Name: authorName, Email: authorEmail},
+				Actor:     resolve.Author{Name: authorName, Email: authorEmail},
 				ActorRepo: repoURL,
 				Timestamp: timestamp,
 				IsRead:    isRead,

@@ -83,7 +83,7 @@ func (p *mentionProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) (
 				Branch:    branch,
 				Type:      "mention",
 				Source:    "core",
-				Actor:     Actor{Name: authorName, Email: authorEmail},
+				Actor:     resolve.Author{Name: authorName, Email: authorEmail},
 				ActorRepo: repoURL,
 				Timestamp: timestamp,
 				IsRead:    isRead == 1,

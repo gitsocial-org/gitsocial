@@ -12,7 +12,7 @@ import (
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // TagOption is a label-value pair for a TagField suggestion.
@@ -23,7 +23,7 @@ type TagOption struct {
 
 // ContributorOptions converts cached contributors to TagField suggestions
 // (label "Name <email>", value email).
-func ContributorOptions(contributors []cache.Contributor) []TagOption {
+func ContributorOptions(contributors []resolve.Author) []TagOption {
 	opts := make([]TagOption, 0, len(contributors))
 	for _, c := range contributors {
 		label := c.Email

@@ -5,6 +5,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 type notificationProvider struct{}
@@ -29,7 +30,7 @@ func (p *notificationProvider) GetNotifications(ws gitmsg.Workspace, filter noti
 		cn := notifications.Notification{
 			Type:      string(n.Type),
 			Source:    "social",
-			Actor:     notifications.Actor{Name: n.Actor.Name, Email: n.Actor.Email},
+			Actor:     resolve.Author{Name: n.Actor.Name, Email: n.Actor.Email},
 			ActorRepo: n.ActorRepo,
 			Timestamp: n.Timestamp,
 			IsRead:    n.IsRead,
@@ -52,7 +53,7 @@ func (p *notificationProvider) GetNotifications(ws gitmsg.Workspace, filter noti
 // withText returns the notification with the subject, the excerpt, the phrase and the glyph of its type; a follow has the repository as its actor.
 func withText(cn notifications.Notification, n Notification) notifications.Notification {
 	if n.Type == NotificationTypeFollow {
-		cn.Actor = notifications.Actor{Name: protocol.GetFullDisplayName(string(n.ActorRepo))}
+		cn.Actor = resolve.Author{Name: protocol.GetFullDisplayName(string(n.ActorRepo))}
 		cn.Glyph = protocol.TypeGlyph("list", "")
 		return cn
 	}

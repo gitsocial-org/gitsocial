@@ -13,6 +13,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // Notification represents a unified notification from any extension.
@@ -23,7 +24,7 @@ type Notification struct {
 	Type      string // a type of the table in NOTIFICATIONS.md
 	Source    string // "core", "gitmsg-divergence", or the name of an extension
 	Item      any
-	Actor     Actor
+	Actor     resolve.Author
 	ActorRepo protocol.RepoID
 	Timestamp time.Time
 	IsRead    bool
@@ -32,12 +33,6 @@ type Notification struct {
 	Excerpt   string
 	Phrase    string
 	Glyph     string
-}
-
-// Actor identifies who triggered the notification.
-type Actor struct {
-	Name  string
-	Email string
 }
 
 // Filter controls which notifications are returned.

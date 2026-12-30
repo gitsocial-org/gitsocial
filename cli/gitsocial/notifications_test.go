@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 )
@@ -44,7 +45,7 @@ func TestFormatNotification_everyType(t *testing.T) {
 		"fork-issue", "fork-pr", "review-requested", "feedback", "approved", "changes-requested", "pr-merged", "pr-closed", "pr-ready",
 		"head-advanced", "base-advanced", "head-deleted", "base-deleted", "new-release", "memo-comment", "inherited-policy", "branch-diverged", "activity"}
 	for _, typ := range types {
-		n := notifications.Notification{RepoURL: repoURL, Hash: "abc123456789", Type: typ, Actor: notifications.Actor{Name: "Bob\x1b[2J"},
+		n := notifications.Notification{RepoURL: repoURL, Hash: "abc123456789", Type: typ, Actor: resolve.Author{Name: "Bob\x1b[2J"},
 			Subject: "The \x1b]0;subject\x07item", Excerpt: "A\u202e line\nsecond line", Glyph: "↩", Timestamp: time.Now()}
 		switch typ {
 		case "follow":

@@ -14,7 +14,6 @@ import (
 // equalTypesAllowed holds each group of struct types of core and the extensions that have the same fields and stay apart, with its reason.
 func equalTypesAllowed() map[string]string {
 	return map[string]string{
-		"library/core/cache.Contributor = library/core/notifications.Actor = library/core/resolve.Author":                                             "the person of a contributor row, of a notification and of a value; one type is the form of the model",
 		"library/extensions/social.CreateCommentOptions = library/extensions/social.CreatePostOptions = library/extensions/social.CreateQuoteOptions": "the options of three writers: a new option of one writer does not reach the two others",
 	}
 }

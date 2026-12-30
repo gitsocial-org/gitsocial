@@ -9,7 +9,6 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 
-	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
@@ -386,7 +385,7 @@ func TestFormatBranchLabel(t *testing.T) {
 }
 
 func TestBuildContributorOptions(t *testing.T) {
-	contributors := []cache.Contributor{
+	contributors := []resolve.Author{
 		{Name: "Alice", Email: "alice@test.com"},
 		{Name: "", Email: "anon@test.com"},
 	}
