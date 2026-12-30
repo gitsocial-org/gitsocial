@@ -473,15 +473,7 @@ func (v *milestoneDetailView) renderIssueRow(issue pm.Issue, width int, selected
 	stateIcon := protocol.TypeGlyph("issue", string(issue.State))
 	var labelStr string
 	if len(issue.Labels) > 0 {
-		var labels []string
-		for _, l := range issue.Labels {
-			if l.Scope != "" {
-				labels = append(labels, l.Scope+"/"+l.Value)
-			} else {
-				labels = append(labels, l.Value)
-			}
-		}
-		labelStr = tuicore.Dim.Render("  " + strings.Join(labels, " "))
+		labelStr = tuicore.Dim.Render("  " + strings.Join(issue.Labels, " "))
 	}
 	subjectWidth := width - 6 - len(labelStr)
 	subject := tuicore.TruncateToWidth(issue.Subject, subjectWidth)

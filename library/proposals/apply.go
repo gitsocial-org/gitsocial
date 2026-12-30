@@ -199,7 +199,7 @@ func issueOptions(apply map[string]string, from protocol.RepoID) (opts pm.Update
 		case "related":
 			opts.Related = &refs
 		case "labels":
-			l := pm.ParseLabels(v)
+			l := text.SplitCSV(v)
 			opts.Labels = &l
 		default:
 			unknown = append(unknown, name)

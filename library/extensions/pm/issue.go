@@ -27,7 +27,7 @@ type CreateIssueOptions struct {
 	Blocks    []string
 	BlockedBy []string
 	Related   []string
-	Labels    []Label
+	Labels    []string
 	Origin    *protocol.Origin
 	// Accepts names the cross-repo proposal this same-repo mirror edit accepts;
 	// emitted as the accepts= header field (GITMSG.md §1.5).
@@ -149,7 +149,7 @@ type UpdateIssueOptions struct {
 	Blocks     *[]string
 	BlockedBy  *[]string
 	Related    *[]string
-	Labels     *[]Label
+	Labels     *[]string
 	Subject    *string
 	Body       *string
 	Origin     *protocol.Origin
@@ -476,15 +476,7 @@ func buildIssueContentWithEdits(subject, body string, opts CreateIssueOptions, e
 		fields["related"] = strings.Join(opts.Related, ",")
 	}
 	if len(opts.Labels) > 0 {
-		labelStrs := make([]string, len(opts.Labels))
-		for i, l := range opts.Labels {
-			if l.Scope != "" {
-				labelStrs[i] = l.Scope + "/" + l.Value
-			} else {
-				labelStrs[i] = l.Value
-			}
-		}
-		fields["labels"] = strings.Join(labelStrs, ",")
+		fields["labels"] = strings.Join(opts.Labels, ",")
 	}
 	protocol.ApplyOrigin(fields, opts.Origin)
 

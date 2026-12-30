@@ -10,7 +10,6 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
-	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
@@ -83,33 +82,6 @@ func TestBuildStateChangeOrigin_AllEmpty(t *testing.T) {
 	got := buildStateChangeOrigin("", "", time.Time{}, "github", "", "")
 	if got != nil {
 		t.Errorf("buildStateChangeOrigin with all empty should return nil, got %+v", got)
-	}
-}
-
-func TestToPMLabels(t *testing.T) {
-	input := []string{"kind/bug", "area/networking", "unscoped", "/lead", "a/b/c"}
-	got := toPMLabels(input)
-	want := []pm.Label{
-		{Scope: "kind", Value: "bug"},
-		{Scope: "area", Value: "networking"},
-		{Value: "unscoped"},
-		{Value: "/lead"},
-		{Scope: "a", Value: "b/c"},
-	}
-	if len(got) != len(want) {
-		t.Fatalf("toPMLabels len = %d, want %d", len(got), len(want))
-	}
-	for i := range got {
-		if got[i] != want[i] {
-			t.Errorf("toPMLabels[%d] = %+v, want %+v", i, got[i], want[i])
-		}
-	}
-}
-
-func TestToPMLabels_Empty(t *testing.T) {
-	got := toPMLabels(nil)
-	if len(got) != 0 {
-		t.Errorf("toPMLabels(nil) = %v, want empty", got)
 	}
 }
 

@@ -273,7 +273,7 @@ func TestRelated_editedSourceOnce(t *testing.T) {
 
 	target := newIssue(t, workdir, "Target", CreateIssueOptions{})
 	source := newIssue(t, workdir, "Source", CreateIssueOptions{Related: []string{target.ID}})
-	labels := []Label{{Scope: "priority", Value: "high"}}
+	labels := []string{"priority/high"}
 	assignees := []string{"alice@test.com"}
 	for _, opts := range []UpdateIssueOptions{{Labels: &labels}, {Assignees: &assignees}} {
 		if res := UpdateIssue(gitmsg.ReadWorkspace(workdir), source.ID, opts); !res.Success {

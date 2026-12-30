@@ -383,8 +383,7 @@ func (v *issueDetailView) buildSections() {
 					refID := protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch)
 					links = append(links, tuicore.CardLink{Label: "related", Location: tuicore.LocPMIssueDetail(refID)})
 				}
-				for _, l := range issue.Labels {
-					label := issueLabelToString(l)
+				for _, label := range issue.Labels {
 					links = append(links, tuicore.CardLink{Label: label, Location: tuicore.LocFacet("label", label)})
 				}
 				links = append(links, tuicore.TrailerRefLinks(trailerRefs)...)
@@ -672,8 +671,7 @@ func renderIssueCard(issue *pm.Issue, milestone *pm.Milestone, sprint *pm.Sprint
 	lines = append(lines, renderLinkRows("Blocks", issue.Blocks, opts.linked, selectionBar, styles, anchors)...)
 	lines = append(lines, renderLinkRows("Blocked by", issue.BlockedBy, opts.linked, selectionBar, styles, anchors)...)
 	lines = append(lines, renderLinkRows("Related", issue.Related, opts.linked, selectionBar, styles, anchors)...)
-	for i, l := range issue.Labels {
-		label := issueLabelToString(l)
+	for i, label := range issue.Labels {
 		rowLabel := "Labels"
 		if i > 0 {
 			rowLabel = ""

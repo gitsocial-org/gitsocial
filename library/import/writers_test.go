@@ -201,7 +201,7 @@ func TestImportUpdate_carriesEachField(t *testing.T) {
 	if got.Parent != nil {
 		t.Errorf("issue parent = %+v, want the first-level child to name its parent as root", got.Parent)
 	}
-	if got.State != pm.StateOpen || len(got.Labels) != 1 || got.Labels[0].Value != "bug" || strings.Join(got.Assignees, ",") != "dev@example.com" {
+	if got.State != pm.StateOpen || len(got.Labels) != 1 || got.Labels[0] != "kind/bug" || strings.Join(got.Assignees, ",") != "dev@example.com" {
 		t.Errorf("issue state = %q, labels = %+v, assignees = %v, want open, bug and dev@example.com", got.State, got.Labels, got.Assignees)
 	}
 	if got.Due == nil || !got.Due.Equal(due) {

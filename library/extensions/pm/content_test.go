@@ -42,7 +42,7 @@ func TestBuildIssueContent_withAllFields(t *testing.T) {
 		Sprint:    "#commit:sp456@gitmsg/pm",
 		Parent:    "#commit:parent789@gitmsg/pm",
 		Root:      "#commit:root012@gitmsg/pm",
-		Labels:    []Label{{Scope: "priority", Value: "high"}, {Value: "urgent"}},
+		Labels:    []string{"priority/high", "urgent"},
 	}
 	got := testutil.Must(buildIssueContentWithEdits("Full issue", "Body text", opts, "", nil))
 	if !strings.Contains(got, `state="closed"`) {

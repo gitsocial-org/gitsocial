@@ -109,15 +109,15 @@ func newIssueEditForm(workdir string, issue pm.Issue) *issueForm {
 	var status, priority, kind string
 	var freeLabels []string
 	for _, label := range issue.Labels {
-		switch label.Scope {
+		switch scope, value := pm.LabelScope(label); scope {
 		case "status":
-			status = label.Value
+			status = value
 		case "priority":
-			priority = label.Value
+			priority = value
 		case "kind":
-			kind = label.Value
+			kind = value
 		default:
-			freeLabels = append(freeLabels, issueLabelToString(label))
+			freeLabels = append(freeLabels, label)
 		}
 	}
 
@@ -653,43 +653,24 @@ func (v *issueEditFormView) Title() string {
 	return protocol.TypeGlyph("issue", "") + "  Edit Issue"
 }
 
-// buildIssueLabelsFromForm assembles the full label slice from the form data:
-// structured cycles (status/priority/kind) plus any free-form labels parsed
-// from the Labels TagField.
-func buildIssueLabelsFromForm(data issueFormData) []pm.Label {
-	var labels []pm.Label
+// buildIssueLabelsFromForm returns the label texts of the form data: the status, priority and kind cycles, then each free label.
+func buildIssueLabelsFromForm(data issueFormData) []string {
+	var labels []string
 	if data.Status != "" {
-		labels = append(labels, pm.Label{Scope: "status", Value: data.Status})
+		labels = append(labels, "status/"+data.Status)
 	}
 	if data.Priority != "" {
-		labels = append(labels, pm.Label{Scope: "priority", Value: data.Priority})
+		labels = append(labels, "priority/"+data.Priority)
 	}
 	if data.Kind != "" {
-		labels = append(labels, pm.Label{Scope: "kind", Value: data.Kind})
+		labels = append(labels, "kind/"+data.Kind)
 	}
 	for _, raw := range data.Labels {
 		raw = strings.TrimSpace(raw)
 		if raw == "" {
 			continue
 		}
-		labels = append(labels, parseIssueFormLabel(raw))
+		labels = append(labels, raw)
 	}
 	return labels
-}
-
-// issueLabelToString serializes a pm.Label as its on-wire `scope/value` form.
-func issueLabelToString(l pm.Label) string {
-	if l.Scope != "" {
-		return l.Scope + "/" + l.Value
-	}
-	return l.Value
-}
-
-// parseIssueFormLabel parses a raw `scope/value` or bare `value` string from
-// the Labels TagField into a pm.Label.
-func parseIssueFormLabel(s string) pm.Label {
-	if idx := strings.Index(s, "/"); idx > 0 {
-		return pm.Label{Scope: s[:idx], Value: s[idx+1:]}
-	}
-	return pm.Label{Value: s}
 }

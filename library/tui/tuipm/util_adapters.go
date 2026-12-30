@@ -66,7 +66,7 @@ func issueToCardWithOptions(issue pm.Issue, opts issueToCardOptions) tuicore.Car
 		stats = append(stats, tuicore.CardStat{Text: "due: " + issue.Due.Format("Jan 2")})
 	}
 	for _, l := range issue.Labels {
-		stats = append(stats, labelStat(issueLabelToString(l)))
+		stats = append(stats, labelStat(l))
 	}
 	if issue.Comments > 0 {
 		loc := tuicore.LocPMIssueDetail(issue.ID)

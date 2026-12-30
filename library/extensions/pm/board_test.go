@@ -90,7 +90,7 @@ func TestResolveBoardConfig_frameworkUnknown(t *testing.T) {
 
 // TestIssueFields_assignees checks that IssueFields carries the state, the labels and the assignees that the lane rule of resolve reads.
 func TestIssueFields_assignees(t *testing.T) {
-	issue := Issue{State: StateOpen, Assignees: []string{"bob@example.com", "carol@example.com"}, Labels: []Label{{Scope: "priority", Value: "high"}}}
+	issue := Issue{State: StateOpen, Assignees: []string{"bob@example.com", "carol@example.com"}, Labels: []string{"priority/high"}}
 	fields := IssueFields(issue)
 	if got := resolve.LaneValue(fields, resolve.Author{}, "assignees"); got != "bob@example.com" {
 		t.Errorf("LaneValue(assignees) = %q, want the first assignee", got)

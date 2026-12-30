@@ -383,7 +383,7 @@ func newPMIssueCreateCmd() *cobra.Command {
 
 			opts := pm.CreateIssueOptions{
 				State:  pm.StateOpen,
-				Labels: pm.ParseLabels(labelsStr),
+				Labels: text.SplitCSV(labelsStr),
 			}
 
 			if assigneesStr != "" {
@@ -502,7 +502,7 @@ func newPMIssueEditCmd() *cobra.Command {
 				opts.Due = &t
 			}
 			if cmd.Flags().Changed("labels") {
-				l := pm.ParseLabels(labelsStr)
+				l := text.SplitCSV(labelsStr)
 				opts.Labels = &l
 			}
 			if cmd.Flags().Changed("milestone") {
@@ -1576,18 +1576,9 @@ func printIssueLine(out io.Writer, issue pm.Issue) {
 		stateIcon = "●"
 	}
 
-	var labelStrs []string
-	for _, l := range issue.Labels {
-		if l.Scope != "" {
-			labelStrs = append(labelStrs, l.Scope+"/"+l.Value)
-		} else {
-			labelStrs = append(labelStrs, l.Value)
-		}
-	}
-
 	labelsDisplay := ""
-	if len(labelStrs) > 0 {
-		labelsDisplay = " [" + strings.Join(labelStrs, ", ") + "]"
+	if len(issue.Labels) > 0 {
+		labelsDisplay = " [" + strings.Join(issue.Labels, ", ") + "]"
 	}
 
 	fmt.Fprintf(out, "%s %s %s%s\n", stateIcon, issue.ID, issue.Subject, labelsDisplay)
@@ -1614,15 +1605,7 @@ func printIssueDetails(out io.Writer, ws gitmsg.Workspace, issue pm.Issue) {
 	}
 
 	if len(issue.Labels) > 0 {
-		var labelStrs []string
-		for _, l := range issue.Labels {
-			if l.Scope != "" {
-				labelStrs = append(labelStrs, l.Scope+"/"+l.Value)
-			} else {
-				labelStrs = append(labelStrs, l.Value)
-			}
-		}
-		fmt.Fprintf(out, "Labels: %s\n", strings.Join(labelStrs, ", "))
+		fmt.Fprintf(out, "Labels: %s\n", strings.Join(issue.Labels, ", "))
 	}
 
 	if len(issue.Assignees) > 0 {

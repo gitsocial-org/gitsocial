@@ -45,11 +45,6 @@ const (
 	SprintStateCancelled SprintState = "canceled"
 )
 
-type Label struct {
-	Scope string
-	Value string
-}
-
 type Issue struct {
 	ID               string
 	Repository       protocol.RepoID
@@ -68,7 +63,7 @@ type Issue struct {
 	Blocks           []protocol.ResolvedRef
 	BlockedBy        []protocol.ResolvedRef
 	Related          []protocol.ResolvedRef
-	Labels           []Label
+	Labels           []string
 	IsEdited         bool
 	HasProposedEdits bool
 	IsRetracted      bool

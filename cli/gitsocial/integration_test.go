@@ -113,7 +113,7 @@ func TestCLI_pmIssueRoundTrip_JSON(t *testing.T) {
 		ID      string
 		Subject string
 		State   string
-		Labels  []struct{ Scope, Value string }
+		Labels  []string
 	}
 	if err := json.Unmarshal([]byte(stdout), &issues); err != nil {
 		t.Fatalf("issue list --json output is not a JSON array: %v\n%s", err, stdout)
@@ -124,7 +124,7 @@ func TestCLI_pmIssueRoundTrip_JSON(t *testing.T) {
 	if issues[0].Subject != "Test issue subject" || issues[0].State != "open" {
 		t.Errorf("listed issue = %+v", issues[0])
 	}
-	if len(issues[0].Labels) != 1 || issues[0].Labels[0].Scope != "kind" || issues[0].Labels[0].Value != "bug" {
+	if len(issues[0].Labels) != 1 || issues[0].Labels[0] != "kind/bug" {
 		t.Errorf("listed labels = %+v, want kind/bug", issues[0].Labels)
 	}
 

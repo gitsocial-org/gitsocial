@@ -678,25 +678,12 @@ func setItemRefs(item *PMItem, milestone, sprint, parent, root [3]sql.NullString
 	item.Milestone, item.Sprint, item.Parent, item.Root = ref(milestone), ref(sprint), ref(parent), ref(root)
 }
 
-// ParseLabels parses a comma-separated scoped-label string into Label structs.
-func ParseLabels(labelsStr string) []Label {
-	if labelsStr == "" {
-		return nil
+// LabelScope gives the scope and the value of one label text (GITPM.md 1.2): the parts before and after its first slash when the slash is not its first character, else no scope and the text.
+func LabelScope(label string) (scope, value string) {
+	if idx := strings.Index(label, "/"); idx > 0 {
+		return label[:idx], label[idx+1:]
 	}
-	parts := strings.Split(labelsStr, ",")
-	labels := make([]Label, 0, len(parts))
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p == "" {
-			continue
-		}
-		if idx := strings.Index(p, "/"); idx > 0 {
-			labels = append(labels, Label{Scope: p[:idx], Value: p[idx+1:]})
-		} else {
-			labels = append(labels, Label{Value: p})
-		}
-	}
-	return labels
+	return "", label
 }
 
 // parseAssignees parses comma-separated emails into a string slice.
@@ -832,7 +819,7 @@ func PMItemToIssue(item PMItem) Issue {
 		Blocks:           blocks,
 		BlockedBy:        blockedBy,
 		Related:          related,
-		Labels:           ParseLabels(item.Labels),
+		Labels:           text.SplitCSV(item.Labels),
 		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,
 		IsRetracted:      item.IsRetracted,

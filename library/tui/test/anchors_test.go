@@ -74,7 +74,7 @@ func citeWithTrailer(t *testing.T, workdir, ref string) {
 func TestIssueDetail_anchorsMatchLinks(t *testing.T) {
 	f := SetupFixture(t)
 	forked := pm.CreateIssue(gitmsg.ReadWorkspace(f.ForkDir), "Fork issue for @carol@example.com", linkedBody, pm.CreateIssueOptions{
-		Assignees: []string{"bob@example.com"}, Labels: []pm.Label{{Scope: "kind", Value: "feature"}},
+		Assignees: []string{"bob@example.com"}, Labels: []string{"kind/feature"},
 	})
 	if !forked.Success {
 		t.Fatalf("create the fork issue: %s", resultErrMsg(forked.Error))

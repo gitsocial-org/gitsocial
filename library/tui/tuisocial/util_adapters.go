@@ -439,7 +439,7 @@ func searchItemToPMDisplayItem(item search.Item, id, subject, body, mark string)
 		Body:             body,
 		State:            pm.State(item.State),
 		Assignees:        text.SplitCSV(item.Assignees),
-		Labels:           pm.ParseLabels(item.Labels),
+		Labels:           text.SplitCSV(item.Labels),
 		Comments:         item.Comments,
 		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,

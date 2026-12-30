@@ -43,7 +43,7 @@ func TestCreate_writesTheMessageOfItsBuilder(t *testing.T) {
 		want map[string]string
 	}{
 		{CreateIssueOptions{}, map[string]string{"state": "open"}},
-		{CreateIssueOptions{State: StateClosed, Assignees: []string{"Bob@Example.com", "alice@example.com"}, Due: &due, Labels: []Label{{Scope: "kind", Value: "bug"}, {Value: "/lead"}, {Scope: "area", Value: "Net"}}, Origin: origin},
+		{CreateIssueOptions{State: StateClosed, Assignees: []string{"Bob@Example.com", "alice@example.com"}, Due: &due, Labels: []string{"kind/bug", "/lead", "area/Net"}, Origin: origin},
 			with(map[string]string{"state": "closed", "assignees": "Bob@Example.com,alice@example.com", "due": "2024-09-01", "labels": "kind/bug,/lead,area/Net"})},
 	} {
 		if res := CreateIssue(gitmsg.ReadWorkspace(workdir), "Ïssue", body, tc.opts); !res.Success {

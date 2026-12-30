@@ -281,7 +281,7 @@ func TestRun_CreatesItems(t *testing.T) {
 	if first.Origin == nil || first.Origin.Platform != "github" || first.Origin.AuthorName != "Alice" {
 		t.Errorf("First issue Origin = %+v", first.Origin)
 	}
-	if len(first.Labels) != 1 || first.Labels[0].Scope != "kind" || first.Labels[0].Value != "bug" {
+	if len(first.Labels) != 1 || first.Labels[0] != "kind/bug" {
 		t.Errorf("First issue Labels = %+v", first.Labels)
 	}
 	if second := bySubject["Second issue"]; second.State != pm.StateClosed {

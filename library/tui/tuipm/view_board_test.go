@@ -15,12 +15,12 @@ import (
 
 // TestBoardView_lanes asserts the lanes of the board view: resolve.LaneOrder gives a priority outside the known values after them and the lane none last, resolve.LaneValue gives the author of the item, and one lane for the key of the first assignee, which shows the first assignee as it is written.
 func TestBoardView_lanes(t *testing.T) {
-	issue := func(id, name string, origin *protocol.Origin, labels ...pm.Label) pm.Issue {
+	issue := func(id, name string, origin *protocol.Origin, labels ...string) pm.Issue {
 		return pm.Issue{ID: id, Author: resolve.Author{Name: name, Email: "x@example.com"}, Origin: origin, Labels: labels}
 	}
 	v := &boardView{board: pm.BoardView{Columns: []pm.BoardColumn{
-		{Name: "Open", Issues: []pm.Issue{issue("a", "Carol", nil, pm.Label{Scope: "priority", Value: "urgent"}), issue("b", "Ada", nil)}},
-		{Name: "Closed", Issues: []pm.Issue{issue("c", "@dave", &protocol.Origin{AuthorEmail: "dave@example.com"}, pm.Label{Scope: "priority", Value: "high"})}},
+		{Name: "Open", Issues: []pm.Issue{issue("a", "Carol", nil, "priority/urgent"), issue("b", "Ada", nil)}},
+		{Name: "Closed", Issues: []pm.Issue{issue("c", "@dave", &protocol.Origin{AuthorEmail: "dave@example.com"}, "priority/high")}},
 	}}}
 	v.prefs.SwimlaneField = "priority"
 	if got, want := v.getSwimlaneOrder(), []string{"high", "urgent", ""}; !slices.Equal(got, want) {

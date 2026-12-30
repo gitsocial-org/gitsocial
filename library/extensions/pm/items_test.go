@@ -8,57 +8,6 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
-func TestParseLabels(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  int
-	}{
-		{"empty", "", 0},
-		{"single scoped", "priority/high", 1},
-		{"multiple scoped", "priority/high,kind/bug", 2},
-		{"unscoped", "urgent", 1},
-		{"mixed", "priority/high,urgent,kind/bug", 3},
-		{"whitespace", " priority/high , kind/bug ", 2},
-		{"trailing comma", "priority/high,", 1},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := ParseLabels(tt.input)
-			if len(got) != tt.want {
-				t.Errorf("ParseLabels(%q) = %d labels, want %d", tt.input, len(got), tt.want)
-			}
-		})
-	}
-}
-
-func TestParseLabels_scopeAndValue(t *testing.T) {
-	got := ParseLabels("priority/high")
-	if len(got) != 1 {
-		t.Fatalf("len = %d, want 1", len(got))
-	}
-	if got[0].Scope != "priority" {
-		t.Errorf("Scope = %q, want %q", got[0].Scope, "priority")
-	}
-	if got[0].Value != "high" {
-		t.Errorf("Value = %q, want %q", got[0].Value, "high")
-	}
-}
-
-func TestParseLabels_unscoped(t *testing.T) {
-	got := ParseLabels("urgent")
-	if len(got) != 1 {
-		t.Fatalf("len = %d, want 1", len(got))
-	}
-	if got[0].Scope != "" {
-		t.Errorf("Scope = %q, want empty", got[0].Scope)
-	}
-	if got[0].Value != "urgent" {
-		t.Errorf("Value = %q, want %q", got[0].Value, "urgent")
-	}
-}
-
 func TestParseAssignees(t *testing.T) {
 	tests := []struct {
 		name  string

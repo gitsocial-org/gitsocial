@@ -103,14 +103,7 @@ func GetBoardViewByID(ws gitmsg.Workspace, boardID string) Result[BoardView] {
 
 // IssueFields returns the header fields of an issue that the board and lane rules of resolve read: its state, labels and assignees.
 func IssueFields(issue Issue) map[string]string {
-	labels := make([]string, len(issue.Labels))
-	for i, l := range issue.Labels {
-		labels[i] = l.Value
-		if l.Scope != "" {
-			labels[i] = l.Scope + "/" + l.Value
-		}
-	}
-	return map[string]string{"state": string(issue.State), "labels": strings.Join(labels, ","), "assignees": strings.Join(issue.Assignees, ",")}
+	return map[string]string{"state": string(issue.State), "labels": strings.Join(issue.Labels, ","), "assignees": strings.Join(issue.Assignees, ",")}
 }
 
 // SavePMConfig saves the PM configuration to refs/gitmsg/pm/config and keeps each stored key that PMConfig does not own.

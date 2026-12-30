@@ -250,8 +250,7 @@ func issueChanges(upd *pm.UpdateIssueOptions, issue ImportIssue, item *pm.PMItem
 	}
 	labels := MapLabels(issue.Labels, labelMode)
 	if sortedCSV(item.Labels) != sortedCSV(strings.Join(labels, ",")) {
-		pmLabels := toPMLabels(labels)
-		upd.Labels, changed = &pmLabels, true
+		upd.Labels, changed = &labels, true
 	}
 	if sortedCSV(item.Assignees) != sortedCSV(strings.Join(issue.Assignees, ",")) {
 		assignees := issue.Assignees

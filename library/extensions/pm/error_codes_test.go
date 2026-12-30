@@ -270,7 +270,7 @@ func TestWriters_refuseAQuoteInAValue(t *testing.T) {
 	if !issue.Success || !milestone.Success || !sprint.Success {
 		t.Fatalf("create: %+v %+v %+v", issue.Error, milestone.Error, sprint.Error)
 	}
-	labels := []Label{{Value: `a"b`}, {Scope: "kind", Value: "x"}}
+	labels := []string{`a"b`, "kind/x"}
 	names := []string{"a\nb"}
 	assignees := []string{`a"@example.com`}
 	writers := map[string]func() *result.Error{

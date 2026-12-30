@@ -181,20 +181,20 @@ func TestAccept_keepsALaterEditOfTheOwner(t *testing.T) {
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 	tick := clock(t)
 	tick()
-	ref := mustOK(t, "CreateIssue", pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Crash", "", pm.CreateIssueOptions{Labels: []pm.Label{{Scope: "kind", Value: "bug"}}})).ID
+	ref := mustOK(t, "CreateIssue", pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Crash", "", pm.CreateIssueOptions{Labels: []string{"kind/bug"}})).ID
 	first, second := day("2026-02-01"), day("2026-03-01")
 	tick()
 	mustOK(t, "due", pm.UpdateIssue(gitmsg.ReadWorkspace(bob), ref, pm.UpdateIssueOptions{Due: &first}))
 	tick()
 	mustOK(t, "proposal", pm.CloseIssue(gitmsg.ReadWorkspace(alice), ref))
 	proposal := crossRepoProposal(t, ref)
-	labels := []pm.Label{{Scope: "kind", Value: "feature"}}
+	labels := []string{"kind/feature"}
 	tick()
 	mustOK(t, "later edit", pm.UpdateIssue(gitmsg.ReadWorkspace(bob), ref, pm.UpdateIssueOptions{Due: &second, Labels: &labels}))
 	tick()
 	mustOK(t, "Accept", Accept(gitmsg.ReadWorkspace(bob), proposal))
 	got := mustOK(t, "GetIssue", pm.GetIssue(gitmsg.Workspace{}, ref))
-	if got.State != pm.StateClosed || dueText(got.Due) != "2026-03-01" || len(got.Labels) != 1 || got.Labels[0].Value != "feature" {
+	if got.State != pm.StateClosed || dueText(got.Due) != "2026-03-01" || len(got.Labels) != 1 || got.Labels[0] != "kind/feature" {
 		t.Errorf("after the accept: state %q due %q labels %v, want closed, 2026-03-01 and kind/feature", got.State, dueText(got.Due), got.Labels)
 	}
 }
@@ -260,7 +260,7 @@ func TestAccept_eachField(t *testing.T) {
 	issue := func() string {
 		return mustOK(t, "issue", pm.CreateIssue(owner(), "Issue", "body", pm.CreateIssueOptions{
 			Assignees: []string{"dave@test.com"}, Due: &due0, Milestone: milestone0, Sprint: sprint0, Parent: child0,
-			Blocks: []string{top0}, BlockedBy: []string{top0}, Related: []string{top0}, Labels: []pm.Label{{Value: "x"}},
+			Blocks: []string{top0}, BlockedBy: []string{top0}, Related: []string{top0}, Labels: []string{"x"},
 		})).ID
 	}
 	ms := func() string {
@@ -355,9 +355,9 @@ func TestAccept_eachField(t *testing.T) {
 		{"issue blocks", issue, issueEdit(pm.UpdateIssueOptions{Blocks: strs(top)}), func(r string) bool { return slices.Contains(resolvedHashes(getIssue(r).Blocks), hashOf(top)) }, ""},
 		{"issue blocked-by", issue, issueEdit(pm.UpdateIssueOptions{BlockedBy: strs(top)}), func(r string) bool { return slices.Contains(resolvedHashes(getIssue(r).BlockedBy), hashOf(top)) }, ""},
 		{"issue related", issue, issueEdit(pm.UpdateIssueOptions{Related: strs(top)}), func(r string) bool { return slices.Contains(resolvedHashes(getIssue(r).Related), hashOf(top)) }, ""},
-		{"issue labels", issue, issueEdit(pm.UpdateIssueOptions{Labels: &[]pm.Label{{Scope: "kind", Value: "bug"}}}), func(r string) bool {
+		{"issue labels", issue, issueEdit(pm.UpdateIssueOptions{Labels: &[]string{"kind/bug"}}), func(r string) bool {
 			l := getIssue(r).Labels
-			return len(l) == 1 && l[0] == pm.Label{Scope: "kind", Value: "bug"}
+			return len(l) == 1 && l[0] == "kind/bug"
 		}, ""},
 		{"milestone title", ms, milestoneEdit(pm.UpdateMilestoneOptions{Subject: text("New")}), func(r string) bool { return getMilestone(r).Subject == "New" }, ""},
 		{"milestone body", ms, milestoneEdit(pm.UpdateMilestoneOptions{Body: text("new body")}), func(r string) bool { return getMilestone(r).Body == "new body" }, ""},
@@ -483,9 +483,9 @@ func TestAccept_clearedField(t *testing.T) {
 	other := mustOK(t, "other issue", pm.CreateIssue(owner(), "Other", "", pm.CreateIssueOptions{})).ID
 	issue := mustOK(t, "issue", pm.CreateIssue(owner(), "Issue", "", pm.CreateIssueOptions{
 		Assignees: []string{"carol@test.com"}, Due: &due, Milestone: milestone, Related: []string{other},
-		Labels: []pm.Label{{Scope: "kind", Value: "bug"}},
+		Labels: []string{"kind/bug"},
 	})).ID
-	none, noLabels, empty := []string{}, []pm.Label{}, ""
+	none, noLabels, empty := []string{}, []string{}, ""
 	mustOK(t, "issue proposal", pm.UpdateIssue(proposer(), issue, pm.UpdateIssueOptions{
 		Assignees: &none, Due: &time.Time{}, Milestone: &empty, Related: &none, Labels: &noLabels,
 	}))

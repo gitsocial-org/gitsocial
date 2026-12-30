@@ -306,9 +306,9 @@ func buildColumnMoveOpts(issue pm.Issue, sourceFilter, destFilter string) (pm.Up
 	newLabels := issue.Labels
 
 	if sourceOK && sourceField != "state" {
-		filtered := make([]pm.Label, 0, len(issue.Labels))
+		filtered := make([]string, 0, len(issue.Labels))
 		for _, l := range issue.Labels {
-			if l.Scope == sourceField && l.Value == sourceValue {
+			if scope, value := pm.LabelScope(l); scope == sourceField && value == sourceValue {
 				continue
 			}
 			filtered = append(filtered, l)
@@ -325,13 +325,13 @@ func buildColumnMoveOpts(issue pm.Issue, sourceFilter, destFilter string) (pm.Up
 	} else {
 		alreadyHas := false
 		for _, l := range newLabels {
-			if l.Scope == destField && l.Value == destValue {
+			if scope, value := pm.LabelScope(l); scope == destField && value == destValue {
 				alreadyHas = true
 				break
 			}
 		}
 		if !alreadyHas {
-			newLabels = append(newLabels, pm.Label{Scope: destField, Value: destValue})
+			newLabels = append(newLabels, destField+"/"+destValue)
 			labelsTouched = true
 		}
 	}

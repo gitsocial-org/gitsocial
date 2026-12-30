@@ -390,7 +390,7 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 		}
 		origin := buildOrigin(issue.AuthorName, issue.AuthorEmail, issue.CreatedAt, platform, opts.RepoURL, platformPath(platform, "issue", issue.ExternalID))
 		msg, err := pm.IssueMessage(issue.Title, issue.Body, pm.CreateIssueOptions{Assignees: issue.Assignees, Milestone: milestoneRef(issue.MilestoneID, platform, mapping),
-			Labels: toPMLabels(MapLabels(issue.Labels, opts.LabelMode)), Origin: origin})
+			Labels: MapLabels(issue.Labels, opts.LabelMode), Origin: origin})
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: issue.ExternalID, Type: "issue", Message: err.Error()})
 			continue
@@ -1272,17 +1272,4 @@ func issueOrderTopDown(issues []ImportIssue) []ImportIssue {
 		pending = waiting
 	}
 	return ordered
-}
-
-// toPMLabels parses scope/value label strings into PM labels, a label with no text before its first slash as a value, so the header gives each label back.
-func toPMLabels(labels []string) []pm.Label {
-	out := make([]pm.Label, 0, len(labels))
-	for _, l := range labels {
-		if scope, value, ok := strings.Cut(l, "/"); ok && scope != "" {
-			out = append(out, pm.Label{Scope: scope, Value: value})
-		} else {
-			out = append(out, pm.Label{Value: l})
-		}
-	}
-	return out
 }

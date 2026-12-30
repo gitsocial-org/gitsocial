@@ -540,7 +540,7 @@ func TestFlows(t *testing.T) {
 			Assignees: []string{"alice@example.com", "carol@example.com"},
 			Blocks:    []string{dropped.Data[0].ID}, BlockedBy: []string{closed.Data[0].ID}, Related: []string{iso.IssueID, dropped.Data[0].ID},
 			Origin: &protocol.Origin{AuthorName: "Dana", Platform: "github", Time: "2025-05-06T10:00:00Z", URL: "https://github.com/user/repo/issues/7"},
-			Labels: []pm.Label{{Scope: "priority", Value: "high"}, {Scope: "kind", Value: "bug"}},
+			Labels: []string{"priority/high", "kind/bug"},
 		})
 		if !child.Success {
 			t.Fatalf("CreateIssue child: %s", child.Error.Message)
@@ -715,7 +715,7 @@ func TestFlows(t *testing.T) {
 			t.Fatalf("SavePMConfig: %v", err)
 		}
 		for _, subject := range []string{"Fork one", "Fork two"} {
-			opts := pm.CreateIssueOptions{Labels: []pm.Label{{Scope: "priority", Value: "low"}, {Scope: "kind", Value: "chore"}}}
+			opts := pm.CreateIssueOptions{Labels: []string{"priority/low", "kind/chore"}}
 			if subject == "Fork one" {
 				opts.Assignees = []string{"alice@example.com"}
 			}

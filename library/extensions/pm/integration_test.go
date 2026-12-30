@@ -66,11 +66,11 @@ func syncWorkspace(workdir string) error {
 func TestUpdateIssue_clearsLabels(t *testing.T) {
 	t.Parallel()
 	workdir := cloneFixture(t)
-	created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Clear labels", "", CreateIssueOptions{Labels: []Label{{Scope: "priority", Value: "high"}}})
+	created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Clear labels", "", CreateIssueOptions{Labels: []string{"priority/high"}})
 	if !created.Success {
 		t.Fatalf("CreateIssue() failed: %s", created.Error.Message)
 	}
-	none := []Label{}
+	none := []string{}
 	if updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{Labels: &none}); !updated.Success {
 		t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
 	}
@@ -136,7 +136,7 @@ func TestIssueCRUD(t *testing.T) {
 		result := CreateIssue(gitmsg.ReadWorkspace(workdir), "Full issue", "", CreateIssueOptions{
 			Assignees: []string{"alice@test.com"},
 			Due:       &due,
-			Labels:    []Label{{Scope: "priority", Value: "high"}},
+			Labels:    []string{"priority/high"},
 		})
 		if !result.Success {
 			t.Fatalf("CreateIssue() failed: %s", result.Error.Message)
@@ -148,7 +148,7 @@ func TestIssueCRUD(t *testing.T) {
 		if issue.Due == nil || issue.Due.Year() != 2025 {
 			t.Errorf("Due = %v", issue.Due)
 		}
-		if len(issue.Labels) != 1 || issue.Labels[0].Value != "high" {
+		if len(issue.Labels) != 1 || issue.Labels[0] != "priority/high" {
 			t.Errorf("Labels = %v", issue.Labels)
 		}
 	})
@@ -223,7 +223,7 @@ func TestIssueCRUD(t *testing.T) {
 		if !created.Success {
 			t.Fatalf("CreateIssue() failed: %s", created.Error.Message)
 		}
-		labels := []Label{{Scope: "priority", Value: "critical"}}
+		labels := []string{"priority/critical"}
 		assignees := []string{"bob@test.com"}
 		updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{
 			Labels:    &labels,
@@ -232,7 +232,7 @@ func TestIssueCRUD(t *testing.T) {
 		if !updated.Success {
 			t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
 		}
-		if len(updated.Data.Labels) != 1 || updated.Data.Labels[0].Value != "critical" {
+		if len(updated.Data.Labels) != 1 || updated.Data.Labels[0] != "priority/critical" {
 			t.Errorf("Labels = %v", updated.Data.Labels)
 		}
 		if len(updated.Data.Assignees) != 1 || updated.Data.Assignees[0] != "bob@test.com" {
@@ -1084,7 +1084,7 @@ func TestBoardAndConfig(t *testing.T) {
 		workdir := cloneFixture(t)
 		CreateIssue(gitmsg.ReadWorkspace(workdir), "Open issue", "", CreateIssueOptions{})
 		CreateIssue(gitmsg.ReadWorkspace(workdir), "In progress issue", "", CreateIssueOptions{
-			Labels: []Label{{Scope: "status", Value: "in-progress"}},
+			Labels: []string{"status/in-progress"},
 		})
 		CreateIssue(gitmsg.ReadWorkspace(workdir), "Closed issue", "", CreateIssueOptions{State: StateClosed})
 		result := GetBoardView(gitmsg.ReadWorkspace(workdir))
