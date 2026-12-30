@@ -43,11 +43,12 @@ func signingCommand(ctx context.Context, workdir string, args []string, extra ..
 	return cmd
 }
 
-// runSigning runs the signing process with the git timeout and returns its output, or a GitError with its standard error.
-func runSigning(workdir string, args []string, extra ...string) (string, error) {
+// runSigning runs the signing process with the text on its standard input and the git timeout, and returns its output, or a GitError with its standard error.
+func runSigning(workdir string, args []string, stdin string, extra ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
 	cmd := signingCommand(ctx, workdir, args, extra...)
+	cmd.Stdin = strings.NewReader(stdin)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

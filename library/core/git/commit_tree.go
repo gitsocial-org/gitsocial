@@ -39,22 +39,26 @@ func CommitTree(workdir string, c TreeCommit) (string, error) {
 	if c.Signing != Unsigned && c.Signing != Signed {
 		return "", fmt.Errorf("%w: no signing value", ErrGitCommit)
 	}
-	args := []string{"commit-tree", c.Tree, "-m", c.Message}
+	args := []string{"commit-tree", c.Tree}
 	for _, parent := range c.Parents {
 		args = append(args, "-p", parent)
+	}
+	message := c.Message
+	if message != "" && !strings.HasSuffix(message, "\n") {
+		message += "\n"
 	}
 	var env []string
 	if !c.AuthorTime.IsZero() {
 		env = append(env, fmt.Sprintf("GIT_AUTHOR_DATE=@%d +0000", c.AuthorTime.Unix()))
 	}
 	if c.Signing == Signed {
-		hash, err := runSigning(workdir, append(args, "-S"), env...)
+		hash, err := runSigning(workdir, append(args, "-S"), message, env...)
 		if err != nil {
 			return "", signError(err, cmp.Or(c.SignHint, SignHint))
 		}
 		return hash, nil
 	}
-	result, err := ExecGitContext(withCallEnv(context.Background(), env...), workdir, args)
+	result, err := ExecGitContext(withCallStdin(withCallEnv(context.Background(), env...), message), workdir, args)
 	if err != nil {
 		return "", err
 	}

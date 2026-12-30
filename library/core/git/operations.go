@@ -383,12 +383,12 @@ func CreateCommit(workdir string, opts CommitOptions) (string, error) {
 		return "", err
 	}
 
-	args := []string{"commit", "-m", opts.Message}
+	args := []string{"commit", "-F", "-"}
 	if opts.AllowEmpty {
 		args = append(args, "--allow-empty")
 	}
 
-	_, err = ExecGit(workdir, args)
+	_, err = ExecGitContext(withCallStdin(context.Background(), opts.Message), workdir, args)
 	if err != nil {
 		return "", err
 	}

@@ -158,6 +158,14 @@ func withCallEnv(ctx context.Context, env ...string) context.Context {
 	return context.WithValue(ctx, callEnvKey{}, env)
 }
 
+// callStdinKey is the context key of the standard input of one git call.
+type callStdinKey struct{}
+
+// withCallStdin returns a context that gives the git process of one call the text as its standard input.
+func withCallStdin(ctx context.Context, text string) context.Context {
+	return context.WithValue(ctx, callStdinKey{}, text)
+}
+
 // DefaultExec is the real git executor that spawns a subprocess.
 func DefaultExec(ctx context.Context, workdir string, args []string) (*ExecResult, error) {
 	start := time.Now()
@@ -165,6 +173,9 @@ func DefaultExec(ctx context.Context, workdir string, args []string) (*ExecResul
 	cmd.Dir = workdir
 	callEnv, _ := ctx.Value(callEnvKey{}).([]string)
 	cmd.Env = gitEnv(os.Environ(), testing.Testing(), callEnv...)
+	if stdin, ok := ctx.Value(callStdinKey{}).(string); ok {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
