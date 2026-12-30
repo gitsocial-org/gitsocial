@@ -30,7 +30,7 @@ func (p *notificationProvider) GetNotifications(ws gitmsg.Workspace, filter noti
 		cn := notifications.Notification{
 			Type:      string(n.Type),
 			Source:    "social",
-			Actor:     resolve.Author{Name: n.Actor.Name, Email: n.Actor.Email},
+			Actor:     n.Actor,
 			ActorRepo: n.ActorRepo,
 			Timestamp: n.Timestamp,
 			IsRead:    n.IsRead,

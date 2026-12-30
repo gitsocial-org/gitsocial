@@ -847,7 +847,7 @@ func PMItemToMilestone(item PMItem) Milestone {
 		}
 	}
 
-	title, body := protocol.SplitSubjectBody(item.Content)
+	subject, body := protocol.SplitSubjectBody(item.Content)
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 
 	return Milestone{
@@ -860,7 +860,7 @@ func PMItemToMilestone(item PMItem) Milestone {
 				Email: item.AuthorEmail,
 			},
 			Timestamp:   item.Timestamp,
-			Subject:     title,
+			Subject:     subject,
 			Body:        body,
 			Labels:      text.SplitCSV(item.Labels),
 			Origin:      item.Origin,
@@ -883,7 +883,7 @@ func PMItemToSprint(item PMItem) Sprint {
 		end, _ = time.Parse("2006-01-02", item.EndDate)
 	}
 
-	title, body := protocol.SplitSubjectBody(item.Content)
+	subject, body := protocol.SplitSubjectBody(item.Content)
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 
 	return Sprint{
@@ -896,7 +896,7 @@ func PMItemToSprint(item PMItem) Sprint {
 				Email: item.AuthorEmail,
 			},
 			Timestamp:   item.Timestamp,
-			Subject:     title,
+			Subject:     subject,
 			Body:        body,
 			Labels:      text.SplitCSV(item.Labels),
 			Origin:      item.Origin,

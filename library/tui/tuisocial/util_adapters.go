@@ -399,20 +399,17 @@ func searchDisplayItems(ws gitmsg.Workspace, items []search.Item, showEmail bool
 // searchItemToDisplayItem converts a search.Item to the appropriate extension-specific DisplayItem with the author mark of the item.
 // ws gives the user of a post and the tier of a memo.
 func searchItemToDisplayItem(ws gitmsg.Workspace, item search.Item, showEmail bool, memoInherits []protocol.RepoID, mark string) tuicore.DisplayItem {
-	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
-	subject, body := protocol.SplitSubjectBody(item.Content)
-
 	switch item.Extension {
 	case "pm":
-		return searchItemToPMDisplayItem(item, id, subject, body, mark)
+		return searchItemToPMDisplayItem(item, mark)
 	case "review":
 		if item.Type == "pull-request" {
-			return searchItemToReviewDisplayItem(item, id, subject, body, mark)
+			return searchItemToReviewDisplayItem(item, mark)
 		}
 	case "release":
-		return searchItemToReleaseDisplayItem(item, id, subject, body, mark)
+		return searchItemToReleaseDisplayItem(item, mark)
 	case "memo":
-		return searchItemToMemoDisplayItem(ws, item, id, subject, body, memoInherits, mark)
+		return searchItemToMemoDisplayItem(ws, item, memoInherits, mark)
 	}
 
 	// Default: social post
@@ -427,21 +424,27 @@ func searchItemToDisplayItem(ws gitmsg.Workspace, item search.Item, showEmail bo
 	return di
 }
 
+// searchItemHead builds the head of an item from a search result.
+func searchItemHead(item search.Item) resolve.ItemHead {
+	subject, body := protocol.SplitSubjectBody(item.Content)
+	return resolve.ItemHead{
+		ID:         protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch),
+		Repository: item.RepoURL,
+		Branch:     item.Branch,
+		Author:     resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
+		Timestamp:  item.Timestamp,
+		Subject:    subject,
+		Body:       body,
+		Labels:     text.SplitCSV(item.Labels),
+		Origin:     item.Origin,
+		IsEdited:   item.IsEdited,
+	}
+}
+
 // searchItemToPMDisplayItem creates a PM issue DisplayItem from a search result with its author mark.
-func searchItemToPMDisplayItem(item search.Item, id, subject, body, mark string) tuicore.DisplayItem {
+func searchItemToPMDisplayItem(item search.Item, mark string) tuicore.DisplayItem {
 	issue := pm.Issue{
-		ItemHead: resolve.ItemHead{
-			ID:         id,
-			Repository: item.RepoURL,
-			Branch:     item.Branch,
-			Author:     resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
-			Timestamp:  item.Timestamp,
-			Subject:    subject,
-			Body:       body,
-			Labels:     text.SplitCSV(item.Labels),
-			Origin:     item.Origin,
-			IsEdited:   item.IsEdited,
-		},
+		ItemHead:         searchItemHead(item),
 		State:            pm.State(item.State),
 		Assignees:        text.SplitCSV(item.Assignees),
 		Comments:         item.Comments,
@@ -456,26 +459,15 @@ func searchItemToPMDisplayItem(item search.Item, id, subject, body, mark string)
 			issue.Due = &t
 		}
 	}
-	di := tuicore.NewItem(id, "pm", item.Type, item.Timestamp, issue)
+	di := tuicore.NewItem(issue.ID, "pm", item.Type, item.Timestamp, issue)
 	di.VerifiedEmail = mark
 	return di
 }
 
 // searchItemToReviewDisplayItem creates a review PR DisplayItem from a search result with its author mark.
-func searchItemToReviewDisplayItem(item search.Item, id, subject, body, mark string) tuicore.DisplayItem {
+func searchItemToReviewDisplayItem(item search.Item, mark string) tuicore.DisplayItem {
 	pr := review.PullRequest{
-		ItemHead: resolve.ItemHead{
-			ID:         id,
-			Repository: item.RepoURL,
-			Branch:     item.Branch,
-			Author:     resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
-			Timestamp:  item.Timestamp,
-			Subject:    subject,
-			Body:       body,
-			Labels:     text.SplitCSV(item.Labels),
-			Origin:     item.Origin,
-			IsEdited:   item.IsEdited,
-		},
+		ItemHead:         searchItemHead(item),
 		State:            review.PRState(item.State),
 		IsDraft:          item.Draft,
 		Base:             item.Base,
@@ -486,26 +478,15 @@ func searchItemToReviewDisplayItem(item search.Item, id, subject, body, mark str
 		Adopts:           item.Adopts,
 		Adopter:          item.Adopter,
 	}
-	di := tuicore.NewItem(id, "review", item.Type, item.Timestamp, pr)
+	di := tuicore.NewItem(pr.ID, "review", item.Type, item.Timestamp, pr)
 	di.VerifiedEmail = mark
 	return di
 }
 
 // searchItemToReleaseDisplayItem creates a release DisplayItem from a search result with its author mark.
-func searchItemToReleaseDisplayItem(item search.Item, id, subject, body, mark string) tuicore.DisplayItem {
+func searchItemToReleaseDisplayItem(item search.Item, mark string) tuicore.DisplayItem {
 	rel := release.Release{
-		ItemHead: resolve.ItemHead{
-			ID:         id,
-			Repository: item.RepoURL,
-			Branch:     item.Branch,
-			Author:     resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
-			Timestamp:  item.Timestamp,
-			Subject:    subject,
-			Body:       body,
-			Labels:     text.SplitCSV(item.Labels),
-			Origin:     item.Origin,
-			IsEdited:   item.IsEdited,
-		},
+		ItemHead:         searchItemHead(item),
 		Tag:              item.Tag,
 		Version:          item.Version,
 		Prerelease:       item.Prerelease,
@@ -513,7 +494,7 @@ func searchItemToReleaseDisplayItem(item search.Item, id, subject, body, mark st
 		HasProposedEdits: item.HasProposedEdits,
 		SBOM:             item.SBOM,
 	}
-	di := tuicore.NewItem(id, "release", "release", item.Timestamp, rel)
+	di := tuicore.NewItem(rel.ID, "release", "release", item.Timestamp, rel)
 	di.VerifiedEmail = mark
 	return di
 }
@@ -522,46 +503,22 @@ func searchItemToReleaseDisplayItem(item search.Item, id, subject, body, mark st
 // memo cards in cross-extension search use the registered memo card renderer
 // (and therefore the ☞ icon, tier badge, etc.). ws and memoInherits
 // are required for accurate tier classification.
-func searchItemToMemoDisplayItem(ws gitmsg.Workspace, item search.Item, id, subject, body string, memoInherits []protocol.RepoID, mark string) tuicore.DisplayItem {
+func searchItemToMemoDisplayItem(ws gitmsg.Workspace, item search.Item, memoInherits []protocol.RepoID, mark string) tuicore.DisplayItem {
 	m := memo.Memo{
-		ItemHead: resolve.ItemHead{
-			ID:         id,
-			Repository: item.RepoURL,
-			Branch:     item.Branch,
-			Author:     resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
-			Timestamp:  item.Timestamp,
-			Subject:    subject,
-			Body:       body,
-			Labels:     text.SplitCSV(item.Labels),
-			Origin:     item.Origin,
-			IsEdited:   item.IsEdited,
-		},
+		ItemHead:  searchItemHead(item),
 		Tier:      memo.TierForRepoURL(ws, item.RepoURL, memoInherits),
 		IsVirtual: item.IsVirtual,
 		IsStale:   item.IsStale,
 	}
-	di := tuicore.NewItem(id, "memo", "memo", item.Timestamp, m)
+	di := tuicore.NewItem(m.ID, "memo", "memo", item.Timestamp, m)
 	di.VerifiedEmail = mark
 	return di
 }
 
 // searchItemToPost converts a search.Item to a social.Post for card rendering.
 func searchItemToPost(item search.Item) social.Post {
-	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
-	subject, body := protocol.SplitSubjectBody(item.Content)
 	post := social.Post{
-		ItemHead: resolve.ItemHead{
-			ID:         id,
-			Repository: item.RepoURL,
-			Branch:     item.Branch,
-			Author:     resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
-			Timestamp:  item.Timestamp,
-			Subject:    subject,
-			Body:       body,
-			Labels:     text.SplitCSV(item.Labels),
-			Origin:     item.Origin,
-			IsEdited:   item.IsEdited,
-		},
+		ItemHead:  searchItemHead(item),
 		Content:   item.Content,
 		Type:      social.PostType(resolve.ItemType("social", item.Type)),
 		IsVirtual: item.IsVirtual,

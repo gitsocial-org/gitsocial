@@ -965,7 +965,7 @@ func postRefs(item SocialItem) (*protocol.ResolvedRef, *protocol.ResolvedRef) {
 		original = &protocol.ResolvedRef{RepoURL: item.OriginalRepoURL.V, Hash: item.OriginalHash, Branch: item.OriginalBranch}
 	}
 	if item.ReplyTo.RepoURL != "" && item.ReplyTo.Hash != "" {
-		replyTo = &protocol.ResolvedRef{RepoURL: item.ReplyTo.RepoURL, Hash: item.ReplyTo.Hash, Branch: item.ReplyTo.Branch}
+		replyTo = &item.ReplyTo
 	}
 	return original, replyTo
 }

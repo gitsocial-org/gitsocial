@@ -1,5 +1,5 @@
 // accept.go - Accept a proposal: apply it as the owner's same-repo mirror edit.
-// The mirror (authored via the extension Update*/Edit*) carries accepts=, so its
+// The mirror (authored via the extension Edit*) carries accepts=, so its
 // processing records the acceptance (clearing the proposer's pending marker) and
 // publishes the outcome on the gitmsg data branch the proposer fetches; no
 // separate marker is needed. Idempotent: an already-accepted proposal is a no-op.
