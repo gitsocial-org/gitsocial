@@ -3098,7 +3098,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return threadSection(thread, isComment(item) ? "Replies" : "Comments");
   }
 
-  // replyContextSection renders a reply's ancestor chain root-first above its permalink, a parent that cannot be found as the quote its carrier holds, or null.
+  // replyContextSection renders a reply's ancestor chain root-first above its permalink, each parent as an excerpt with no text button, a parent that cannot be found as the quote its carrier holds, or null.
   async function replyContextSection(ctx, item, branch) {
     if (!parentRef(item.header)) return null;
     let chain;
@@ -3109,7 +3109,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const rows = chain.map((c) => (c.missing ? missingParentQuote(c.carrier, c.missing) : commentRow(c.item, Math.min(depth++, GSR.threadMaxDepth), c.branch, true, true))).filter(Boolean);
     if (!rows.length) return null;
     const wrap = el("div", { class: "thread reply-context" }, []);
-    wrap.append(sectionHead("thread-head", "In reply to", wrap), ...rows);
+    wrap.append(el("div", { class: "thread-head" }, [el("span", {}, ["In reply to"])]), ...rows);
     return wrap;
   }
 
