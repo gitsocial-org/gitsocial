@@ -30,14 +30,16 @@ type FetchOptions struct {
 // Fetch runs the one sequence: subscribed repositories, registered forks, the workspace, then the memo tiers; it returns the workspace value after the state refs, with which the caller delivers the new events.
 func Fetch(ws gitmsg.Workspace, cacheDir string, opts FetchOptions) (gitmsg.Workspace, fetch.Result, fetch.Stats) {
 	ws, result := social.Fetch(ws, cacheDir, &social.FetchOptions{
-		ListID:           opts.ListID,
-		Parallel:         opts.Parallel,
-		FetchAllBranches: opts.FetchAllBranches,
-		NoWait:           opts.NoWait,
-		ExtraProcessors:  extraProcessors(),
-		ExtraHooks:       review.PostFetchHooks(),
-		WorkspaceSyncs:   WorkspaceSyncs(),
-		OnProgress:       opts.OnProgress,
+		Options: fetch.Options{
+			Parallel:         opts.Parallel,
+			FetchAllBranches: opts.FetchAllBranches,
+			NoWait:           opts.NoWait,
+			OnProgress:       opts.OnProgress,
+			WorkspaceSyncs:   WorkspaceSyncs(),
+		},
+		ListID:          opts.ListID,
+		ExtraProcessors: extraProcessors(),
+		ExtraHooks:      review.PostFetchHooks(),
 	})
 	forkStats := FetchForks(ws, cacheDir, opts.NoWait)
 	recordNoAnswers(ws, result.Data, forkStats)

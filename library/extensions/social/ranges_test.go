@@ -173,11 +173,11 @@ func TestCurrentYearMonth(t *testing.T) {
 
 func TestYearMonthFromRange(t *testing.T) {
 	tests := []struct {
-		r    MonthRange
+		r    DateRange
 		want string
 	}{
-		{MonthRange{Start: "2025-01-01", End: "2025-01-31"}, "2025-01"},
-		{MonthRange{Start: "2025-12-01", End: "2025-12-31"}, "2025-12"},
+		{DateRange{Start: "2025-01-01", End: "2025-01-31"}, "2025-01"},
+		{DateRange{Start: "2025-12-01", End: "2025-12-31"}, "2025-12"},
 	}
 
 	for _, tt := range tests {

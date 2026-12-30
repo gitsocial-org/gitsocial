@@ -114,14 +114,9 @@ type Repository struct {
 	DefaultBranch string
 	Type          RepositoryType
 	LastFetchTime *time.Time
-	FetchedRanges []FetchedRange
+	FetchedRanges []DateRange
 	RemoteName    string
 	Lists         []string
-}
-
-type FetchedRange struct {
-	Start string
-	End   string
 }
 
 type LogEntryType string

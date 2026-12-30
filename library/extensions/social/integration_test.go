@@ -3546,7 +3546,7 @@ func TestFetchIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		cacheDir := t.TempDir()
-		_, result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, &FetchOptions{Parallel: 2})
+		_, result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, &FetchOptions{Options: fetch.Options{Parallel: 2}})
 		// May succeed or fail depending on fetch infrastructure, but exercises the code path
 		_ = result
 	})

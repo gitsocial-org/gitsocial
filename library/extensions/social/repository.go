@@ -51,9 +51,9 @@ func getRepositoriesByList(ws gitmsg.Workspace, listID string) Result[[]Reposito
 			Lists:  []string{listID},
 		}
 		if ranges, err := cache.GetFetchRanges(url); err == nil && len(ranges) > 0 {
-			repo.FetchedRanges = make([]FetchedRange, len(ranges))
+			repo.FetchedRanges = make([]DateRange, len(ranges))
 			for i, r := range ranges {
-				repo.FetchedRanges[i] = FetchedRange{Start: r.RangeStart, End: r.RangeEnd}
+				repo.FetchedRanges[i] = DateRange{Start: r.RangeStart, End: r.RangeEnd}
 			}
 		}
 		repos = append(repos, repo)
@@ -108,9 +108,9 @@ func getAllRepositories(ws gitmsg.Workspace) Result[[]Repository] {
 	repos := make([]Repository, 0, len(repoMap))
 	for _, repo := range repoMap {
 		if ranges, err := cache.GetFetchRanges(repo.URL); err == nil && len(ranges) > 0 {
-			repo.FetchedRanges = make([]FetchedRange, len(ranges))
+			repo.FetchedRanges = make([]DateRange, len(ranges))
 			for i, r := range ranges {
-				repo.FetchedRanges[i] = FetchedRange{Start: r.RangeStart, End: r.RangeEnd}
+				repo.FetchedRanges[i] = DateRange{Start: r.RangeStart, End: r.RangeEnd}
 			}
 		}
 		repos = append(repos, *repo)

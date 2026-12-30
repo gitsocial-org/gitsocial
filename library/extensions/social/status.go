@@ -42,18 +42,13 @@ func relativeTime(ws gitmsg.Workspace, t time.Time, short bool) string {
 }
 
 type StatusData struct {
-	Branch        string          `json:"branch"`
-	Unpushed      *UnpushedCounts `json:"unpushed,omitempty"`
-	LastFetch     time.Time       `json:"lastFetch,omitempty"`
-	Lists         []ListInfo      `json:"lists"`
-	Items         int             `json:"items"`
-	FromLists     int             `json:"fromLists"`
-	FromWorkspace int             `json:"fromWorkspace"`
-}
-
-type UnpushedCounts struct {
-	Posts int `json:"posts"`
-	Lists int `json:"lists"`
+	Branch        string                 `json:"branch"`
+	Unpushed      *gitmsg.UnpushedCounts `json:"unpushed,omitempty"`
+	LastFetch     time.Time              `json:"lastFetch,omitempty"`
+	Lists         []ListInfo             `json:"lists"`
+	Items         int                    `json:"items"`
+	FromLists     int                    `json:"fromLists"`
+	FromWorkspace int                    `json:"fromWorkspace"`
 }
 
 type ListInfo struct {
@@ -77,10 +72,7 @@ func Status(ws gitmsg.Workspace, cacheDir string) Result[StatusData] {
 	if unpushed, err := gitmsg.GetUnpushedCounts(ws.Dir, branch, ""); err != nil {
 		log.Debug("get unpushed counts failed", "error", err)
 	} else if unpushed != nil && (unpushed.Posts > 0 || unpushed.Lists > 0) {
-		data.Unpushed = &UnpushedCounts{
-			Posts: unpushed.Posts,
-			Lists: unpushed.Lists,
-		}
+		data.Unpushed = unpushed
 	}
 
 	if lastFetch, err := cache.GetLastFetch(); err != nil {

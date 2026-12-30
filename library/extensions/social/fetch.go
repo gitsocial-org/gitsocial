@@ -15,16 +15,12 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
-// FetchOptions controls social fetch behavior.
+// FetchOptions controls social fetch behavior: the options of the core fetch, one list, and the processors and hooks of the other extensions.
 type FetchOptions struct {
-	ListID           string
-	Parallel         int
-	FetchAllBranches bool
-	NoWait           bool // asks also a remote that did not answer before
-	ExtraProcessors  []fetch.CommitProcessor
-	ExtraHooks       []fetch.PostFetchHook
-	WorkspaceSyncs   []fetch.WorkspaceSyncFunc
-	OnProgress       func(repoURL protocol.RepoID, processed, total int)
+	fetch.Options
+	ListID          string
+	ExtraProcessors []fetch.CommitProcessor
+	ExtraHooks      []fetch.PostFetchHook
 }
 
 // Fetch retrieves updates from all subscribed repositories and syncs to cache, and returns the workspace value after the state refs of the origin.
@@ -58,14 +54,6 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) (gitmsg.Wor
 		}
 	}
 
-	coreOpts := &fetch.Options{
-		Parallel:         opts.Parallel,
-		FetchAllBranches: opts.FetchAllBranches,
-		NoWait:           opts.NoWait,
-		OnProgress:       opts.OnProgress,
-		WorkspaceSyncs:   opts.WorkspaceSyncs,
-	}
-
 	processors := Processors()
 	if len(opts.ExtraProcessors) > 0 {
 		processors = append(processors, opts.ExtraProcessors...)
@@ -74,7 +62,8 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) (gitmsg.Wor
 	if len(opts.ExtraHooks) > 0 {
 		hooks = append(hooks, opts.ExtraHooks...)
 	}
-	return fetch.FetchAll(ws, cacheDir, coreOpts, repos, processors, hooks)
+	coreOpts := opts.Options
+	return fetch.FetchAll(ws, cacheDir, &coreOpts, repos, processors, hooks)
 }
 
 // MemberAddress returns the address of a list member ref: its URL part as the member stores it.
