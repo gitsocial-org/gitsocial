@@ -294,7 +294,7 @@ func (f *issueForm) buildFormWithDefaults() {
 		Title("Description").
 		Placeholder("Optional description...").
 		Value(&f.data.Body).
-		CharLimit(2000).
+		CharLimit(tuicore.BodyCharLimit).
 		Lines(20)
 	fields = append(fields, f.bodyField)
 

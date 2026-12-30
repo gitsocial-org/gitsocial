@@ -272,7 +272,7 @@ func (f *prForm) buildForm() {
 		Title("Description").
 		Placeholder("Optional description...").
 		Value(&f.data.Body).
-		CharLimit(4000).
+		CharLimit(tuicore.BodyCharLimit).
 		Lines(20)
 	fields = append(fields,
 		f.bodyField,

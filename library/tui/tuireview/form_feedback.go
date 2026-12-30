@@ -69,7 +69,7 @@ func (f *feedbackForm) buildForm() {
 			Title("Comment").
 			Placeholder("Optional review comment...").
 			Value(&f.data.Comment).
-			CharLimit(4000).
+			CharLimit(tuicore.BodyCharLimit).
 			Lines(15)
 		fields = append(fields, f.commentField)
 	} else {
@@ -79,7 +79,7 @@ func (f *feedbackForm) buildForm() {
 			Title("Comment").
 			Placeholder("Code comment...").
 			Value(&f.data.Comment).
-			CharLimit(4000).
+			CharLimit(tuicore.BodyCharLimit).
 			Lines(18)
 		fields = append(fields, f.commentField)
 	}

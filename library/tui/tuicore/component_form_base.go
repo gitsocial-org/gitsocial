@@ -10,6 +10,9 @@ import (
 	"charm.land/huh/v2"
 )
 
+// BodyCharLimit is the character limit of a body field: 0 is no limit, because a limit drops what the user types or pastes into a longer body.
+const BodyCharLimit = 0
+
 // FormBase plumbs esc-cancel and StateCompleted-detection for a huh form.
 // Embed in form types; build the form, then call SetForm with the result.
 type FormBase struct {

@@ -66,7 +66,7 @@ func (f *postForm) buildForm() {
 		Title("").
 		Placeholder(f.bodyPlaceholder()).
 		Value(&f.data.Body).
-		CharLimit(8000).
+		CharLimit(tuicore.BodyCharLimit).
 		Lines(15)
 
 	labelsField := tuicore.NewLabelsField(&f.data.Labels, "")

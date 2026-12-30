@@ -104,7 +104,7 @@ func (f *milestoneForm) buildForm() {
 		Title("Description").
 		Placeholder("Optional description...").
 		Value(&f.data.Body).
-		CharLimit(2000).
+		CharLimit(tuicore.BodyCharLimit).
 		Lines(20)
 	fields = append(fields, f.bodyField, tuicore.NewLabelsField(&f.data.Labels, ""), tuicore.NewSubmitField())
 	f.bodyOtherRows = len(fields)

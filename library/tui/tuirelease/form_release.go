@@ -140,7 +140,7 @@ func (f *releaseForm) buildForm() {
 		Title("Release Notes").
 		Placeholder("Optional release notes...").
 		Value(&f.data.Body).
-		CharLimit(4000).
+		CharLimit(tuicore.BodyCharLimit).
 		Lines(20)
 	fields = append(fields, f.bodyField, tuicore.NewLabelsField(&f.data.Labels, ""), tuicore.NewSubmitField())
 

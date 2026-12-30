@@ -716,6 +716,8 @@ The table governs `library/tui/*/`, not `test/` and not the `tuicore/diff/` sub-
 
 A new extension gets a `tui/tui<ext>/` directory with its `view_*.go` files and a `util_register.go` exposing `Register(host)`, called from `app.go`.
 
+A body field of a form has no character limit, and `ctrl+e` opens the editor for a long text (`TestPMEditForms_bodyHasNoCharacterLimit`, `TestReleaseEditForm_bodyHasNoCharacterLimit`). Known limit: the text area of the form library adds no line for Enter when the body has 99 lines or more, and loads only the first 10,000 lines of a body; the library has no setting for the two numbers, so a longer text needs the editor of `ctrl+e`, and a submit of a body over 10,000 lines can save only its first 10,000.
+
 ### Render
 
 A render reads the fields of its view: it starts no git process, makes no cache query, reads no workspace value and reads no clock other than that of `tuicore.FormatTime` and the import spinner of the footer. The load reads what the render shows, in a command, and sends it in its message; a day count counts from `ws.Now` of the load, and the relative time text of `tuicore.FormatTime` counts from the clock at each render. `Activate` and `Refresh` start that command and read nothing on the UI goroutine, so a view shows its loading text until the result comes, and the host drops the result of a location that the view left ([Locations](#locations)). A `Refresh` changes nothing that the view shows before its result: the branches and the tags name their repository in the result, and at a location that names a repository by its address the first frame names no repository until the result comes.

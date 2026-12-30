@@ -55,7 +55,7 @@ func (f *commitForm) buildForm() {
 		Title("").
 		Placeholder("Why, in a few lines...").
 		Value(&f.data.Body).
-		CharLimit(8000).
+		CharLimit(tuicore.BodyCharLimit).
 		Lines(10)
 	fields := []huh.Field{subject, f.bodyField, tuicore.NewSubmitField().Label(commitButtonLabel(f.files))}
 	f.SetForm(huh.NewForm(huh.NewGroup(fields...)).

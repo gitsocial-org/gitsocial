@@ -84,7 +84,7 @@ func (f *memoForm) buildForm() {
 		Title("Description").
 		Placeholder("Optional description (markdown)...").
 		Value(&f.data.Body).
-		CharLimit(8000).
+		CharLimit(tuicore.BodyCharLimit).
 		Lines(15)
 
 	labelsField := tuicore.NewLabelsField(&f.data.Labels, "kind/policy, priority/high, expires/2025-12-31")
