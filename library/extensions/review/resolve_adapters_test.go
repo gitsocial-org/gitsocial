@@ -25,8 +25,8 @@ func insertFeedbackAt(t *testing.T, repoURL, prRepo, prHash, hash, email, state 
 		t.Fatal(err)
 	}
 	if err := InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequest:      protocol.ResolvedRef{RepoURL: protocol.RepoID(prRepo), Hash: prHash, Branch: reviewTestBranch},
-		ReviewStateField: state}); err != nil {
+		PullRequest: protocol.ResolvedRef{RepoURL: protocol.RepoID(prRepo), Hash: prHash, Branch: reviewTestBranch},
+		ReviewState: state}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -198,7 +198,7 @@ func TestProcessReviewCommit_typelessIsPullRequest(t *testing.T) {
 // TestReviewItemToPullRequest_draftOnlyWhenOpen checks that a closed or merged pull request that kept the draft field is no draft (resolve.IsDraft), and that a pull request with no state is open (resolve.ItemState), the state that the merge gate reads.
 func TestReviewItemToPullRequest_draftOnlyWhenOpen(t *testing.T) {
 	for state, want := range map[string]bool{"open": true, "": true, "closed": false, "merged": false} {
-		pr := ReviewItemToPullRequest(ReviewItem{Hash: "d1b2c3d4e5f6", Type: "pull-request", State: state, Draft: 1})
+		pr := ReviewItemToPullRequest(ReviewItem{Hash: "d1b2c3d4e5f6", Type: "pull-request", State: state, Draft: true})
 		if pr.IsDraft != want {
 			t.Errorf("state %q: IsDraft = %v, want %v", state, pr.IsDraft, want)
 		}

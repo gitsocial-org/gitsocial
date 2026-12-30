@@ -87,25 +87,25 @@ func TestReviewItemToPullRequest_nullFields(t *testing.T) {
 
 func TestReviewItemToFeedback(t *testing.T) {
 	item := ReviewItem{
-		RepoURL:          "https://github.com/user/repo",
-		Hash:             "fb123def456",
-		Branch:           "gitmsg/review",
-		Type:             string(itemTypeFeedback),
-		PullRequest:      protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "pr123", Branch: "gitmsg/review"},
-		CommitRef:        "commit456",
-		File:             "main.go",
-		OldLine:          10,
-		NewLine:          15,
-		OldLineEnd:       12,
-		NewLineEnd:       17,
-		ReviewStateField: "approved",
-		Suggestion:       1,
-		Content:          "Looks good",
-		AuthorName:       "Bob",
-		AuthorEmail:      "bob@example.com",
-		Timestamp:        time.Date(2025, 10, 16, 10, 0, 0, 0, time.UTC),
-		IsEdited:         false,
-		Comments:         1,
+		RepoURL:     "https://github.com/user/repo",
+		Hash:        "fb123def456",
+		Branch:      "gitmsg/review",
+		Type:        string(itemTypeFeedback),
+		PullRequest: protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "pr123", Branch: "gitmsg/review"},
+		CommitRef:   "commit456",
+		File:        "main.go",
+		OldLine:     10,
+		NewLine:     15,
+		OldLineEnd:  12,
+		NewLineEnd:  17,
+		ReviewState: "approved",
+		Suggestion:  true,
+		Content:     "Looks good",
+		AuthorName:  "Bob",
+		AuthorEmail: "bob@example.com",
+		Timestamp:   time.Date(2025, 10, 16, 10, 0, 0, 0, time.UTC),
+		IsEdited:    false,
+		Comments:    1,
 	}
 
 	fb := reviewItemToFeedback(item)
@@ -149,13 +149,13 @@ func TestReviewItemToFeedback(t *testing.T) {
 
 func TestReviewItemToFeedback_nullLines(t *testing.T) {
 	item := ReviewItem{
-		RepoURL:          "https://github.com/user/repo",
-		Hash:             "fb123",
-		Branch:           "gitmsg/review",
-		ReviewStateField: "changes-requested",
-		Content:          "Needs changes",
-		AuthorName:       "Bob",
-		AuthorEmail:      "bob@example.com",
+		RepoURL:     "https://github.com/user/repo",
+		Hash:        "fb123",
+		Branch:      "gitmsg/review",
+		ReviewState: "changes-requested",
+		Content:     "Needs changes",
+		AuthorName:  "Bob",
+		AuthorEmail: "bob@example.com",
 	}
 
 	fb := reviewItemToFeedback(item)

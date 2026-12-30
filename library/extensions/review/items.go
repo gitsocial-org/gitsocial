@@ -16,29 +16,29 @@ import (
 )
 
 type ReviewItem struct {
-	RepoURL          protocol.RepoID
-	Hash             string
-	Branch           string
-	Type             string
-	State            string
-	Draft            int
-	Base             string
-	BaseTip          string
-	Head             string
-	HeadTip          string
-	DependsOn        string
-	Closes           string
-	Reviewers        string
-	PullRequest      protocol.ResolvedRef
-	CommitRef        string
-	File             string
-	OldLine          int
-	NewLine          int
-	OldLineEnd       int
-	NewLineEnd       int
-	ReviewStateField string
-	Suggestion       int
-	Labels           string
+	RepoURL     protocol.RepoID
+	Hash        string
+	Branch      string
+	Type        string
+	State       string
+	Draft       bool
+	Base        string
+	BaseTip     string
+	Head        string
+	HeadTip     string
+	DependsOn   string
+	Closes      string
+	Reviewers   string
+	PullRequest protocol.ResolvedRef
+	CommitRef   string
+	File        string
+	OldLine     int
+	NewLine     int
+	OldLineEnd  int
+	NewLineEnd  int
+	ReviewState string
+	Suggestion  bool
+	Labels      string
 	// Derived from core_commits via JOIN
 	Origin           *protocol.Origin
 	Content          string
@@ -138,7 +138,7 @@ func insertReviewItems(items []ReviewItem) error {
 				cache.ToNullString(string(item.PullRequest.RepoURL)), cache.ToNullString(item.PullRequest.Hash), cache.ToNullString(item.PullRequest.Branch),
 				cache.ToNullString(item.CommitRef), cache.ToNullString(item.File),
 				cache.ToNullInt64(item.OldLine), cache.ToNullInt64(item.NewLine), cache.ToNullInt64(item.OldLineEnd), cache.ToNullInt64(item.NewLineEnd),
-				cache.ToNullString(item.ReviewStateField), item.Suggestion,
+				cache.ToNullString(item.ReviewState), item.Suggestion,
 			); err != nil {
 				return err
 			}
@@ -691,7 +691,7 @@ func scanReviewRow(s cache.RowScanner, extra ...any) (*ReviewItem, error) {
 	item.State, item.Base, item.BaseTip, item.Head, item.HeadTip = state.String, base.String, baseTip.String, head.String, headTip.String
 	item.DependsOn, item.Closes, item.Reviewers, item.Labels = dependsOn.String, closes.String, reviewers.String, labels.String
 	item.PullRequest = protocol.ResolvedRef{RepoURL: prRepoURL.V, Hash: prHash.String, Branch: prBranch.String}
-	item.CommitRef, item.File, item.ReviewStateField = commitRef.String, file.String, reviewState.String
+	item.CommitRef, item.File, item.ReviewState = commitRef.String, file.String, reviewState.String
 	item.OldLine, item.NewLine = int(oldLine.Int64), int(newLine.Int64)
 	item.OldLineEnd, item.NewLineEnd = int(oldLineEnd.Int64), int(newLineEnd.Int64)
 	item.RepoURL, item.Hash, item.Branch = meta.RepoURL, meta.Hash, meta.Branch
@@ -700,7 +700,7 @@ func scanReviewRow(s cache.RowScanner, extra ...any) (*ReviewItem, error) {
 	item.ActorTime, _ = time.Parse(time.RFC3339, actorTime.String) // RFC3339 from the cache; a zero time is fine
 	item.EditOf, item.Comments = meta.EditOf.String, meta.Comments
 	item.IsVirtual, item.IsRetracted = meta.IsVirtual, meta.IsRetracted
-	item.IsEdited, item.HasProposedEdits = meta.IsEdited, meta.HasProposed
+	item.IsEdited, item.HasProposedEdits = meta.IsEdited, meta.HasProposedEdits
 	if meta.Message.Valid {
 		if msg := protocol.ParseMessage(meta.Message.String); msg != nil {
 			item.Content = msg.Content
@@ -735,7 +735,7 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 		Subject:          subject,
 		Body:             body,
 		State:            PRState(resolve.ItemState(item.State)),
-		IsDraft:          resolve.IsDraft(item.State, strconv.FormatBool(item.Draft == 1)),
+		IsDraft:          resolve.IsDraft(item.State, strconv.FormatBool(item.Draft)),
 		MergeBase:        item.MergeBase,
 		MergeHead:        item.MergeHead,
 		Base:             item.Base,
@@ -791,8 +791,8 @@ func reviewItemToFeedback(item ReviewItem) Feedback {
 		NewLine:     item.NewLine,
 		OldLineEnd:  item.OldLineEnd,
 		NewLineEnd:  item.NewLineEnd,
-		ReviewState: ReviewState(item.ReviewStateField),
-		Suggestion:  item.Suggestion == 1,
+		ReviewState: ReviewState(item.ReviewState),
+		Suggestion:  item.Suggestion,
 		IsEdited:    item.IsEdited,
 		IsRetracted: item.IsRetracted,
 		Comments:    item.Comments,

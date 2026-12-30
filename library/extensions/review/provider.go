@@ -234,7 +234,7 @@ func getFeedbackNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificat
 			}
 			isRead := readRepoURL.Valid
 			notifType := "feedback"
-			reviewState := item.ReviewStateField
+			reviewState := item.ReviewState
 			switch ReviewState(reviewState) {
 			case ReviewStateApproved:
 				notifType = "approved"

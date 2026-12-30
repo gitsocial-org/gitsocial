@@ -341,7 +341,7 @@ func scanResolvedRow(s cache.RowScanner) (*ReleaseItem, error) {
 	item.EditOf, item.Comments = meta.EditOf.String, meta.Comments
 	item.Prerelease = prerelease == 1
 	item.IsVirtual, item.IsRetracted = meta.IsVirtual, meta.IsRetracted
-	item.IsEdited, item.HasProposedEdits = meta.IsEdited, meta.HasProposed
+	item.IsEdited, item.HasProposedEdits = meta.IsEdited, meta.HasProposedEdits
 	return &item, nil
 }
 

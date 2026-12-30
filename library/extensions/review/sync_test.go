@@ -106,7 +106,6 @@ func queryReviewItem(t *testing.T, repoURL, hash, branch string) ReviewItem { //
 	t.Helper()
 	item, err := cache.QueryLocked(func(db *sql.DB) (ReviewItem, error) {
 		var r ReviewItem
-		var suggestion int
 		err := db.QueryRow(`SELECT repo_url, hash, branch, type, COALESCE(state, ''), COALESCE(base, ''), COALESCE(head, ''), COALESCE(closes, ''), COALESCE(reviewers, ''),
 			COALESCE(pull_request_repo_url, ''), COALESCE(pull_request_hash, ''), COALESCE(pull_request_branch, ''),
 			COALESCE(commit_ref, ''), COALESCE(file, ''), COALESCE(old_line, 0), COALESCE(new_line, 0), COALESCE(old_line_end, 0), COALESCE(new_line_end, 0), COALESCE(review_state, ''), suggestion
@@ -114,9 +113,8 @@ func queryReviewItem(t *testing.T, repoURL, hash, branch string) ReviewItem { //
 			repoURL, hash, branch).Scan(
 			&r.RepoURL, &r.Hash, &r.Branch, &r.Type, &r.State, &r.Base, &r.Head, &r.Closes, &r.Reviewers,
 			&r.PullRequest.RepoURL, &r.PullRequest.Hash, &r.PullRequest.Branch,
-			&r.CommitRef, &r.File, &r.OldLine, &r.NewLine, &r.OldLineEnd, &r.NewLineEnd, &r.ReviewStateField, &suggestion,
+			&r.CommitRef, &r.File, &r.OldLine, &r.NewLine, &r.OldLineEnd, &r.NewLineEnd, &r.ReviewState, &r.Suggestion,
 		)
-		r.Suggestion = suggestion
 		return r, err
 	})
 	if err != nil {
@@ -205,8 +203,8 @@ func TestProcessReviewCommit_feedback(t *testing.T) {
 	if item.Type != "feedback" {
 		t.Errorf("Type = %q, want feedback", item.Type)
 	}
-	if item.ReviewStateField != "approved" {
-		t.Errorf("ReviewState = %v, want approved", item.ReviewStateField)
+	if item.ReviewState != "approved" {
+		t.Errorf("ReviewState = %v, want approved", item.ReviewState)
 	}
 	if item.PullRequest.Hash != "ab0c12345678" {
 		t.Errorf("PullRequest.Hash = %v, want ab0c12345678", item.PullRequest.Hash)
@@ -316,8 +314,8 @@ func TestProcessReviewCommit_suggestion(t *testing.T) {
 	processReviewCommit(git.Commit{Hash: hash, Timestamp: time.Now()}, msg, reviewTestRepoURL, reviewTestBranch)
 
 	item := queryReviewItem(t, reviewTestRepoURL, hash, reviewTestBranch)
-	if item.Suggestion != 1 {
-		t.Errorf("Suggestion = %d, want 1", item.Suggestion)
+	if !item.Suggestion {
+		t.Error("Suggestion = false, want true")
 	}
 }
 

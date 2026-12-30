@@ -280,8 +280,8 @@ func TestGetReviewSummary(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: protocol.RepoID(repoURL), Hash: fb1Hash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequest:      protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch},
-		ReviewStateField: "approved",
+		PullRequest: protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch},
+		ReviewState: "approved",
 	})
 
 	fb2Hash := "sfb2_1234567"
@@ -294,8 +294,8 @@ func TestGetReviewSummary(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: protocol.RepoID(repoURL), Hash: fb2Hash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequest:      protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch},
-		ReviewStateField: "changes-requested",
+		PullRequest: protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch},
+		ReviewState: "changes-requested",
 	})
 
 	summary := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: prHash}, []string{"alice@test.com", "bob@test.com", "carol@test.com"})
@@ -354,8 +354,8 @@ func TestGetReviewSummary_allApproved(t *testing.T) {
 		}
 		InsertReviewItem(ReviewItem{
 			RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "feedback",
-			PullRequest:      protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch},
-			ReviewStateField: "approved",
+			PullRequest: protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch},
+			ReviewState: "approved",
 		})
 	}
 
@@ -430,8 +430,8 @@ func TestGetReviewSummary_latestStateWins(t *testing.T) {
 		}
 		InsertReviewItem(ReviewItem{
 			RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "feedback",
-			PullRequest:      protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch},
-			ReviewStateField: state,
+			PullRequest: protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch},
+			ReviewState: state,
 		})
 	}
 
@@ -463,7 +463,7 @@ func TestApplyEdit_feedbackColumns(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	InsertReviewItem(feedbackRow(ReviewItem{Hash: "effb12345678", ReviewStateField: "changes-requested"}))
+	InsertReviewItem(feedbackRow(ReviewItem{Hash: "effb12345678", ReviewState: "changes-requested"}))
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: "efed12345678", RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch, AuthorName: "Alice", AuthorEmail: "alice@t.com",
 		Message:   "Fixed\n\nGitMsg: ext=\"review\"; type=\"feedback\"; edits=\"#commit:effb12345678@gitmsg/review\"; pull-request=\"#commit:" + prHash + "@gitmsg/review\"; review-state=\"approved\"; file=\"main.go\"; new-line=\"7\"; v=\"0.1.0\"",
@@ -471,14 +471,14 @@ func TestApplyEdit_feedbackColumns(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	InsertReviewItem(feedbackRow(ReviewItem{Hash: "efed12345678", ReviewStateField: "approved", File: "main.go", NewLine: 7}))
+	InsertReviewItem(feedbackRow(ReviewItem{Hash: "efed12345678", ReviewState: "approved", File: "main.go", NewLine: 7}))
 	cache.SyncEditExtensionFields([]protocol.CommitKey{{RepoURL: protocol.RepoID(repoURL), Hash: "efed12345678"}})
 
 	item, err := GetReviewItem(protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: "effb12345678"})
 	if err != nil {
 		t.Fatalf("GetReviewItem() error = %v", err)
 	}
-	if got := item.ReviewStateField; got != "approved" {
+	if got := item.ReviewState; got != "approved" {
 		t.Errorf("review_state = %q, want approved from the edit", got)
 	}
 	if item.File != "main.go" || item.NewLine != 7 {
@@ -524,8 +524,8 @@ func insertTestVerdict(t *testing.T, repoURL, prHash, hash, email, state string,
 	}
 	if err := InsertReviewItem(ReviewItem{
 		RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequest:      protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch},
-		ReviewStateField: state,
+		PullRequest: protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch},
+		ReviewState: state,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -642,8 +642,8 @@ func TestGetFeedbackForPR_oneRowPerHash(t *testing.T) {
 		insertReviewTestCommit(t, repoURL, fbHash)
 		InsertReviewItem(ReviewItem{
 			RepoURL: protocol.RepoID(repoURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-			PullRequest:      protocol.ResolvedRef{RepoURL: reviewTestRepoURL, Hash: prHash, Branch: reviewTestBranch},
-			ReviewStateField: "approved",
+			PullRequest: protocol.ResolvedRef{RepoURL: reviewTestRepoURL, Hash: prHash, Branch: reviewTestBranch},
+			ReviewState: "approved",
 		})
 	}
 	if res := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: prHash}); !res.Success || len(res.Data) != 1 {

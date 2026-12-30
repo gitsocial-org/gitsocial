@@ -132,22 +132,22 @@ type RowScanner interface {
 // extensions that parse them differently; Content, Origin and Timestamp hold
 // the standard interpretation.
 type ResolvedMeta struct {
-	RepoURL     protocol.RepoID
-	Hash        string
-	Branch      string
-	AuthorName  string
-	AuthorEmail string
-	Message     sql.NullString // resolved_message: the latest edit's
-	RawMessage  sql.NullString // raw_message: the commit's own
-	Content     string         // clean content extracted from Message
-	Origin      *protocol.Origin
-	Timestamp   time.Time
-	EditOf      sql.NullString
-	IsVirtual   bool
-	IsRetracted bool
-	IsEdited    bool
-	HasProposed bool
-	Comments    int
+	RepoURL          protocol.RepoID
+	Hash             string
+	Branch           string
+	AuthorName       string
+	AuthorEmail      string
+	Message          sql.NullString // resolved_message: the latest edit's
+	RawMessage       sql.NullString // raw_message: the commit's own
+	Content          string         // clean content extracted from Message
+	Origin           *protocol.Origin
+	Timestamp        time.Time
+	EditOf           sql.NullString
+	IsVirtual        bool
+	IsRetracted      bool
+	IsEdited         bool
+	HasProposedEdits bool
+	Comments         int
 }
 
 // ScanResolved scans a row produced by ResolvedSelect: the shared commit
@@ -178,7 +178,7 @@ func ScanResolved(s RowScanner, extensionDest ...any) (*ResolvedMeta, error) {
 	m.IsVirtual = isVirtual == 1
 	m.IsRetracted = isRetracted == 1
 	m.IsEdited = hasEdits == 1
-	m.HasProposed = hasProposed == 1
+	m.HasProposedEdits = hasProposed == 1
 	return &m, nil
 }
 

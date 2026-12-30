@@ -456,7 +456,7 @@ func prChanges(upd *review.UpdatePROptions, opts Options, platform string, pr Im
 		reviewers := pr.Reviewers
 		upd.Reviewers, changed = &reviewers, true
 	}
-	if (item.Draft == 1) != pr.IsDraft {
+	if item.Draft != pr.IsDraft {
 		draft := pr.IsDraft
 		upd.Draft, changed = &draft, true
 	}

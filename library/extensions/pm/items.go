@@ -660,7 +660,7 @@ func scanResolvedRow(s cache.RowScanner) (*PMItem, error) {
 	item.Content, item.Origin, item.Timestamp = meta.Content, meta.Origin, meta.Timestamp
 	item.EditOf, item.Comments = meta.EditOf.String, meta.Comments
 	item.IsVirtual, item.IsRetracted = meta.IsVirtual, meta.IsRetracted
-	item.IsEdited, item.HasProposedEdits = meta.IsEdited, meta.HasProposed
+	item.IsEdited, item.HasProposedEdits = meta.IsEdited, meta.HasProposedEdits
 	if meta.RawMessage.Valid {
 		if msg := protocol.ParseMessage(meta.RawMessage.String); msg != nil {
 			item.Adopts = msg.Header.Fields["adopts"]
