@@ -736,7 +736,7 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 			Timestamp:   item.Timestamp,
 			Subject:     subject,
 			Body:        body,
-			Labels:      parseCSV(item.Labels),
+			Labels:      text.SplitCSV(item.Labels),
 			IsEdited:    item.IsEdited,
 			IsRetracted: item.IsRetracted,
 		},

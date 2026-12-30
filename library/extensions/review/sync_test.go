@@ -513,15 +513,6 @@ func TestPRHeaderOrder_acceptedMirrorEdit(t *testing.T) {
 	assertPRFieldOrder(t, headerOf(t, dir, "#commit:"+head), "accepts", "edits")
 }
 
-func TestBoolToInt(t *testing.T) {
-	if boolToInt(true) != 1 {
-		t.Error("boolToInt(true) should be 1")
-	}
-	if boolToInt(false) != 0 {
-		t.Error("boolToInt(false) should be 0")
-	}
-}
-
 // TestMessageToReviewItem_lineFields keeps a malformed line number out of the row.
 func TestMessageToReviewItem_lineFields(t *testing.T) {
 	tests := []struct {

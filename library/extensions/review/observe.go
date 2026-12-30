@@ -155,7 +155,7 @@ func upsertBranchObservations(rows []branchObservation) error {
 			_, err := stmt.Exec(
 				r.RepoURL, r.Branch,
 				nullableTip(r.Tip),
-				boolToInt(r.Exists),
+				r.Exists,
 				r.ObservedAt.Format(time.RFC3339),
 			)
 			if err != nil {

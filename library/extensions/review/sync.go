@@ -115,11 +115,3 @@ func processReviewCommit(gc git.Commit, msg *protocol.Message, repoURL protocol.
 		cache.SyncEditExtensionFields([]protocol.CommitKey{{RepoURL: repoURL, Hash: gc.Hash}})
 	}
 }
-
-// boolToInt maps a bool to the 0 or 1 the cache stores.
-func boolToInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
