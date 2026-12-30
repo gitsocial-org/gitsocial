@@ -66,16 +66,16 @@ func prStakeholder(ws gitmsg.Workspace, pr PullRequest) bool {
 func branchStateNotif(prRef string, pr PullRequest, notifType, branchRef,
 	storedTip, observedTip string, includeContent bool) notifications.Notification {
 	prHash := protocol.ParseRef(pr.ID).Value
+	actor := pr.Author
 	rn := ReviewNotification{
-		ID:         prRef,
-		Type:       notifType,
-		RepoURL:    pr.Repository,
-		Hash:       prHash,
-		Branch:     pr.Branch,
-		PRSubject:  pr.Subject,
-		ActorName:  pr.Author.Name,
-		ActorEmail: pr.Author.Email,
-		Timestamp:  pr.Timestamp,
+		ID:        prRef,
+		Type:      notifType,
+		RepoURL:   pr.Repository,
+		Hash:      prHash,
+		Branch:    pr.Branch,
+		PRSubject: pr.Subject,
+		Actor:     actor,
+		Timestamp: pr.Timestamp,
 	}
 	if includeContent {
 		rn.Content = branchRef + ": " + storedTip + " → " + observedTip
@@ -89,7 +89,7 @@ func branchStateNotif(prRef string, pr PullRequest, notifType, branchRef,
 		Type:      notifType,
 		Source:    "review",
 		Item:      rn,
-		Actor:     resolve.Author{Name: pr.Author.Name, Email: pr.Author.Email},
+		Actor:     actor,
 		ActorRepo: pr.Repository,
 		Timestamp: pr.Timestamp,
 		Condition: true,

@@ -161,7 +161,7 @@ func reviewNotificationCardRenderer(data any, resolver tuicore.ItemResolver) tui
 	return tuicore.Card{
 		Header: tuicore.CardHeader{
 			Icon:     icon,
-			Title:    rn.ActorName,
+			Title:    rn.Actor.Name,
 			Subtitle: subtitleParts,
 			Badge:    badge,
 		},

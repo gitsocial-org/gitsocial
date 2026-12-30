@@ -189,7 +189,7 @@ func pmNotificationCardRenderer(data any, _ tuicore.ItemResolver) tuicore.Card {
 	return tuicore.Card{
 		Header: tuicore.CardHeader{
 			Icon:     protocol.TypeGlyph("issue", pn.State),
-			Title:    pn.ActorName,
+			Title:    pn.Actor.Name,
 			Subtitle: subtitleParts,
 			Badge:    badge,
 		},

@@ -3,6 +3,7 @@ package memo
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
@@ -58,6 +60,11 @@ func TestNotificationText_fields(t *testing.T) {
 	}
 	if n := policies[0]; n.Subject != "Encrypt at rest" || n.Excerpt != "" || n.Glyph != "☞" {
 		t.Errorf("inherited-policy = %q, %q, %q, want the memo as the subject and the memo glyph", n.Subject, n.Excerpt, n.Glyph)
+	}
+	for _, n := range slices.Concat(got, policies) {
+		if item, ok := n.Item.(MemoNotification); !ok || item.Actor != n.Actor {
+			t.Errorf("the item of %s has the actor of %+v, want %+v", n.Type, n.Item, n.Actor)
+		}
 	}
 }
 
@@ -192,5 +199,16 @@ func TestMemoCommentNotifications_planUsesTheActorIndex(t *testing.T) {
 	query, args := memoCommentQuery(gitmsg.Workspace{Email: "me@x.com"}, notifications.Filter{Limit: 50})
 	if plan := testutil.PlanAfterAnalyze(t, query, args); !strings.Contains(plan, "SCAN c USING INDEX idx_core_commits_actor_timestamp") {
 		t.Errorf("plan does not read the comments by idx_core_commits_actor_timestamp:\n%s", plan)
+	}
+}
+
+// TestMemoNotificationJSON_actorKey: the JSON of a memo notification item has its actor under the key Actor with Name and Email, and no key ActorName or ActorEmail.
+func TestMemoNotificationJSON_actorKey(t *testing.T) {
+	data, err := json.Marshal(MemoNotification{Actor: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := string(data); !strings.Contains(text, `"Actor":{"Name":"Ann","Email":"ann@example.test"}`) || strings.Contains(text, "ActorName") || strings.Contains(text, "ActorEmail") {
+		t.Errorf("JSON of a memo notification item = %s, want the key Actor with Name and Email", text)
 	}
 }

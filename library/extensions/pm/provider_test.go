@@ -3,6 +3,7 @@ package pm
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
@@ -64,6 +66,11 @@ func TestGetNotifications_everySource(t *testing.T) {
 	notifs, err := provider.GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
+	}
+	for _, n := range notifs {
+		if item, ok := n.Item.(PMNotification); !ok || item.Actor != n.Actor {
+			t.Errorf("the item of %s has the actor of %+v, want %+v", n.Type, n.Item, n.Actor)
+		}
 	}
 	counts := notifTypeCounts(notifs)
 	for _, want := range []string{"fork-issue", "issue-assigned", "issue-closed"} {
@@ -528,5 +535,16 @@ func TestIssueStateChange_planUsesTheActorIndex(t *testing.T) {
 	query, args := issueStateChangeQuery(gitmsg.Workspace{Email: "me@x.com"}, false, 50)
 	if plan := testutil.PlanAfterAnalyze(t, query, args); !strings.Contains(plan, "SCAN ec USING INDEX idx_core_commits_actor_timestamp") {
 		t.Errorf("plan does not read the edits by idx_core_commits_actor_timestamp:\n%s", plan)
+	}
+}
+
+// TestPMNotificationJSON_actorKey: the JSON of a pm notification item has its actor under the key Actor with Name and Email, and no key ActorName or ActorEmail.
+func TestPMNotificationJSON_actorKey(t *testing.T) {
+	data, err := json.Marshal(PMNotification{Actor: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := string(data); !strings.Contains(text, `"Actor":{"Name":"Ann","Email":"ann@example.test"}`) || strings.Contains(text, "ActorName") || strings.Contains(text, "ActorEmail") {
+		t.Errorf("JSON of a pm notification item = %s, want the key Actor with Name and Email", text)
 	}
 }

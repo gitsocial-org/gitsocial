@@ -23,17 +23,16 @@ func init() {
 // MemoNotification holds memo-specific notification data, embedded in
 // notifications.Notification.Item for consumers that want the full detail.
 type MemoNotification struct {
-	ID         string
-	Type       string // "memo-comment" | "inherited-policy"
-	RepoURL    protocol.RepoID
-	Hash       string
-	Branch     string
-	Subject    string
-	Labels     []string
-	ActorName  string
-	ActorEmail string
-	Timestamp  time.Time
-	IsRead     bool
+	ID        string
+	Type      string // "memo-comment" | "inherited-policy"
+	RepoURL   protocol.RepoID
+	Hash      string
+	Branch    string
+	Subject   string
+	Labels    []string
+	Actor     resolve.Author
+	Timestamp time.Time
+	IsRead    bool
 }
 
 // GetNotifications returns memo notifications: comments on memos the user
@@ -139,17 +138,17 @@ func scanCommentRows(db *sql.DB, query string, args []interface{}) ([]notificati
 			content := protocol.ExtractCleanContent(message.String)
 			subject, _ = protocol.SplitSubjectBody(content)
 		}
+		actor := resolve.Author{Name: actorName, Email: actorEmail}
 		mn := MemoNotification{
-			ID:         protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
-			Type:       "memo-comment",
-			RepoURL:    repoURL,
-			Hash:       hash,
-			Branch:     branch,
-			Subject:    subject,
-			ActorName:  actorName,
-			ActorEmail: actorEmail,
-			Timestamp:  timestamp,
-			IsRead:     isRead == 1,
+			ID:        protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
+			Type:      "memo-comment",
+			RepoURL:   repoURL,
+			Hash:      hash,
+			Branch:    branch,
+			Subject:   subject,
+			Actor:     actor,
+			Timestamp: timestamp,
+			IsRead:    isRead == 1,
 		}
 		result = append(result, notifications.Notification{
 			RepoURL:   repoURL,
@@ -158,7 +157,7 @@ func scanCommentRows(db *sql.DB, query string, args []interface{}) ([]notificati
 			Type:      "memo-comment",
 			Source:    "memo",
 			Item:      mn,
-			Actor:     resolve.Author{Name: actorName, Email: actorEmail},
+			Actor:     actor,
 			ActorRepo: repoURL,
 			Timestamp: timestamp,
 			IsRead:    isRead == 1,
@@ -244,18 +243,18 @@ func getInheritedPolicyNotifications(ws gitmsg.Workspace, filter notifications.F
 					}
 				}
 			}
+			actor := resolve.Author{Name: actorName, Email: actorEmail}
 			mn := MemoNotification{
-				ID:         protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
-				Type:       "inherited-policy",
-				RepoURL:    repoURL,
-				Hash:       hash,
-				Branch:     branch,
-				Subject:    subject,
-				Labels:     labelList,
-				ActorName:  actorName,
-				ActorEmail: actorEmail,
-				Timestamp:  timestamp,
-				IsRead:     isRead == 1,
+				ID:        protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
+				Type:      "inherited-policy",
+				RepoURL:   repoURL,
+				Hash:      hash,
+				Branch:    branch,
+				Subject:   subject,
+				Labels:    labelList,
+				Actor:     actor,
+				Timestamp: timestamp,
+				IsRead:    isRead == 1,
 			}
 			result = append(result, notifications.Notification{
 				RepoURL:   repoURL,
@@ -264,7 +263,7 @@ func getInheritedPolicyNotifications(ws gitmsg.Workspace, filter notifications.F
 				Type:      "inherited-policy",
 				Source:    "memo",
 				Item:      mn,
-				Actor:     resolve.Author{Name: actorName, Email: actorEmail},
+				Actor:     actor,
 				ActorRepo: repoURL,
 				Timestamp: timestamp,
 				IsRead:    isRead == 1,

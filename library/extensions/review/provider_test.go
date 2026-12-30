@@ -3,6 +3,7 @@ package review
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -398,6 +399,16 @@ func ownRepoURL(t *testing.T, dir, name string) string {
 	return url
 }
 
+// checkItemActors fails for each notification whose item does not have the actor of the notification.
+func checkItemActors(t *testing.T, notifs []notifications.Notification) {
+	t.Helper()
+	for _, n := range notifs {
+		if item, ok := n.Item.(ReviewNotification); !ok || item.Actor != n.Actor {
+			t.Errorf("the item of %s has the actor of %+v, want %+v", n.Type, n.Item, n.Actor)
+		}
+	}
+}
+
 // countPRReady returns the pr-ready notifications the upstream sees.
 func countPRReady(t *testing.T, upstream string) int {
 	t.Helper()
@@ -406,6 +417,7 @@ func countPRReady(t *testing.T, upstream string) int {
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
 	}
+	checkItemActors(t, notifs)
 	count := 0
 	for _, n := range notifs {
 		if n.Type == "pr-ready" {
@@ -810,6 +822,7 @@ func TestNotificationText_fields(t *testing.T) {
 		t.Fatalf("read notifications: %v", err)
 	}
 	all := slices.Concat(forkPRs, feedback, requested)
+	checkItemActors(t, all)
 	got := make(map[string][4]string, len(all))
 	for _, n := range all {
 		got[n.Type+" "+n.Hash] = [4]string{n.Subject, n.Excerpt, n.Phrase, n.Glyph}
@@ -834,10 +847,13 @@ func TestNotificationText_fields(t *testing.T) {
 	if err := InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: mergeHash, Branch: reviewTestBranch, Type: "pull-request", State: "merged"}); err != nil {
 		t.Fatalf("InsertReviewItem() error = %v", err)
 	}
-	if items, err := getPRStateChangeNotifications(gitmsg.Workspace{Email: "me@test.com"}, false); err != nil || len(items) != 1 || items[0].Subject != "Add a dark theme" || items[0].Glyph != "▲" {
+	items, err := getPRStateChangeNotifications(gitmsg.Workspace{Email: "me@test.com"}, false)
+	if err != nil || len(items) != 1 || items[0].Subject != "Add a dark theme" || items[0].Glyph != "▲" {
 		t.Errorf("merge = %+v, %v, want the subject of the pull request and the merged glyph", items, err)
 	}
-	if n := branchStateNotif("", PullRequest{ID: wsURL + "#commit:900000000001", Subject: "Add a dark theme"}, "head-advanced", "#branch:feature", "aaa", "bbb", true); n.Subject != "Add a dark theme" || n.Glyph != "⎇" {
+	branch := branchStateNotif("", PullRequest{ID: wsURL + "#commit:900000000001", Subject: "Add a dark theme", Author: resolve.Author{Name: "Me", Email: "me@test.com"}}, "head-advanced", "#branch:feature", "aaa", "bbb", true)
+	checkItemActors(t, append(items, branch))
+	if n := branch; n.Subject != "Add a dark theme" || n.Glyph != "⎇" {
 		t.Errorf("branch condition = %q, %q, want the subject of the pull request and the branch glyph", n.Subject, n.Glyph)
 	}
 }
@@ -1079,5 +1095,16 @@ func TestReviewNotifications_personKey(t *testing.T) {
 		if _, got := draftReadyNotif(ws(tt.user), PullRequest{ID: "#commit:" + pr}, PRVersion{Actor: resolve.Author{Email: tt.actor}, Hash: edit, RepoURL: forkURL}, false); got != tt.want {
 			t.Errorf("pr-ready by %q for %q = %v, want %v", tt.actor, tt.user, got, tt.want)
 		}
+	}
+}
+
+// TestReviewNotificationJSON_actorKey: the JSON of a review notification item has its actor under the key Actor with Name and Email, and no key ActorName or ActorEmail.
+func TestReviewNotificationJSON_actorKey(t *testing.T) {
+	data, err := json.Marshal(ReviewNotification{Actor: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := string(data); !strings.Contains(text, `"Actor":{"Name":"Ann","Email":"ann@example.test"}`) || strings.Contains(text, "ActorName") || strings.Contains(text, "ActorEmail") {
+		t.Errorf("JSON of a review notification item = %s, want the key Actor with Name and Email", text)
 	}
 }

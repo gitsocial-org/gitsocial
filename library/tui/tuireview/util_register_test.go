@@ -289,11 +289,11 @@ func TestReviewNotificationCardRenderer(t *testing.T) {
 		notif    review.ReviewNotification
 		wantIcon string
 	}{
-		{"fork-pr", review.ReviewNotification{Type: "fork-pr", ActorName: "User", PRSubject: "PR"}, "△"},
-		{"pr-merged", review.ReviewNotification{Type: "pr-merged", ActorName: "User", PRSubject: "PR"}, "▲"},
-		{"approved", review.ReviewNotification{Type: "approved", ActorName: "User", Content: "LGTM"}, "✓"},
-		{"changes-requested", review.ReviewNotification{Type: "changes-requested", ActorName: "User", Content: "Fix"}, "✗"},
-		{"feedback", review.ReviewNotification{Type: "feedback", ActorName: "User", Content: "Note"}, "↩"},
+		{"fork-pr", review.ReviewNotification{Type: "fork-pr", Actor: resolve.Author{Name: "User"}, PRSubject: "PR"}, "△"},
+		{"pr-merged", review.ReviewNotification{Type: "pr-merged", Actor: resolve.Author{Name: "User"}, PRSubject: "PR"}, "▲"},
+		{"approved", review.ReviewNotification{Type: "approved", Actor: resolve.Author{Name: "User"}, Content: "LGTM"}, "✓"},
+		{"changes-requested", review.ReviewNotification{Type: "changes-requested", Actor: resolve.Author{Name: "User"}, Content: "Fix"}, "✗"},
+		{"feedback", review.ReviewNotification{Type: "feedback", Actor: resolve.Author{Name: "User"}, Content: "Note"}, "↩"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

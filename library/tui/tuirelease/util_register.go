@@ -100,7 +100,7 @@ func releaseNotificationCardRenderer(data any, _ tuicore.ItemResolver) tuicore.C
 	return tuicore.Card{
 		Header: tuicore.CardHeader{
 			Icon:     protocol.TypeGlyph("release", ""),
-			Title:    rn.ActorName,
+			Title:    rn.Actor.Name,
 			Subtitle: subtitleParts,
 			Badge:    badge,
 		},

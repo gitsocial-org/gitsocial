@@ -30,8 +30,7 @@ type ReleaseNotification struct {
 	Tag        string
 	Prerelease bool
 	Subject    string
-	ActorName  string
-	ActorEmail string
+	Actor      resolve.Author
 	Timestamp  time.Time
 	IsRead     bool
 }
@@ -97,6 +96,7 @@ func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int)
 				subject, _ = protocol.SplitSubjectBody(content)
 			}
 			isRead := readRepoURL.Valid
+			actor := resolve.Author{Name: authorName, Email: authorEmail}
 			rn := ReleaseNotification{
 				ID:         protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
 				Type:       "new-release",
@@ -107,8 +107,7 @@ func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int)
 				Tag:        tag.String,
 				Prerelease: prerelease == 1,
 				Subject:    subject,
-				ActorName:  authorName,
-				ActorEmail: authorEmail,
+				Actor:      actor,
 				Timestamp:  timestamp,
 				IsRead:     isRead,
 			}
@@ -119,7 +118,7 @@ func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int)
 				Type:      "new-release",
 				Source:    "release",
 				Item:      rn,
-				Actor:     resolve.Author{Name: authorName, Email: authorEmail},
+				Actor:     actor,
 				ActorRepo: repoURL,
 				Timestamp: timestamp,
 				IsRead:    isRead,

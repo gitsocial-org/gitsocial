@@ -23,17 +23,16 @@ func init() {
 
 // PMNotification holds PM-specific notification data.
 type PMNotification struct {
-	ID         string
-	Type       string // "issue-assigned", "fork-issue", etc.
-	RepoURL    protocol.RepoID
-	Hash       string
-	Branch     string
-	Subject    string
-	State      string
-	ActorName  string
-	ActorEmail string
-	Timestamp  time.Time
-	IsRead     bool
+	ID        string
+	Type      string // "issue-assigned", "fork-issue", etc.
+	RepoURL   protocol.RepoID
+	Hash      string
+	Branch    string
+	Subject   string
+	State     string
+	Actor     resolve.Author
+	Timestamp time.Time
+	IsRead    bool
 }
 
 // GetNotifications returns PM notifications (issues assigned to current user).
@@ -124,18 +123,18 @@ func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifica
 				subject, _ = protocol.SplitSubjectBody(content)
 			}
 			isRead := readRepoURL.Valid
+			actor := resolve.Author{Name: actorName, Email: actorEmail}
 			pn := PMNotification{
-				ID:         protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
-				Type:       "fork-issue",
-				RepoURL:    repoURL,
-				Hash:       hash,
-				Branch:     branch,
-				Subject:    subject,
-				State:      state.String,
-				ActorName:  actorName,
-				ActorEmail: actorEmail,
-				Timestamp:  timestamp,
-				IsRead:     isRead,
+				ID:        protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
+				Type:      "fork-issue",
+				RepoURL:   repoURL,
+				Hash:      hash,
+				Branch:    branch,
+				Subject:   subject,
+				State:     state.String,
+				Actor:     actor,
+				Timestamp: timestamp,
+				IsRead:    isRead,
 			}
 			result = append(result, notifications.Notification{
 				RepoURL:   repoURL,
@@ -144,7 +143,7 @@ func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifica
 				Type:      "fork-issue",
 				Source:    "pm",
 				Item:      pn,
-				Actor:     resolve.Author{Name: actorName, Email: actorEmail},
+				Actor:     actor,
 				ActorRepo: repoURL,
 				Timestamp: timestamp,
 				IsRead:    isRead,
@@ -214,18 +213,18 @@ func getAssignedIssueNotifications(ws gitmsg.Workspace, unreadOnly bool, limit i
 				subject, _ = protocol.SplitSubjectBody(content)
 			}
 			isRead := readRepoURL.Valid
+			actor := resolve.Author{Name: actorName, Email: actorEmail}
 			pn := PMNotification{
-				ID:         protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
-				Type:       "issue-assigned",
-				RepoURL:    repoURL,
-				Hash:       hash,
-				Branch:     branch,
-				Subject:    subject,
-				State:      state.String,
-				ActorName:  actorName,
-				ActorEmail: actorEmail,
-				Timestamp:  timestamp,
-				IsRead:     isRead,
+				ID:        protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
+				Type:      "issue-assigned",
+				RepoURL:   repoURL,
+				Hash:      hash,
+				Branch:    branch,
+				Subject:   subject,
+				State:     state.String,
+				Actor:     actor,
+				Timestamp: timestamp,
+				IsRead:    isRead,
 			}
 			result = append(result, notifications.Notification{
 				RepoURL:   repoURL,
@@ -234,7 +233,7 @@ func getAssignedIssueNotifications(ws gitmsg.Workspace, unreadOnly bool, limit i
 				Type:      "issue-assigned",
 				Source:    "pm",
 				Item:      pn,
-				Actor:     resolve.Author{Name: actorName, Email: actorEmail},
+				Actor:     actor,
 				ActorRepo: repoURL,
 				Timestamp: timestamp,
 				IsRead:    isRead,
@@ -286,18 +285,18 @@ func getIssueStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool, limi
 				content := protocol.ExtractCleanContent(message.String)
 				subject, _ = protocol.SplitSubjectBody(content)
 			}
+			actor := resolve.Author{Name: actorName, Email: actorEmail}
 			pn := PMNotification{
-				ID:         protocol.CreateRef(protocol.RefTypeCommit, ecHash, ecRepoURL, ecBranch),
-				Type:       notifType,
-				RepoURL:    ecRepoURL,
-				Hash:       ecHash,
-				Branch:     ecBranch,
-				Subject:    subject,
-				State:      state.String,
-				ActorName:  actorName,
-				ActorEmail: actorEmail,
-				Timestamp:  timestamp,
-				IsRead:     isRead == 1,
+				ID:        protocol.CreateRef(protocol.RefTypeCommit, ecHash, ecRepoURL, ecBranch),
+				Type:      notifType,
+				RepoURL:   ecRepoURL,
+				Hash:      ecHash,
+				Branch:    ecBranch,
+				Subject:   subject,
+				State:     state.String,
+				Actor:     actor,
+				Timestamp: timestamp,
+				IsRead:    isRead == 1,
 			}
 			result = append(result, notifications.Notification{
 				RepoURL:   ecRepoURL,
@@ -306,7 +305,7 @@ func getIssueStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool, limi
 				Type:      notifType,
 				Source:    "pm",
 				Item:      pn,
-				Actor:     resolve.Author{Name: actorName, Email: actorEmail},
+				Actor:     actor,
 				ActorRepo: ecRepoURL,
 				Timestamp: timestamp,
 				IsRead:    isRead == 1,

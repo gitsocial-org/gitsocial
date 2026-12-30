@@ -3,15 +3,18 @@ package release
 
 import (
 	"database/sql"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // TestNewReleaseNotifications_excludesStaleCommit pins invariant 1 for the provider: a stale release of a followed repository does not notify.
@@ -132,6 +135,11 @@ func TestNewReleaseNotifications_actorAndTime(t *testing.T) {
 	if err != nil {
 		t.Fatalf("getNewReleaseNotifications() error = %v", err)
 	}
+	for _, n := range items {
+		if item, ok := n.Item.(ReleaseNotification); !ok || item.Actor != n.Actor {
+			t.Errorf("the item of %s has the actor of %+v, want %+v", n.Type, n.Item, n.Actor)
+		}
+	}
 	got := make([]string, 0, len(items))
 	for _, n := range items {
 		got = append(got, n.Hash+" "+n.Actor.Name+" "+n.Actor.Email+" "+n.Timestamp.UTC().Format(time.RFC3339))
@@ -176,5 +184,16 @@ func TestNewReleaseNotifications_subdirectoryReadsListsOfRoot(t *testing.T) {
 	ws.RepoURL = workspaceURL
 	if got, err := getNewReleaseNotifications(ws, false, 0); err != nil || len(got) != 1 {
 		t.Errorf("getNewReleaseNotifications() from a subdirectory = %d, %v, want 1", len(got), err)
+	}
+}
+
+// TestReleaseNotificationJSON_actorKey: the JSON of a release notification item has its actor under the key Actor with Name and Email, and no key ActorName or ActorEmail.
+func TestReleaseNotificationJSON_actorKey(t *testing.T) {
+	data, err := json.Marshal(ReleaseNotification{Actor: resolve.Author{Name: "Ann", Email: "ann@example.test"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := string(data); !strings.Contains(text, `"Actor":{"Name":"Ann","Email":"ann@example.test"}`) || strings.Contains(text, "ActorName") || strings.Contains(text, "ActorEmail") {
+		t.Errorf("JSON of a release notification item = %s, want the key Actor with Name and Email", text)
 	}
 }
