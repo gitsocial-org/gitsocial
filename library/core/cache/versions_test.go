@@ -111,8 +111,8 @@ func TestGetCanonical(t *testing.T) {
 	if v == nil {
 		t.Fatal("GetCanonical() returned nil")
 	}
-	if v.CanonicalHash != "canonical1234" {
-		t.Errorf("CanonicalHash = %q, want canonical1234", v.CanonicalHash)
+	if v.Canonical.Hash != "canonical1234" {
+		t.Errorf("Canonical.Hash = %q, want canonical1234", v.Canonical.Hash)
 	}
 	if v, err := GetCanonical(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "canonical1234"}); err != nil || v != nil {
 		t.Errorf("GetCanonical() of the canonical = %+v, %v, want nil: it is no edit", v, err)
@@ -180,8 +180,8 @@ func TestGetVersionHistory(t *testing.T) {
 	if len(versions) != 1 {
 		t.Fatalf("len(versions) = %d, want 1", len(versions))
 	}
-	if versions[0].EditHash != "edit12345678" {
-		t.Errorf("EditHash = %q", versions[0].EditHash)
+	if versions[0].Edit.Hash != "edit12345678" {
+		t.Errorf("Edit.Hash = %q", versions[0].Edit.Hash)
 	}
 }
 
@@ -249,7 +249,7 @@ func TestReconcileVersions(t *testing.T) {
 	}
 
 	// Verify version was created
-	if v, _ := GetCanonical(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "ccdd44556677"}); v == nil || v.CanonicalHash != "aabb00112233" {
+	if v, _ := GetCanonical(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "ccdd44556677"}); v == nil || v.Canonical.Hash != "aabb00112233" {
 		t.Errorf("GetCanonical() of the edit = %+v, want the canonical aabb00112233", v)
 	}
 }
@@ -958,7 +958,7 @@ func TestGetVersionHistory_oneEntryPerEdit(t *testing.T) {
 	if len(versions) != 1 {
 		t.Fatalf("len(versions) = %d, want one entry for the edit", len(versions))
 	}
-	if versions[0].EditBranch != "main" || versions[0].CanonicalBranch != "main" {
+	if versions[0].Edit.Branch != "main" || versions[0].Canonical.Branch != "main" {
 		t.Errorf("version = %+v, want the live rows of the edit and the canonical", versions[0])
 	}
 }
@@ -985,7 +985,7 @@ func TestGetCanonical_referenceWithAnotherBranch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetCanonical() error = %v", err)
 	}
-	if v == nil || v.CanonicalHash != "aabb00112233" || v.CanonicalBranch != "main" {
+	if v == nil || v.Canonical.Hash != "aabb00112233" || v.Canonical.Branch != "main" {
 		t.Errorf("GetCanonical() = %+v, want the canonical on main", v)
 	}
 	if got, err := GetLatestVersion(protocol.CommitKey{RepoURL: movedRepo, Hash: "aabb00112233"}); err != nil || !got.HasEdits || got.Hash != "ccdd44556677" {

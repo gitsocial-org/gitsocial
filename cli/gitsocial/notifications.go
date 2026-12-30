@@ -264,7 +264,7 @@ func formatNotification(ws gitmsg.Workspace, n notifications.Notification) strin
 		}
 	}
 	if en, ok := n.Item.(notifications.EditNotification); ok {
-		lines = append(lines, "  item: "+string(en.CanonicalRepoURL)+"#commit:"+en.CanonicalHash)
+		lines = append(lines, "  item: "+string(en.Canonical.RepoURL)+"#commit:"+en.Canonical.Hash)
 	}
 	if rn, ok := n.Item.(review.ReviewNotification); ok && n.Condition {
 		lines = append(lines, "  "+text.SafeLine(rn.Content, 0))

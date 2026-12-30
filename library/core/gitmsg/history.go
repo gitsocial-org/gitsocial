@@ -57,7 +57,7 @@ func GetHistory(ref string, workspaceURL protocol.RepoID) ([]MessageVersion, err
 	return cache.QueryLocked(func(db *sql.DB) ([]MessageVersion, error) {
 		var versions []MessageVersion
 		for _, e := range edits {
-			v, err := readHistoryVersion(db, historyColumns+`WHERE c.repo_url = ? AND c.hash = ? AND c.branch = ?`, e.EditRepoURL, e.EditHash, e.EditBranch)
+			v, err := readHistoryVersion(db, historyColumns+`WHERE c.repo_url = ? AND c.hash = ? AND c.branch = ?`, e.Edit.RepoURL, e.Edit.Hash, e.Edit.Branch)
 			if err == cache.ErrNotFound {
 				continue
 			}

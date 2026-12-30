@@ -122,7 +122,7 @@ func readCacheState(t *testing.T, repo, branch string, versions []string) cacheS
 		t.Fatalf("GetVersionHistory() error = %v", err)
 	}
 	for _, v := range slices.Backward(history) {
-		state.History = append(state.History, v.EditHash)
+		state.History = append(state.History, v.Edit.Hash)
 	}
 	return state
 }

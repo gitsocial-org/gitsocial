@@ -46,9 +46,7 @@ type ReviewNotification struct {
 	Hash        string
 	Branch      string
 	PRSubject   string
-	PRRepoURL   protocol.RepoID
-	PRHash      string
-	PRBranch    string
+	PullRequest *protocol.ResolvedRef
 	ActorName   string
 	ActorEmail  string
 	Timestamp   time.Time
@@ -97,6 +95,14 @@ func (p *reviewNotificationProvider) GetNotifications(ws gitmsg.Workspace, filte
 		result = result[:filter.Limit]
 	}
 	return result, nil
+}
+
+// pullRequestRef gives the pull request of a notification, nil for a reference with no hash.
+func pullRequestRef(ref protocol.ResolvedRef) *protocol.ResolvedRef {
+	if ref.Hash == "" {
+		return nil
+	}
+	return &ref
 }
 
 // getForkPRNotifications returns notifications for PRs created on fork repos targeting the workspace.
@@ -244,9 +250,7 @@ func getFeedbackNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificat
 				Hash:        item.Hash,
 				Branch:      item.Branch,
 				Content:     subject,
-				PRRepoURL:   item.PullRequest.RepoURL,
-				PRHash:      item.PullRequest.Hash,
-				PRBranch:    item.PullRequest.Branch,
+				PullRequest: pullRequestRef(item.PullRequest),
 				ActorName:   item.ActorName,
 				ActorEmail:  item.ActorEmail,
 				Timestamp:   item.ActorTime,
@@ -359,14 +363,13 @@ func getPRStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]noti
 			var ecHash, ecBranch, actorName, actorEmail string
 			var ts, state sql.NullString
 			var prMessage sql.NullString
-			var prRepoURL protocol.RepoID
-			var prHash, prBranch string
+			var pullRequest protocol.ResolvedRef
 			var isRead int
 			if err := rows.Scan(
 				&ecRepoURL, &ecHash, &ecBranch,
 				&actorName, &actorEmail, &ts,
 				&state, &prMessage,
-				&prRepoURL, &prHash, &prBranch,
+				&pullRequest.RepoURL, &pullRequest.Hash, &pullRequest.Branch,
 				&isRead,
 			); err != nil {
 				return nil, err
@@ -385,19 +388,17 @@ func getPRStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]noti
 				subject, _ = protocol.SplitSubjectBody(content)
 			}
 			rn := ReviewNotification{
-				ID:         protocol.CreateRef(protocol.RefTypeCommit, ecHash, ecRepoURL, ecBranch),
-				Type:       notifType,
-				RepoURL:    ecRepoURL,
-				Hash:       ecHash,
-				Branch:     ecBranch,
-				PRSubject:  subject,
-				PRRepoURL:  prRepoURL,
-				PRHash:     prHash,
-				PRBranch:   prBranch,
-				ActorName:  actorName,
-				ActorEmail: actorEmail,
-				Timestamp:  timestamp,
-				IsRead:     isRead == 1,
+				ID:          protocol.CreateRef(protocol.RefTypeCommit, ecHash, ecRepoURL, ecBranch),
+				Type:        notifType,
+				RepoURL:     ecRepoURL,
+				Hash:        ecHash,
+				Branch:      ecBranch,
+				PRSubject:   subject,
+				PullRequest: pullRequestRef(pullRequest),
+				ActorName:   actorName,
+				ActorEmail:  actorEmail,
+				Timestamp:   timestamp,
+				IsRead:      isRead == 1,
 			}
 			result = append(result, notifications.Notification{
 				RepoURL:   ecRepoURL,
@@ -504,21 +505,18 @@ func draftReadyNotif(ws gitmsg.Workspace, pr PullRequest, edit PRVersion, unread
 	if unreadOnly && isRead {
 		return notifications.Notification{}, false
 	}
-	prParsed := protocol.ParseRef(pr.ID)
 	rn := ReviewNotification{
-		ID:         protocol.CreateRef(protocol.RefTypeCommit, edit.CommitHash, edit.RepoURL, edit.Branch),
-		Type:       "pr-ready",
-		RepoURL:    edit.RepoURL,
-		Hash:       edit.CommitHash,
-		Branch:     edit.Branch,
-		PRSubject:  pr.Subject,
-		PRRepoURL:  pr.Repository,
-		PRHash:     prParsed.Value,
-		PRBranch:   pr.Branch,
-		ActorName:  actorName,
-		ActorEmail: actorEmail,
-		Timestamp:  timestamp,
-		IsRead:     isRead,
+		ID:          protocol.CreateRef(protocol.RefTypeCommit, edit.CommitHash, edit.RepoURL, edit.Branch),
+		Type:        "pr-ready",
+		RepoURL:     edit.RepoURL,
+		Hash:        edit.CommitHash,
+		Branch:      edit.Branch,
+		PRSubject:   pr.Subject,
+		PullRequest: pullRequestRef(protocol.ResolvedRef{RepoURL: pr.Repository, Hash: protocol.ParseRef(pr.ID).Value, Branch: pr.Branch}),
+		ActorName:   actorName,
+		ActorEmail:  actorEmail,
+		Timestamp:   timestamp,
+		IsRead:      isRead,
 	}
 	return notifications.Notification{
 		RepoURL:   edit.RepoURL,

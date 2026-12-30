@@ -22,10 +22,8 @@ func init() {
 // EditNotification carries the canonical ref alongside the edit commit so
 // display layers can render "X edited your <item>" without a follow-up query.
 type EditNotification struct {
-	CanonicalRepoURL protocol.RepoID
-	CanonicalHash    string
-	CanonicalBranch  string
-	IsRetracted      bool
+	Canonical   protocol.ResolvedRef
+	IsRetracted bool
 }
 
 // editNotificationsFrom joins each edit to its live row and keeps the edits of the user's canonicals by others; it takes the key of the user's email twice.
@@ -74,15 +72,14 @@ func (p *editProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) ([]N
 		for rows.Next() {
 			var editRepoURL protocol.RepoID
 			var editHash, editBranch string
-			var canonicalRepoURL protocol.RepoID
-			var canonicalHash, canonicalBranch string
+			var canonical protocol.ResolvedRef
 			var isRetracted int
 			var authorName, authorEmail, message string
 			var ts, canonicalMessage sql.NullString
 			var isRead int
 			if err := rows.Scan(
 				&editRepoURL, &editHash, &editBranch,
-				&canonicalRepoURL, &canonicalHash, &canonicalBranch,
+				&canonical.RepoURL, &canonical.Hash, &canonical.Branch,
 				&isRetracted,
 				&authorName, &authorEmail, &ts, &message, &canonicalMessage,
 				&isRead,
@@ -102,17 +99,15 @@ func (p *editProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) ([]N
 				Type:    "edit",
 				Source:  "core",
 				Item: EditNotification{
-					CanonicalRepoURL: canonicalRepoURL,
-					CanonicalHash:    canonicalHash,
-					CanonicalBranch:  canonicalBranch,
-					IsRetracted:      isRetracted == 1,
+					Canonical:   canonical,
+					IsRetracted: isRetracted == 1,
 				},
 				Actor:     Actor{Name: authorName, Email: authorEmail},
 				ActorRepo: editRepoURL,
 				Timestamp: timestamp,
 				IsRead:    isRead == 1,
 				Subject:   FirstLine(canonicalMessage.String),
-				Phrase:    editPhrase(isRetracted == 1, editRepoURL != canonicalRepoURL),
+				Phrase:    editPhrase(isRetracted == 1, editRepoURL != canonical.RepoURL),
 				Glyph:     commitGlyph(message, editBranch),
 			})
 		}

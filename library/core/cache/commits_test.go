@@ -234,7 +234,7 @@ func TestInsertCommits_withEditsAndCanonical(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetCanonical() error = %v", err)
 	}
-	if v == nil || v.CanonicalHash != "aabb00112233" {
+	if v == nil || v.Canonical.Hash != "aabb00112233" {
 		t.Errorf("GetCanonical() of the edit = %+v, want the canonical after InsertCommits with edits field", v)
 	}
 }

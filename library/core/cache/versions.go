@@ -330,14 +330,10 @@ func rebuildExtensionLinks(tx sqlExecutor, table string, link csvLinkSpec, canon
 }
 
 type Version struct {
-	EditRepoURL      protocol.RepoID
-	EditHash         string
-	EditBranch       string
-	CanonicalRepoURL protocol.RepoID
-	CanonicalHash    string
-	CanonicalBranch  string
-	IsRetracted      bool
-	Timestamp        time.Time
+	Edit        RowKey
+	Canonical   protocol.ResolvedRef
+	IsRetracted bool
+	Timestamp   time.Time
 }
 
 type LatestVersionResult struct {
@@ -471,7 +467,7 @@ func GetVersionHistory(canonical protocol.CommitKey) ([]Version, error) {
 			var v Version
 			var isRetracted int
 			var ts string
-			if err := rows.Scan(&v.EditRepoURL, &v.EditHash, &v.EditBranch, &v.CanonicalRepoURL, &v.CanonicalHash, &v.CanonicalBranch, &isRetracted, &ts); err != nil {
+			if err := rows.Scan(&v.Edit.RepoURL, &v.Edit.Hash, &v.Edit.Branch, &v.Canonical.RepoURL, &v.Canonical.Hash, &v.Canonical.Branch, &isRetracted, &ts); err != nil {
 				return nil, err
 			}
 			v.IsRetracted = isRetracted == 1
@@ -481,7 +477,7 @@ func GetVersionHistory(canonical protocol.CommitKey) ([]Version, error) {
 			versions = append(versions, v)
 		}
 		slices.SortFunc(versions, func(a, b Version) int {
-			return compareVersions(b.Timestamp.Unix(), b.EditHash, a.Timestamp.Unix(), a.EditHash)
+			return compareVersions(b.Timestamp.Unix(), b.Edit.Hash, a.Timestamp.Unix(), a.Edit.Hash)
 		})
 		return versions, rows.Err()
 	})
@@ -552,7 +548,7 @@ func GetCanonical(edit protocol.CommitKey) (*Version, error) {
 			FROM core_commits_version v
 			WHERE v.edit_repo_url = ? AND v.edit_hash = ?
 			ORDER BY v.edit_branch = `+editBranch+` DESC, v.edit_branch LIMIT 1`,
-			edit.RepoURL, edit.Hash).Scan(&v.EditRepoURL, &v.EditHash, &v.EditBranch, &v.CanonicalRepoURL, &v.CanonicalHash, &v.CanonicalBranch, &isRetracted)
+			edit.RepoURL, edit.Hash).Scan(&v.Edit.RepoURL, &v.Edit.Hash, &v.Edit.Branch, &v.Canonical.RepoURL, &v.Canonical.Hash, &v.Canonical.Branch, &isRetracted)
 		if err == sql.ErrNoRows {
 			return nil, nil
 		}
@@ -574,7 +570,7 @@ func ResolveToCanonical(key protocol.CommitKey) (protocol.CommitKey, error) {
 	if v == nil {
 		return key, nil
 	}
-	return protocol.CommitKey{RepoURL: v.CanonicalRepoURL, Hash: v.CanonicalHash}, nil
+	return protocol.CommitKey{RepoURL: v.Canonical.RepoURL, Hash: v.Canonical.Hash}, nil
 }
 
 // ResolveRefToCanonical resolves a ref string to its canonical version.
@@ -607,13 +603,9 @@ func ResolveRefToCanonical(refString string) string {
 // Returns the number of version records created.
 func ReconcileVersions() (int, error) {
 	type pendingVersion struct {
-		editRepoURL      protocol.RepoID
-		editHash         string
-		editBranch       string
-		canonicalRepoURL protocol.RepoID
-		canonicalHash    string
-		canonicalBranch  string
-		isRetracted      bool
+		edit        RowKey
+		canonical   protocol.ResolvedRef
+		isRetracted bool
 	}
 
 	// Phase 1: Read pending edits under read lock
@@ -638,7 +630,8 @@ func ReconcileVersions() (int, error) {
 			if err := rows.Scan(&repoURL, &hash, &branch, &edits, &message); err != nil {
 				return nil, err
 			}
-			canonical, ok := editCanonical(edits, RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch})
+			edit := RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}
+			canonical, ok := editCanonical(edits, edit)
 			if !ok {
 				continue
 			}
@@ -647,13 +640,9 @@ func ReconcileVersions() (int, error) {
 				isRetracted = msg.Header.Fields["retracted"] == "true"
 			}
 			result = append(result, pendingVersion{
-				editRepoURL:      repoURL,
-				editHash:         hash,
-				editBranch:       branch,
-				canonicalRepoURL: canonical.RepoURL,
-				canonicalHash:    canonical.Hash,
-				canonicalBranch:  canonical.Branch,
-				isRetracted:      isRetracted,
+				edit:        edit,
+				canonical:   canonical,
+				isRetracted: isRetracted,
 			})
 		}
 		return result, rows.Err()
@@ -674,7 +663,7 @@ func ReconcileVersions() (int, error) {
 		for _, p := range pending {
 			var exists int
 			if err := db.QueryRow(`SELECT 1 FROM core_commits WHERE repo_url = ? AND hash = ? LIMIT 1`,
-				p.canonicalRepoURL, p.canonicalHash).Scan(&exists); err != nil {
+				p.canonical.RepoURL, p.canonical.Hash).Scan(&exists); err != nil {
 				continue
 			}
 			retracted := 0
@@ -685,9 +674,9 @@ func ReconcileVersions() (int, error) {
 				INSERT OR IGNORE INTO core_commits_version
 				(edit_repo_url, edit_hash, edit_branch, canonical_repo_url, canonical_hash, canonical_branch, is_retracted)
 				VALUES (?, ?, ?, ?, ?, ?, ?)`,
-				p.editRepoURL, p.editHash, p.editBranch, p.canonicalRepoURL, p.canonicalHash, p.canonicalBranch, retracted); err == nil {
+				p.edit.RepoURL, p.edit.Hash, p.edit.Branch, p.canonical.RepoURL, p.canonical.Hash, p.canonical.Branch, retracted); err == nil {
 				created++
-				canonicals[protocol.CommitKey{RepoURL: p.canonicalRepoURL, Hash: p.canonicalHash}] = true
+				canonicals[protocol.CommitKey{RepoURL: p.canonical.RepoURL, Hash: p.canonical.Hash}] = true
 			}
 		}
 		for k := range canonicals {

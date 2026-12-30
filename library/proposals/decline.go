@@ -22,10 +22,10 @@ func Decline(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	if err != nil {
 		return result.Err[Outcome]("LOOKUP_FAILED", err.Error())
 	}
-	if ver == nil || ver.EditRepoURL == ver.CanonicalRepoURL {
+	if ver == nil || ver.Edit.RepoURL == ver.Canonical.RepoURL {
 		return result.Err[Outcome]("NOT_A_PROPOSAL", "ref is not a cross-repo proposal")
 	}
-	if ver.CanonicalRepoURL != ws.RepoURL {
+	if ver.Canonical.RepoURL != ws.RepoURL {
 		return result.Err[Outcome]("NOT_OWNER", "you do not own this item's canonical")
 	}
 	switch cache.ProposalState(edit) {
@@ -34,14 +34,14 @@ func Decline(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	case cache.ProposalDeclined:
 		return result.Err[Outcome]("ALREADY_DECLINED", "this proposal has already been declined")
 	}
-	pubRef := protocol.CreateRef(protocol.RefTypeCommit, edit.Hash, edit.RepoURL, ver.EditBranch)
+	pubRef := protocol.CreateRef(protocol.RefTypeCommit, edit.Hash, edit.RepoURL, ver.Edit.Branch)
 	if derr := gitmsg.AddDecline(ws.Dir, pubRef); derr != nil {
 		return result.Err[Outcome]("DECLINE_FAILED", derr.Error())
 	}
 	_ = cache.RecordDecline(edit)
 	return result.Ok(Outcome{
-		Ext:          extensionOf(protocol.CommitKey{RepoURL: ver.CanonicalRepoURL, Hash: ver.CanonicalHash}),
-		CanonicalRef: protocol.CreateRef(protocol.RefTypeCommit, ver.CanonicalHash, ver.CanonicalRepoURL, ver.CanonicalBranch),
+		Ext:          extensionOf(protocol.CommitKey{RepoURL: ver.Canonical.RepoURL, Hash: ver.Canonical.Hash}),
+		CanonicalRef: protocol.CreateRef(protocol.RefTypeCommit, ver.Canonical.Hash, ver.Canonical.RepoURL, ver.Canonical.Branch),
 	})
 }
 

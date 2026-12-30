@@ -78,8 +78,8 @@ func TestEditProvider_GetNotifications(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected Item to be EditNotification, got %T", got.Item)
 	}
-	if en.CanonicalHash != "ca0111111111" {
-		t.Errorf("expected canonical hash in item, got %s", en.CanonicalHash)
+	if en.Canonical.Hash != "ca0111111111" {
+		t.Errorf("expected canonical hash in item, got %s", en.Canonical.Hash)
 	}
 	if en.IsRetracted {
 		t.Error("expected IsRetracted=false")
@@ -265,8 +265,8 @@ func TestEditNotifications_movedCanonicalOnce(t *testing.T) {
 		t.Fatalf("got %d notifications, want one for the edit", len(items))
 	}
 	en, _ := items[0].Item.(EditNotification)
-	if items[0].Branch != "main" || en.CanonicalBranch != "main" {
-		t.Errorf("notification on %s for a canonical on %s, want both on the live rows under main", items[0].Branch, en.CanonicalBranch)
+	if items[0].Branch != "main" || en.Canonical.Branch != "main" {
+		t.Errorf("notification on %s for a canonical on %s, want both on the live rows under main", items[0].Branch, en.Canonical.Branch)
 	}
 	if count, err := unreadOf(p, gitmsg.ReadWorkspace(workdir)); err != nil || count != 1 {
 		t.Errorf("GetUnreadCount() = %d (%v), want 1", count, err)

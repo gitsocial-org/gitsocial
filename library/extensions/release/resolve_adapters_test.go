@@ -107,7 +107,7 @@ func TestCacheReleaseFromCommit_refKey(t *testing.T) {
 		t.Fatalf("cacheReleaseFromCommit: %v", err)
 	}
 	v, err := cache.GetCanonical(protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash})
-	if err != nil || v == nil || v.CanonicalRepoURL != fork || v.CanonicalHash != canonical {
+	if err != nil || v == nil || v.Canonical.RepoURL != fork || v.Canonical.Hash != canonical {
 		t.Fatalf("GetCanonical() = %+v, %v, want the canonical of the fork", v, err)
 	}
 	got, err := cache.QueryLocked(func(db *sql.DB) (string, error) {

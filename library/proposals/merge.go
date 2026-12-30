@@ -25,16 +25,16 @@ func ownerVersions(canonical protocol.CommitKey, proposalTime time.Time) (first,
 	baseline, current = first, first
 	latest := true
 	for _, v := range history {
-		if v.EditRepoURL != canonical.RepoURL {
+		if v.Edit.RepoURL != canonical.RepoURL {
 			continue
 		}
 		before := v.Timestamp.Unix() < proposalTime.Unix()
 		if !latest && !before {
 			continue
 		}
-		msg, err := cachedMessage(protocol.CommitKey{RepoURL: v.EditRepoURL, Hash: v.EditHash})
+		msg, err := cachedMessage(protocol.CommitKey{RepoURL: v.Edit.RepoURL, Hash: v.Edit.Hash})
 		if err != nil {
-			return nil, nil, nil, fmt.Errorf("read the version %s: %w", v.EditHash, err)
+			return nil, nil, nil, fmt.Errorf("read the version %s: %w", v.Edit.Hash, err)
 		}
 		if latest {
 			current, latest = msg, false

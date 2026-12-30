@@ -44,13 +44,13 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	if ver == nil {
 		return result.Err[Outcome]("NOT_A_PROPOSAL", "ref is not an edit of any canonical")
 	}
-	if ver.EditRepoURL == ver.CanonicalRepoURL {
+	if ver.Edit.RepoURL == ver.Canonical.RepoURL {
 		return result.Err[Outcome]("NOT_A_PROPOSAL", "edit is already same-repo, nothing to accept")
 	}
-	if ver.CanonicalRepoURL != ws.RepoURL {
+	if ver.Canonical.RepoURL != ws.RepoURL {
 		return result.Err[Outcome]("NOT_OWNER", "you do not own this item's canonical")
 	}
-	canonical := protocol.CommitKey{RepoURL: ver.CanonicalRepoURL, Hash: ver.CanonicalHash}
+	canonical := protocol.CommitKey{RepoURL: ver.Canonical.RepoURL, Hash: ver.Canonical.Hash}
 	if lv, lerr := cache.GetLatestVersion(canonical); lerr == nil && lv.IsRetracted {
 		return result.Err[Outcome]("CANONICAL_RETRACTED", "the item has been retracted")
 	}
@@ -73,7 +73,7 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	}
 	base := versionFields(baseline)
 	changed, apply, conflicts := mergeFields(inheritedReferences(versionFields(pMsg), base, canonical.RepoURL), base, versionFields(current), edit.RepoURL, canonical.RepoURL)
-	canonicalRef := protocol.CreateRef(protocol.RefTypeCommit, ver.CanonicalHash, ver.CanonicalRepoURL, ver.CanonicalBranch)
+	canonicalRef := protocol.CreateRef(protocol.RefTypeCommit, ver.Canonical.Hash, ver.Canonical.RepoURL, ver.Canonical.Branch)
 	// The attribution keeps the identity, the fields and the content of the proposal after the fork is deleted (GITMSG.md 1.5).
 	snapshotFields := map[string]string{}
 	for k, v := range pMsg.Header.Fields {

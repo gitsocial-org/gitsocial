@@ -230,16 +230,13 @@ func keyStructsFrozen() []string {
 		"library/core/cache.ExtensionHit",
 		"library/core/cache.ExternalRepoList",
 		"library/core/cache.LatestVersionResult",
-		"library/core/cache.ReconcileVersions.pendingVersion",
 		"library/core/cache.ResolvedMeta",
 		"library/core/cache.RowKey",
 		"library/core/cache.TrailerRef",
-		"library/core/cache.Version",
 		"library/core/cache.VirtualCommit",
 		"library/core/cache.editVersion",
 		"library/core/gitmsg.MessageVersion",
 		"library/core/notifications.DesktopMessage",
-		"library/core/notifications.EditNotification",
 		"library/core/notifications.Notification",
 		"library/core/notifications.onePerKey.key",
 		"library/core/protocol.CommitKey",
@@ -326,7 +323,9 @@ func rowKeyWriters() map[string]string {
 // rowKeyFields holds each struct field of type cache.RowKey, with its reason: the field holds a row that a reader read or a writer made.
 func rowKeyFields() map[string]string {
 	return map[string]string{
-		"library/extensions/pm.Link.From": "the source row of a link, scanned from a row of pm_links",
+		"library/core/cache.ReconcileVersions.pendingVersion.edit": "the row of an edit that the cache read",
+		"library/core/cache.Version.Edit":                          "the row of an edit that the cache read: the branch of its live row, else of its version record",
+		"library/extensions/pm.Link.From":                          "the source row of a link, scanned from a row of pm_links",
 	}
 }
 

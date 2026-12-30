@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 )
@@ -49,7 +50,7 @@ func TestFormatNotification_everyType(t *testing.T) {
 		case "follow":
 			n.Hash = "follow"
 		case "edit":
-			n.Item = notifications.EditNotification{CanonicalRepoURL: repoURL, CanonicalHash: "def123456789"}
+			n.Item = notifications.EditNotification{Canonical: protocol.ResolvedRef{RepoURL: repoURL, Hash: "def123456789"}}
 		case "head-advanced", "base-advanced", "head-deleted", "base-deleted", "branch-diverged":
 			n.Condition = true
 			n.Item = review.ReviewNotification{Content: "#branch:feature\x1b[31m: aaa → bbb"}
@@ -74,7 +75,7 @@ func TestFormatNotification_everyType(t *testing.T) {
 			t.Errorf("%s: output holds a control character or a second line of a remote text:\n%q", typ, out)
 		}
 	}
-	edit := formatNotification(gitmsg.Workspace{Now: time.Now()}, notifications.Notification{RepoURL: repoURL, Hash: "abc123456789", Type: "edit", Item: notifications.EditNotification{CanonicalRepoURL: repoURL, CanonicalHash: "def123456789"}})
+	edit := formatNotification(gitmsg.Workspace{Now: time.Now()}, notifications.Notification{RepoURL: repoURL, Hash: "abc123456789", Type: "edit", Item: notifications.EditNotification{Canonical: protocol.ResolvedRef{RepoURL: repoURL, Hash: "def123456789"}}})
 	if !strings.Contains(edit, "  item: "+repoURL+"#commit:def123456789") {
 		t.Errorf("an edit does not name its item:\n%s", edit)
 	}
