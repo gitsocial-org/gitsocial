@@ -164,14 +164,14 @@ func TestProcessSocialCommit_replyToRef(t *testing.T) {
 	item, err := cache.QueryLocked(func(db *sql.DB) (SocialItem, error) {
 		var s SocialItem
 		err := db.QueryRow(`SELECT COALESCE(reply_to_repo_url, ''), COALESCE(reply_to_hash, '') FROM social_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
-			repoURL, hash, branch).Scan(&s.ReplyToRepoURL, &s.ReplyToHash)
+			repoURL, hash, branch).Scan(&s.ReplyTo.RepoURL, &s.ReplyTo.Hash)
 		return s, err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if item.ReplyToHash == "" {
-		t.Error("ReplyToHash should be valid")
+	if item.ReplyTo.Hash == "" {
+		t.Error("ReplyTo.Hash should be valid")
 	}
 }
 

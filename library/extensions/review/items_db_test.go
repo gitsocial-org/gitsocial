@@ -412,7 +412,7 @@ func TestGetFeedbackForPR_result(t *testing.T) {
 	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	InsertReviewItem(ReviewItem{
 		RepoURL: protocol.RepoID(repoURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: protocol.RepoID(repoURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		PullRequest:      protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch},
 		ReviewStateField: "approved",
 	})
 
@@ -859,7 +859,7 @@ func TestReviewState_nullScans(t *testing.T) {
 	}
 	if err := InsertReviewItem(ReviewItem{
 		RepoURL: protocol.RepoID(repoURL), Hash: fbHash, Branch: reviewTestBranch, Type: string(itemTypeFeedback),
-		PullRequestRepoURL: protocol.RepoID(repoURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		PullRequest:      protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch},
 		ReviewStateField: "approved",
 	}); err != nil {
 		t.Fatalf("InsertReviewItem(feedback) error = %v", err)

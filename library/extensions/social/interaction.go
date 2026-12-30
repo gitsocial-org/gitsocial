@@ -231,9 +231,7 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: original.RepoURL, Valid: original.RepoURL != ""},
 		OriginalHash:    original.Hash,
 		OriginalBranch:  original.Branch,
-		ReplyToRepoURL:  replyTo.RepoURL,
-		ReplyToHash:     replyTo.Hash,
-		ReplyToBranch:   replyTo.Branch,
+		ReplyTo:         replyTo,
 	}, stored, author, authorTime, signing)
 	storedLabels, storedOrigin := storedLabelsAndOrigin(stored)
 
@@ -341,7 +339,7 @@ func addThreadFields(ws gitmsg.Workspace, fields map[string]string, item *Social
 	if ref := LocalItemRef(ws, protocol.ResolvedRef{RepoURL: item.OriginalRepoURL.V, Hash: item.OriginalHash, Branch: item.OriginalBranch}); ref != "" {
 		fields["original"] = ref
 	}
-	if ref := LocalItemRef(ws, protocol.ResolvedRef{RepoURL: item.ReplyToRepoURL, Hash: item.ReplyToHash, Branch: item.ReplyToBranch}); ref != "" {
+	if ref := LocalItemRef(ws, item.ReplyTo); ref != "" {
 		fields["reply-to"] = ref
 	}
 }
@@ -468,9 +466,7 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		OriginalRepoURL: targetItem.OriginalRepoURL,
 		OriginalHash:    targetItem.OriginalHash,
 		OriginalBranch:  targetItem.OriginalBranch,
-		ReplyToRepoURL:  targetItem.ReplyToRepoURL,
-		ReplyToHash:     targetItem.ReplyToHash,
-		ReplyToBranch:   targetItem.ReplyToBranch,
+		ReplyTo:         targetItem.ReplyTo,
 	}, stored, author, authorTime, signing)
 	storedLabels, _ := storedLabelsAndOrigin(stored)
 
@@ -550,9 +546,7 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 		OriginalRepoURL: targetItem.OriginalRepoURL,
 		OriginalHash:    targetItem.OriginalHash,
 		OriginalBranch:  targetItem.OriginalBranch,
-		ReplyToRepoURL:  targetItem.ReplyToRepoURL,
-		ReplyToHash:     targetItem.ReplyToHash,
-		ReplyToBranch:   targetItem.ReplyToBranch,
+		ReplyTo:         targetItem.ReplyTo,
 	}, stored, author, authorTime, signing)
 
 	return success(true)

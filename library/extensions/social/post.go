@@ -69,9 +69,7 @@ func buildSocialItem(gc git.Commit, msg *protocol.Message, repoURL protocol.Repo
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: original.RepoURL, Valid: original.RepoURL != ""},
 		OriginalHash:    original.Hash,
 		OriginalBranch:  original.Branch,
-		ReplyToRepoURL:  replyTo.RepoURL,
-		ReplyToHash:     replyTo.Hash,
-		ReplyToBranch:   replyTo.Branch,
+		ReplyTo:         replyTo,
 	}
 }
 

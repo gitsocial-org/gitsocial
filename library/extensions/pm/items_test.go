@@ -4,6 +4,8 @@ package pm
 import (
 	"testing"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 func TestParseLabels(t *testing.T) {
@@ -133,20 +135,16 @@ func TestPMItemToIssue(t *testing.T) {
 
 func TestPMItemToIssue_withRefs(t *testing.T) {
 	item := PMItem{
-		RepoURL:          "https://github.com/user/repo",
-		Hash:             "abc123def456",
-		Branch:           "gitmsg/pm",
-		Type:             string(ItemTypeIssue),
-		State:            "open",
-		MilestoneRepoURL: "https://github.com/user/repo",
-		MilestoneHash:    "ms123",
-		MilestoneBranch:  "gitmsg/pm",
-		ParentRepoURL:    "https://github.com/user/repo",
-		ParentHash:       "parent123",
-		ParentBranch:     "gitmsg/pm",
-		Content:          "Sub-issue",
-		AuthorName:       "Alice",
-		AuthorEmail:      "alice@example.com",
+		RepoURL:     "https://github.com/user/repo",
+		Hash:        "abc123def456",
+		Branch:      "gitmsg/pm",
+		Type:        string(ItemTypeIssue),
+		State:       "open",
+		Milestone:   protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "ms123", Branch: "gitmsg/pm"},
+		Parent:      protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "parent123", Branch: "gitmsg/pm"},
+		Content:     "Sub-issue",
+		AuthorName:  "Alice",
+		AuthorEmail: "alice@example.com",
 	}
 
 	issue := PMItemToIssue(item)
@@ -253,20 +251,16 @@ func TestPMItemToSprint(t *testing.T) {
 
 func TestPMItemToIssue_withSprintAndRootRefs(t *testing.T) {
 	item := PMItem{
-		RepoURL:       "https://github.com/user/repo",
-		Hash:          "abc123def456",
-		Branch:        "gitmsg/pm",
-		Type:          string(ItemTypeIssue),
-		State:         "open",
-		SprintRepoURL: "https://github.com/user/repo",
-		SprintHash:    "sp123",
-		SprintBranch:  "gitmsg/pm",
-		RootRepoURL:   "https://github.com/user/repo",
-		RootHash:      "root456",
-		RootBranch:    "gitmsg/pm",
-		Content:       "Issue with sprint and root",
-		AuthorName:    "Alice",
-		AuthorEmail:   "alice@example.com",
+		RepoURL:     "https://github.com/user/repo",
+		Hash:        "abc123def456",
+		Branch:      "gitmsg/pm",
+		Type:        string(ItemTypeIssue),
+		State:       "open",
+		Sprint:      protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "sp123", Branch: "gitmsg/pm"},
+		Root:        protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "root456", Branch: "gitmsg/pm"},
+		Content:     "Issue with sprint and root",
+		AuthorName:  "Alice",
+		AuthorEmail: "alice@example.com",
 	}
 	issue := PMItemToIssue(item)
 	if issue.Sprint == nil {

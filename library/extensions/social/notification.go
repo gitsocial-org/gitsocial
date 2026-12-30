@@ -117,7 +117,7 @@ func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notific
 				return nil, err
 			}
 			row.item.OriginalHash, row.item.OriginalBranch = originalHash.String, originalBranch.String
-			row.item.ReplyToRepoURL, row.item.ReplyToHash, row.item.ReplyToBranch = replyToRepoURL.V, replyToHash.String, replyToBranch.String
+			row.item.ReplyTo = protocol.ResolvedRef{RepoURL: replyToRepoURL.V, Hash: replyToHash.String, Branch: replyToBranch.String}
 			if message.Valid {
 				row.item.Content = protocol.ExtractCleanContent(message.String)
 				row.item.OriginalExtension, row.item.OriginalType = extractOriginalExtType(message.String)

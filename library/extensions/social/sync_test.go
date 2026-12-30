@@ -147,8 +147,8 @@ func TestProcessSocialCommit_withReplyTo(t *testing.T) {
 	processSocialCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := querySocialItem(t, hash)
-	if item.ReplyToHash == "" {
-		t.Error("ReplyToHash should be valid")
+	if item.ReplyTo.Hash == "" {
+		t.Error("ReplyTo.Hash should be valid")
 	}
 }
 
@@ -178,7 +178,7 @@ func querySocialItem(t *testing.T, hash string) SocialItem {
 			socialSyncTestRepoURL, hash, socialSyncTestBranch).Scan(
 			&s.RepoURL, &s.Hash, &s.Branch, &s.Type,
 			&s.OriginalRepoURL, &s.OriginalHash, &s.OriginalBranch,
-			&s.ReplyToRepoURL, &s.ReplyToHash, &s.ReplyToBranch,
+			&s.ReplyTo.RepoURL, &s.ReplyTo.Hash, &s.ReplyTo.Branch,
 		)
 		return s, err
 	})

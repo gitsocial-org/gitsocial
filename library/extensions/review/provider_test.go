@@ -136,7 +136,7 @@ func TestGetFeedbackNotifications(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: protocol.RepoID(wsURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		PullRequest:      protocol.ResolvedRef{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch},
 		ReviewStateField: "approved",
 	})
 
@@ -169,7 +169,7 @@ func TestGetFeedbackNotifications_changesRequested(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: protocol.RepoID(wsURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		PullRequest:      protocol.ResolvedRef{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch},
 		ReviewStateField: "changes-requested",
 	})
 
@@ -199,7 +199,7 @@ func TestGetFeedbackNotifications_plainFeedback(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: protocol.RepoID(wsURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		PullRequest: protocol.ResolvedRef{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch},
 	})
 
 	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Email: "me@test.com"}, false)
@@ -228,7 +228,7 @@ func TestGetFeedbackNotifications_unreadCount(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: protocol.RepoID(wsURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		PullRequest: protocol.ResolvedRef{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch},
 	})
 
 	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Email: "me@test.com"}, true)
@@ -311,7 +311,7 @@ func TestProviderNotifications(t *testing.T) {
 			}
 			InsertReviewItem(ReviewItem{
 				RepoURL: protocol.RepoID(wsURL), Hash: hash, Branch: reviewTestBranch, Type: "feedback",
-				PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+				PullRequest: protocol.ResolvedRef{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch},
 			})
 		}
 
@@ -343,7 +343,7 @@ func TestProviderNotifications(t *testing.T) {
 		}
 		InsertReviewItem(ReviewItem{
 			RepoURL: protocol.RepoID(wsURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-			PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+			PullRequest: protocol.ResolvedRef{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch},
 		})
 
 		p := &reviewNotificationProvider{}
@@ -374,7 +374,7 @@ func TestProviderNotifications(t *testing.T) {
 		}
 		InsertReviewItem(ReviewItem{
 			RepoURL: protocol.RepoID(wsURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-			PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+			PullRequest: protocol.ResolvedRef{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch},
 		})
 
 		p := &reviewNotificationProvider{}
@@ -588,7 +588,7 @@ func TestGetFeedbackNotifications_unreadOnly(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: protocol.RepoID(wsURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		PullRequest: protocol.ResolvedRef{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch},
 	})
 
 	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, protocol.RepoID(wsURL), fbHash); err != nil {
@@ -787,7 +787,7 @@ func TestNotificationText_fields(t *testing.T) {
 		{wsURL, "900000000003", "rev@test.com", "Ship it\n\nMore", ReviewItem{Type: "feedback", ReviewStateField: "approved"}},
 		{wsURL, "900000000004", "rev@test.com", "Too dark", ReviewItem{Type: "feedback", ReviewStateField: "changes-requested"}},
 		{wsURL, "900000000005", "rev@test.com", "A question", ReviewItem{Type: "feedback"}},
-		{wsURL, "900000000006", "rev@test.com", orphan, ReviewItem{Type: "feedback", PullRequestRepoURL: wsURL, PullRequestHash: gone, PullRequestBranch: reviewTestBranch}},
+		{wsURL, "900000000006", "rev@test.com", orphan, ReviewItem{Type: "feedback", PullRequest: protocol.ResolvedRef{RepoURL: wsURL, Hash: gone, Branch: reviewTestBranch}}},
 		{wsURL, "900000000007", "other@test.com", "Review me", ReviewItem{Type: "pull-request", State: "open", Reviewers: "me@test.com"}},
 	}
 	for i, r := range rows {
@@ -796,8 +796,8 @@ func TestNotificationText_fields(t *testing.T) {
 		}
 		item := r.item
 		item.RepoURL, item.Hash, item.Branch = protocol.RepoID(r.repo), r.hash, reviewTestBranch
-		if item.Type == "feedback" && item.PullRequestHash == "" {
-			item.PullRequestRepoURL, item.PullRequestHash, item.PullRequestBranch = wsURL, "900000000001", reviewTestBranch
+		if item.Type == "feedback" && item.PullRequest.Hash == "" {
+			item.PullRequest.RepoURL, item.PullRequest.Hash, item.PullRequest.Branch = wsURL, "900000000001", reviewTestBranch
 		}
 		if err := InsertReviewItem(item); err != nil {
 			t.Fatalf("InsertReviewItem(%s) error = %v", r.hash, err)
@@ -855,7 +855,7 @@ func TestGetFeedbackNotifications_pullRequestByRepositoryAndHash(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{RepoURL: forkURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	InsertReviewItem(ReviewItem{RepoURL: forkURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: forkURL, PullRequestHash: prHash, PullRequestBranch: "feature+x", ReviewStateField: "approved"})
+		PullRequest: protocol.ResolvedRef{RepoURL: forkURL, Hash: prHash, Branch: "feature+x"}, ReviewStateField: "approved"})
 	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, false)
 	if err != nil || len(notifs) != 1 {
 		t.Errorf("getFeedbackNotifications() = %d, %v, want the feedback on the own pull request", len(notifs), err)
@@ -960,9 +960,9 @@ func TestOwnActions_emailCase(t *testing.T) {
 	}
 	for _, item := range []ReviewItem{
 		{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"},
-		{RepoURL: wsURL, Hash: "0c0000000011", Branch: reviewTestBranch, Type: "feedback", PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch, ReviewStateField: "approved"},
+		{RepoURL: wsURL, Hash: "0c0000000011", Branch: reviewTestBranch, Type: "feedback", PullRequest: protocol.ResolvedRef{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch}, ReviewStateField: "approved"},
 		{RepoURL: other, Hash: ownPR, Branch: reviewTestBranch, Type: "pull-request", State: "open"},
-		{RepoURL: other, Hash: "0c0000000012", Branch: reviewTestBranch, Type: "feedback", PullRequestRepoURL: other, PullRequestHash: ownPR, PullRequestBranch: reviewTestBranch, ReviewStateField: "approved"},
+		{RepoURL: other, Hash: "0c0000000012", Branch: reviewTestBranch, Type: "feedback", PullRequest: protocol.ResolvedRef{RepoURL: other, Hash: ownPR, Branch: reviewTestBranch}, ReviewStateField: "approved"},
 	} {
 		if err := InsertReviewItem(item); err != nil {
 			t.Fatalf("InsertReviewItem() error = %v", err)

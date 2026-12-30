@@ -406,7 +406,7 @@ func TestFeedbackRetract_feedbackOfAFork(t *testing.T) {
 	if err := cache.InsertCommits([]cache.Commit{{Hash: feedback, RepoURL: userRefFork, Branch: "gitmsg/review", AuthorName: "Fork", AuthorEmail: "fork@example.com", Message: message, Timestamp: time.Now()}}); err != nil {
 		t.Fatalf("InsertCommits: %v", err)
 	}
-	if err := review.InsertReviewItem(review.ReviewItem{RepoURL: userRefFork, Hash: feedback, Branch: "gitmsg/review", Type: "feedback", PullRequestRepoURL: userRefFork, PullRequestHash: hashes["pr"], ReviewStateField: "approved"}); err != nil {
+	if err := review.InsertReviewItem(review.ReviewItem{RepoURL: userRefFork, Hash: feedback, Branch: "gitmsg/review", Type: "feedback", PullRequest: protocol.ResolvedRef{RepoURL: userRefFork, Hash: hashes["pr"]}, ReviewStateField: "approved"}); err != nil {
 		t.Fatalf("insert the fork feedback: %v", err)
 	}
 	cache.Reset()
@@ -431,7 +431,7 @@ func TestFeedbackEdit_feedbackOfAFork(t *testing.T) {
 	if err := cache.InsertCommits([]cache.Commit{{Hash: feedback, RepoURL: userRefFork, Branch: "gitmsg/review", AuthorName: "Fork", AuthorEmail: "fork@example.com", Message: message, Timestamp: time.Now()}}); err != nil {
 		t.Fatalf("InsertCommits: %v", err)
 	}
-	if err := review.InsertReviewItem(review.ReviewItem{RepoURL: userRefFork, Hash: feedback, Branch: "gitmsg/review", Type: "feedback", PullRequestRepoURL: userRefFork, PullRequestHash: hashes["pr"], ReviewStateField: "approved"}); err != nil {
+	if err := review.InsertReviewItem(review.ReviewItem{RepoURL: userRefFork, Hash: feedback, Branch: "gitmsg/review", Type: "feedback", PullRequest: protocol.ResolvedRef{RepoURL: userRefFork, Hash: hashes["pr"]}, ReviewStateField: "approved"}); err != nil {
 		t.Fatalf("insert the fork feedback: %v", err)
 	}
 	cache.Reset()

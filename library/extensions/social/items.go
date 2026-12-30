@@ -25,9 +25,7 @@ type SocialItem struct {
 	OriginalRepoURL sql.Null[protocol.RepoID]
 	OriginalHash    string
 	OriginalBranch  string
-	ReplyToRepoURL  protocol.RepoID
-	ReplyToHash     string
-	ReplyToBranch   string
+	ReplyTo         protocol.ResolvedRef
 	// Derived from core_commits via JOIN
 	Origin           *protocol.Origin
 	Branch           string
@@ -204,7 +202,7 @@ func socialItemArgs(item SocialItem) []interface{} {
 	return []interface{}{
 		item.RepoURL, item.Hash, item.Branch, item.Type,
 		item.OriginalRepoURL, cache.ToNullString(item.OriginalHash), cache.ToNullString(item.OriginalBranch),
-		cache.ToNullString(string(item.ReplyToRepoURL)), cache.ToNullString(item.ReplyToHash), cache.ToNullString(item.ReplyToBranch),
+		cache.ToNullString(string(item.ReplyTo.RepoURL)), cache.ToNullString(item.ReplyTo.Hash), cache.ToNullString(item.ReplyTo.Branch),
 	}
 }
 
@@ -431,7 +429,7 @@ func interactionTargets(db *sql.DB, item SocialItem) []protocol.ResolvedRef {
 	}
 	add([]protocol.ResolvedRef{{RepoURL: item.RepoURL, Hash: item.Hash, Branch: item.Branch}})
 	add(threadTargets(db, nullKey(item.OriginalRepoURL, cache.ToNullString(item.OriginalHash), cache.ToNullString(item.OriginalBranch)),
-		nullKey(sql.Null[protocol.RepoID]{V: item.ReplyToRepoURL, Valid: item.ReplyToRepoURL != ""}, cache.ToNullString(item.ReplyToHash), cache.ToNullString(item.ReplyToBranch))))
+		nullKey(sql.Null[protocol.RepoID]{V: item.ReplyTo.RepoURL, Valid: item.ReplyTo.RepoURL != ""}, cache.ToNullString(item.ReplyTo.Hash), cache.ToNullString(item.ReplyTo.Branch))))
 	if canonical, ok := canonicalOf(db, protocol.ResolvedRef{RepoURL: item.RepoURL, Hash: item.Hash, Branch: item.Branch}); ok {
 		original, replyTo := itemRefs(db, canonical)
 		add(threadTargets(db, original, replyTo))
@@ -824,9 +822,7 @@ func getEditHistory(ws gitmsg.Workspace, key protocol.CommitKey) ([]SocialItem, 
 			OriginalRepoURL: sql.Null[protocol.RepoID]{V: original.RepoURL, Valid: original.RepoURL != ""},
 			OriginalHash:    original.Hash,
 			OriginalBranch:  original.Branch,
-			ReplyToRepoURL:  replyTo.RepoURL,
-			ReplyToHash:     replyTo.Hash,
-			ReplyToBranch:   replyTo.Branch,
+			ReplyTo:         replyTo,
 		})
 	}
 	return items, nil
@@ -924,7 +920,7 @@ func scanResolvedRow(s cache.RowScanner, extra ...any) (*SocialItem, error) {
 		return nil, err
 	}
 	item.OriginalHash, item.OriginalBranch, item.EditOf = originalHash.String, originalBranch.String, editOf.String
-	item.ReplyToRepoURL, item.ReplyToHash, item.ReplyToBranch = replyToRepoURL.V, replyToHash.String, replyToBranch.String
+	item.ReplyTo = protocol.ResolvedRef{RepoURL: replyToRepoURL.V, Hash: replyToHash.String, Branch: replyToBranch.String}
 	if message.Valid {
 		item.Content = protocol.ExtractCleanContent(message.String)
 		item.OriginalExtension, item.OriginalType = extractOriginalExtType(message.String)
@@ -972,8 +968,8 @@ func SocialItemToPost(item SocialItem) Post {
 	}
 
 	parentCommentID := ""
-	if item.ReplyToRepoURL != "" && item.ReplyToHash != "" {
-		parentCommentID = protocol.CreateRef(protocol.RefTypeCommit, item.ReplyToHash, item.ReplyToRepoURL, item.ReplyToBranch)
+	if item.ReplyTo.RepoURL != "" && item.ReplyTo.Hash != "" {
+		parentCommentID = protocol.CreateRef(protocol.RefTypeCommit, item.ReplyTo.Hash, item.ReplyTo.RepoURL, item.ReplyTo.Branch)
 	}
 
 	content := strings.ReplaceAll(item.Content, "\r", "")
@@ -1051,8 +1047,8 @@ func getParentChain(ws gitmsg.Workspace, key protocol.CommitKey) ([]SocialItem, 
 func threadParents(db *sql.DB, ws gitmsg.Workspace, comment SocialItem) []SocialItem {
 	at := map[protocol.CommitKey]int{{RepoURL: comment.RepoURL, Hash: comment.Hash}: 0}
 	var path []SocialItem
-	for x := comment; x.ReplyToHash != "" && len(path) < 50; {
-		next := protocol.CommitKey{RepoURL: x.ReplyToRepoURL, Hash: x.ReplyToHash}
+	for x := comment; x.ReplyTo.Hash != "" && len(path) < 50; {
+		next := protocol.CommitKey{RepoURL: x.ReplyTo.RepoURL, Hash: x.ReplyTo.Hash}
 		if j, ok := at[next]; ok {
 			return path[:j]
 		}

@@ -57,7 +57,7 @@ func TestEditNavTarget_eachItemType(t *testing.T) {
 			return review.InsertReviewItem(review.ReviewItem{RepoURL: k.RepoURL, Hash: k.Hash, Branch: b, Type: "pull-request", State: "open"})
 		}, tuicore.LocReviewPRDetail},
 		{"feedback", "review", `type="feedback"`, func(k protocol.CommitKey, b string) error {
-			return review.InsertReviewItem(review.ReviewItem{RepoURL: k.RepoURL, Hash: k.Hash, Branch: b, Type: "feedback", PullRequestRepoURL: repo, PullRequestHash: "aa0000000001", PullRequestBranch: "gitmsg/review"})
+			return review.InsertReviewItem(review.ReviewItem{RepoURL: k.RepoURL, Hash: k.Hash, Branch: b, Type: "feedback", PullRequest: protocol.ResolvedRef{RepoURL: repo, Hash: "aa0000000001", Branch: "gitmsg/review"}})
 		}, func(canonical string) tuicore.Location {
 			loc := tuicore.LocReviewPRDetail(prRef)
 			loc.Params["focusID"] = canonical

@@ -148,8 +148,8 @@ func TestProcessPMCommit_withMilestoneRef(t *testing.T) {
 	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
-	if item.MilestoneHash != "bbb444555666" {
-		t.Errorf("MilestoneHash = %v, want bbb444555666", item.MilestoneHash)
+	if item.Milestone.Hash != "bbb444555666" {
+		t.Errorf("Milestone.Hash = %v, want bbb444555666", item.Milestone.Hash)
 	}
 }
 
@@ -166,8 +166,8 @@ func TestProcessPMCommit_withSprintRef(t *testing.T) {
 	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
-	if item.SprintHash != "ddd444555666" {
-		t.Errorf("SprintHash = %v, want ddd444555666", item.SprintHash)
+	if item.Sprint.Hash != "ddd444555666" {
+		t.Errorf("Sprint.Hash = %v, want ddd444555666", item.Sprint.Hash)
 	}
 }
 
@@ -184,8 +184,8 @@ func TestProcessPMCommit_withParentRef(t *testing.T) {
 	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
-	if item.ParentHash != "fff444555666" {
-		t.Errorf("ParentHash = %v, want fff444555666", item.ParentHash)
+	if item.Parent.Hash != "fff444555666" {
+		t.Errorf("Parent.Hash = %v, want fff444555666", item.Parent.Hash)
 	}
 }
 
@@ -202,8 +202,8 @@ func TestProcessPMCommit_withRootRef(t *testing.T) {
 	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
-	if item.RootHash != "aac444555666" {
-		t.Errorf("RootHash = %v, want aac444555666", item.RootHash)
+	if item.Root.Hash != "aac444555666" {
+		t.Errorf("Root.Hash = %v, want aac444555666", item.Root.Hash)
 	}
 }
 
@@ -255,11 +255,11 @@ func TestProcessPMCommit_withFullURLMilestoneRef(t *testing.T) {
 	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
-	if item.MilestoneHash != "bbb444555666" {
-		t.Errorf("MilestoneHash = %v, want bbb444555666", item.MilestoneHash)
+	if item.Milestone.Hash != "bbb444555666" {
+		t.Errorf("Milestone.Hash = %v, want bbb444555666", item.Milestone.Hash)
 	}
-	if item.MilestoneRepoURL != "https://github.com/other/repo" {
-		t.Errorf("MilestoneRepoURL = %v, want other/repo", item.MilestoneRepoURL)
+	if item.Milestone.RepoURL != "https://github.com/other/repo" {
+		t.Errorf("Milestone.RepoURL = %v, want other/repo", item.Milestone.RepoURL)
 	}
 }
 
@@ -276,11 +276,11 @@ func TestProcessPMCommit_withFullURLSprintRef(t *testing.T) {
 	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
-	if item.SprintHash != "aaa444555666" {
-		t.Errorf("SprintHash = %v, want aaa444555666", item.SprintHash)
+	if item.Sprint.Hash != "aaa444555666" {
+		t.Errorf("Sprint.Hash = %v, want aaa444555666", item.Sprint.Hash)
 	}
-	if item.SprintRepoURL != "https://github.com/other/repo" {
-		t.Errorf("SprintRepoURL = %v, want other/repo", item.SprintRepoURL)
+	if item.Sprint.RepoURL != "https://github.com/other/repo" {
+		t.Errorf("Sprint.RepoURL = %v, want other/repo", item.Sprint.RepoURL)
 	}
 }
 
@@ -297,11 +297,11 @@ func TestProcessPMCommit_withFullURLParentRef(t *testing.T) {
 	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
-	if item.ParentHash != "ccc444555666" {
-		t.Errorf("ParentHash = %v, want ccc444555666", item.ParentHash)
+	if item.Parent.Hash != "ccc444555666" {
+		t.Errorf("Parent.Hash = %v, want ccc444555666", item.Parent.Hash)
 	}
-	if item.ParentRepoURL != "https://github.com/other/repo" {
-		t.Errorf("ParentRepoURL = %v, want other/repo", item.ParentRepoURL)
+	if item.Parent.RepoURL != "https://github.com/other/repo" {
+		t.Errorf("Parent.RepoURL = %v, want other/repo", item.Parent.RepoURL)
 	}
 }
 
@@ -318,11 +318,11 @@ func TestProcessPMCommit_withFullURLRootRef(t *testing.T) {
 	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
-	if item.RootHash != "ddd444555666" {
-		t.Errorf("RootHash = %v, want ddd444555666", item.RootHash)
+	if item.Root.Hash != "ddd444555666" {
+		t.Errorf("Root.Hash = %v, want ddd444555666", item.Root.Hash)
 	}
-	if item.RootRepoURL != "https://github.com/other/repo" {
-		t.Errorf("RootRepoURL = %v, want other/repo", item.RootRepoURL)
+	if item.Root.RepoURL != "https://github.com/other/repo" {
+		t.Errorf("Root.RepoURL = %v, want other/repo", item.Root.RepoURL)
 	}
 }
 
@@ -377,21 +377,21 @@ func TestProcessPMCommit_branchlessRefs(t *testing.T) {
 
 	item := queryPMItem(t, hash)
 	// Branch should default to the commit's branch (pmSyncTestBranch)
-	if item.MilestoneBranch != pmSyncTestBranch {
-		t.Errorf("MilestoneBranch = %v, want %q", item.MilestoneBranch, pmSyncTestBranch)
+	if item.Milestone.Branch != pmSyncTestBranch {
+		t.Errorf("Milestone.Branch = %v, want %q", item.Milestone.Branch, pmSyncTestBranch)
 	}
-	if item.SprintBranch != pmSyncTestBranch {
-		t.Errorf("SprintBranch = %v, want %q", item.SprintBranch, pmSyncTestBranch)
+	if item.Sprint.Branch != pmSyncTestBranch {
+		t.Errorf("Sprint.Branch = %v, want %q", item.Sprint.Branch, pmSyncTestBranch)
 	}
-	if item.ParentBranch != pmSyncTestBranch {
-		t.Errorf("ParentBranch = %v, want %q", item.ParentBranch, pmSyncTestBranch)
+	if item.Parent.Branch != pmSyncTestBranch {
+		t.Errorf("Parent.Branch = %v, want %q", item.Parent.Branch, pmSyncTestBranch)
 	}
-	if item.RootBranch != pmSyncTestBranch {
-		t.Errorf("RootBranch = %v, want %q", item.RootBranch, pmSyncTestBranch)
+	if item.Root.Branch != pmSyncTestBranch {
+		t.Errorf("Root.Branch = %v, want %q", item.Root.Branch, pmSyncTestBranch)
 	}
 	// RepoURL should default to the commit's repo
-	if item.MilestoneRepoURL != pmSyncTestRepoURL {
-		t.Errorf("MilestoneRepoURL = %v, want %q", item.MilestoneRepoURL, pmSyncTestRepoURL)
+	if item.Milestone.RepoURL != pmSyncTestRepoURL {
+		t.Errorf("Milestone.RepoURL = %v, want %q", item.Milestone.RepoURL, pmSyncTestRepoURL)
 	}
 }
 
@@ -473,10 +473,10 @@ func queryPMItem(t *testing.T, hash string) PMItem {
 			pmSyncTestRepoURL, hash, pmSyncTestBranch).Scan(
 			&p.RepoURL, &p.Hash, &p.Branch, &p.Type, &p.State,
 			&p.Assignees, &p.Due, &p.StartDate, &p.EndDate,
-			&p.MilestoneRepoURL, &p.MilestoneHash, &p.MilestoneBranch,
-			&p.SprintRepoURL, &p.SprintHash, &p.SprintBranch,
-			&p.ParentRepoURL, &p.ParentHash, &p.ParentBranch,
-			&p.RootRepoURL, &p.RootHash, &p.RootBranch, &p.Labels,
+			&p.Milestone.RepoURL, &p.Milestone.Hash, &p.Milestone.Branch,
+			&p.Sprint.RepoURL, &p.Sprint.Hash, &p.Sprint.Branch,
+			&p.Parent.RepoURL, &p.Parent.Hash, &p.Parent.Branch,
+			&p.Root.RepoURL, &p.Root.Hash, &p.Root.Branch, &p.Labels,
 		)
 		return p, err
 	})

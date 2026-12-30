@@ -19,28 +19,20 @@ import (
 )
 
 type PMItem struct {
-	RepoURL          protocol.RepoID
-	Hash             string
-	Branch           string
-	Type             string
-	State            string
-	Assignees        string
-	Due              string
-	StartDate        string
-	EndDate          string
-	MilestoneRepoURL protocol.RepoID
-	MilestoneHash    string
-	MilestoneBranch  string
-	SprintRepoURL    protocol.RepoID
-	SprintHash       string
-	SprintBranch     string
-	ParentRepoURL    protocol.RepoID
-	ParentHash       string
-	ParentBranch     string
-	RootRepoURL      protocol.RepoID
-	RootHash         string
-	RootBranch       string
-	Labels           string
+	RepoURL   protocol.RepoID
+	Hash      string
+	Branch    string
+	Type      string
+	State     string
+	Assignees string
+	Due       string
+	StartDate string
+	EndDate   string
+	Milestone protocol.ResolvedRef
+	Sprint    protocol.ResolvedRef
+	Parent    protocol.ResolvedRef
+	Root      protocol.ResolvedRef
+	Labels    string
 	// Derived from core_commits via JOIN
 	Origin           *protocol.Origin
 	Content          string
@@ -125,10 +117,10 @@ func InsertPMItems(items []PMItem) error {
 				item.RepoURL, item.Hash, item.Branch,
 				item.Type, item.State,
 				cache.ToNullString(item.Assignees), cache.ToNullString(item.Due), cache.ToNullString(item.StartDate), cache.ToNullString(item.EndDate),
-				cache.ToNullString(string(item.MilestoneRepoURL)), cache.ToNullString(item.MilestoneHash), cache.ToNullString(item.MilestoneBranch),
-				cache.ToNullString(string(item.SprintRepoURL)), cache.ToNullString(item.SprintHash), cache.ToNullString(item.SprintBranch),
-				cache.ToNullString(string(item.ParentRepoURL)), cache.ToNullString(item.ParentHash), cache.ToNullString(item.ParentBranch),
-				cache.ToNullString(string(item.RootRepoURL)), cache.ToNullString(item.RootHash), cache.ToNullString(item.RootBranch),
+				cache.ToNullString(string(item.Milestone.RepoURL)), cache.ToNullString(item.Milestone.Hash), cache.ToNullString(item.Milestone.Branch),
+				cache.ToNullString(string(item.Sprint.RepoURL)), cache.ToNullString(item.Sprint.Hash), cache.ToNullString(item.Sprint.Branch),
+				cache.ToNullString(string(item.Parent.RepoURL)), cache.ToNullString(item.Parent.Hash), cache.ToNullString(item.Parent.Branch),
+				cache.ToNullString(string(item.Root.RepoURL)), cache.ToNullString(item.Root.Hash), cache.ToNullString(item.Root.Branch),
 			); err != nil {
 				return err
 			}
@@ -631,11 +623,11 @@ func memberIssues(ref, field string, states []string) ([]Issue, error) {
 	}
 	var issues []Issue
 	for _, item := range items {
-		repo, hash := item.MilestoneRepoURL, item.MilestoneHash
+		named := item.Milestone
 		if field == "sprint" {
-			repo, hash = item.SprintRepoURL, item.SprintHash
+			named = item.Sprint
 		}
-		if hash != "" && repo == item.RepoURL && shortKey(protocol.CommitKey{RepoURL: repo, Hash: hash}) == shortKey(protocol.CommitKey{RepoURL: item.RepoURL, Hash: parsed.Value}) {
+		if named.Hash != "" && named.RepoURL == item.RepoURL && shortKey(protocol.CommitKey{RepoURL: named.RepoURL, Hash: named.Hash}) == shortKey(protocol.CommitKey{RepoURL: item.RepoURL, Hash: parsed.Value}) {
 			issues = append(issues, PMItemToIssue(item))
 		}
 	}
@@ -680,10 +672,10 @@ func scanResolvedRow(s cache.RowScanner) (*PMItem, error) {
 
 // setItemRefs sets the repository, hash and branch of the milestone, sprint, parent and root of an item from their scanned columns, "" for NULL.
 func setItemRefs(item *PMItem, milestone, sprint, parent, root [3]sql.NullString) {
-	item.MilestoneRepoURL, item.MilestoneHash, item.MilestoneBranch = protocol.RepoID(milestone[0].String), milestone[1].String, milestone[2].String
-	item.SprintRepoURL, item.SprintHash, item.SprintBranch = protocol.RepoID(sprint[0].String), sprint[1].String, sprint[2].String
-	item.ParentRepoURL, item.ParentHash, item.ParentBranch = protocol.RepoID(parent[0].String), parent[1].String, parent[2].String
-	item.RootRepoURL, item.RootHash, item.RootBranch = protocol.RepoID(root[0].String), root[1].String, root[2].String
+	ref := func(columns [3]sql.NullString) protocol.ResolvedRef {
+		return protocol.ResolvedRef{RepoURL: protocol.RepoID(columns[0].String), Hash: columns[1].String, Branch: columns[2].String}
+	}
+	item.Milestone, item.Sprint, item.Parent, item.Root = ref(milestone), ref(sprint), ref(parent), ref(root)
 }
 
 // ParseLabels parses a comma-separated scoped-label string into Label structs.
@@ -737,15 +729,15 @@ func MessageToPMItem(msg *protocol.Message, row cache.RowKey) PMItem {
 		EndDate:   msg.Header.Fields["end"],
 		Labels:    msg.Header.Fields["labels"],
 	}
-	setRef := func(field string, repo *protocol.RepoID, h, br *string) {
+	setRef := func(field string, to *protocol.ResolvedRef) {
 		if ref := storedRef(msg.Header.Fields[field], row.RepoURL, row.Branch); ref.Hash != "" {
-			*repo, *h, *br = ref.RepoURL, ref.Hash, ref.Branch
+			*to = ref
 		}
 	}
-	setRef("milestone", &item.MilestoneRepoURL, &item.MilestoneHash, &item.MilestoneBranch)
-	setRef("sprint", &item.SprintRepoURL, &item.SprintHash, &item.SprintBranch)
-	setRef("parent", &item.ParentRepoURL, &item.ParentHash, &item.ParentBranch)
-	setRef("root", &item.RootRepoURL, &item.RootHash, &item.RootBranch)
+	setRef("milestone", &item.Milestone)
+	setRef("sprint", &item.Sprint)
+	setRef("parent", &item.Parent)
+	setRef("root", &item.Root)
 	return item
 }
 
@@ -758,40 +750,11 @@ func PMItemToIssue(item PMItem) Issue {
 		}
 	}
 
-	var milestone *protocol.ResolvedRef
-	if item.MilestoneRepoURL != "" && item.MilestoneHash != "" {
-		milestone = &protocol.ResolvedRef{
-			RepoURL: item.MilestoneRepoURL,
-			Hash:    item.MilestoneHash,
-			Branch:  item.MilestoneBranch,
+	refOf := func(ref protocol.ResolvedRef) *protocol.ResolvedRef {
+		if ref.RepoURL == "" || ref.Hash == "" {
+			return nil
 		}
-	}
-
-	var sprint *protocol.ResolvedRef
-	if item.SprintRepoURL != "" && item.SprintHash != "" {
-		sprint = &protocol.ResolvedRef{
-			RepoURL: item.SprintRepoURL,
-			Hash:    item.SprintHash,
-			Branch:  item.SprintBranch,
-		}
-	}
-
-	var parent *protocol.ResolvedRef
-	if item.ParentRepoURL != "" && item.ParentHash != "" {
-		parent = &protocol.ResolvedRef{
-			RepoURL: item.ParentRepoURL,
-			Hash:    item.ParentHash,
-			Branch:  item.ParentBranch,
-		}
-	}
-
-	var root *protocol.ResolvedRef
-	if item.RootRepoURL != "" && item.RootHash != "" {
-		root = &protocol.ResolvedRef{
-			RepoURL: item.RootRepoURL,
-			Hash:    item.RootHash,
-			Branch:  item.RootBranch,
-		}
+		return &ref
 	}
 
 	// Each link type also takes the reverse links (resolve.Links): blocks and blocked-by are inverses, related goes both ways, and each target by repository and hash is one entry.
@@ -862,10 +825,10 @@ func PMItemToIssue(item PMItem) Issue {
 		State:            State(item.State),
 		Assignees:        parseAssignees(item.Assignees),
 		Due:              due,
-		Milestone:        milestone,
-		Sprint:           sprint,
-		Parent:           parent,
-		Root:             root,
+		Milestone:        refOf(item.Milestone),
+		Sprint:           refOf(item.Sprint),
+		Parent:           refOf(item.Parent),
+		Root:             refOf(item.Root),
 		Blocks:           blocks,
 		BlockedBy:        blockedBy,
 		Related:          related,

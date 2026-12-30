@@ -36,11 +36,11 @@ func init() {
 		tuicore.ItemType{Extension: "review", Type: "feedback"},
 		func(id string) tuicore.Location {
 			item, err := itemOfID(id)
-			if err != nil || item.PullRequestHash == "" {
+			if err != nil || item.PullRequest.Hash == "" {
 				return tuicore.LocDetail(id)
 			}
 			prRef := protocol.CreateRef(protocol.RefTypeCommit,
-				item.PullRequestHash, item.PullRequestRepoURL, item.PullRequestBranch)
+				item.PullRequest.Hash, item.PullRequest.RepoURL, item.PullRequest.Branch)
 			loc := tuicore.LocReviewPRDetail(prRef)
 			loc.Params["focusID"] = id
 			return loc
@@ -182,11 +182,11 @@ func itemOfID(id string) (*review.ReviewItem, error) {
 // feedbackNavTarget navigates a feedback notification to the parent PR detail.
 func feedbackNavTarget(id string) tuicore.Location {
 	item, err := itemOfID(id)
-	if err != nil || item.PullRequestHash == "" {
+	if err != nil || item.PullRequest.Hash == "" {
 		return tuicore.LocDetail(id)
 	}
 	prRef := protocol.CreateRef(protocol.RefTypeCommit,
-		item.PullRequestHash, item.PullRequestRepoURL, item.PullRequestBranch)
+		item.PullRequest.Hash, item.PullRequest.RepoURL, item.PullRequest.Branch)
 	loc := tuicore.LocReviewPRDetail(prRef)
 	loc.Params["focusID"] = id
 	return loc

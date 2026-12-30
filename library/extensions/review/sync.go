@@ -96,9 +96,7 @@ func MessageToReviewItem(msg *protocol.Message, row cache.RowKey) ReviewItem {
 	}
 
 	if pr, ok := resolve.RefKey(resolve.PullRequestRef(msg.Header.Fields["pull-request"]), row.RepoURL); ok {
-		item.PullRequestRepoURL = pr.RepoURL
-		item.PullRequestHash = pr.Hash
-		item.PullRequestBranch = cmp.Or(pr.Branch, row.Branch)
+		item.PullRequest = protocol.ResolvedRef{RepoURL: pr.RepoURL, Hash: pr.Hash, Branch: cmp.Or(pr.Branch, row.Branch)}
 	}
 
 	return item

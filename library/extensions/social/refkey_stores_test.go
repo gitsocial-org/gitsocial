@@ -25,7 +25,7 @@ func TestSocialStores_refKey(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetSocialItem: %v", err)
 		}
-		got := string(item.OriginalRepoURL.V) + " " + item.OriginalHash + " " + item.OriginalBranch + " | " + string(item.ReplyToRepoURL) + " " + item.ReplyToHash + " " + item.ReplyToBranch
+		got := string(item.OriginalRepoURL.V) + " " + item.OriginalHash + " " + item.OriginalBranch + " | " + string(item.ReplyTo.RepoURL) + " " + item.ReplyTo.Hash + " " + item.ReplyTo.Branch
 		if want := fork + " aaaa00000001 feature+x | " + socialSyncTestRepoURL + " aaaa00000002 " + socialSyncTestBranch; got != want {
 			t.Errorf("stored references = %q, want %q", got, want)
 		}

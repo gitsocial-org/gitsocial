@@ -611,7 +611,7 @@ func TestPostReadersIntegration(t *testing.T) {
 		_ = InsertSocialItem(SocialItem{
 			RepoURL: workspaceURL, Hash: commentHash, Branch: branch, Type: "comment",
 			OriginalRepoURL: sql.Null[protocol.RepoID]{V: workspaceURL, Valid: workspaceURL != ""}, OriginalHash: rootHash, OriginalBranch: branch,
-			ReplyToRepoURL: workspaceURL, ReplyToHash: rootHash, ReplyToBranch: branch,
+			ReplyTo: protocol.ResolvedRef{RepoURL: workspaceURL, Hash: rootHash, Branch: branch},
 		})
 
 		rootRef := string(workspaceURL) + "#commit:" + rootHash + "@" + branch
@@ -3454,7 +3454,7 @@ func TestProcessWorkspaceBatch_withComments(t *testing.T) {
 		var s SocialItem
 		err := db.QueryRow(`SELECT type, COALESCE(original_hash, ''), COALESCE(reply_to_hash, '') FROM social_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
 			repoURL, "aaa012345678", branch).Scan(
-			&s.Type, &s.OriginalHash, &s.ReplyToHash)
+			&s.Type, &s.OriginalHash, &s.ReplyTo.Hash)
 		return s, err
 	})
 	if err != nil {
@@ -3466,8 +3466,8 @@ func TestProcessWorkspaceBatch_withComments(t *testing.T) {
 	if item.OriginalHash == "" {
 		t.Error("OriginalHash should be valid")
 	}
-	if item.ReplyToHash == "" {
-		t.Error("ReplyToHash should be valid")
+	if item.ReplyTo.Hash == "" {
+		t.Error("ReplyTo.Hash should be valid")
 	}
 }
 
@@ -4004,9 +4004,7 @@ func TestGetThread_withReplies(t *testing.T) {
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(repoURL), Valid: true},
 		OriginalHash:    rootHash,
 		OriginalBranch:  branch,
-		ReplyToRepoURL:  protocol.RepoID(repoURL),
-		ReplyToHash:     rootHash,
-		ReplyToBranch:   branch,
+		ReplyTo:         protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: rootHash, Branch: branch},
 	})
 	items, err := getThread(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: rootHash})
 	if err != nil {
@@ -4034,9 +4032,7 @@ func TestGetParentChain_withParent(t *testing.T) {
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(repoURL), Valid: true},
 		OriginalHash:    parentHash,
 		OriginalBranch:  branch,
-		ReplyToRepoURL:  protocol.RepoID(repoURL),
-		ReplyToHash:     parentHash,
-		ReplyToBranch:   branch,
+		ReplyTo:         protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: parentHash, Branch: branch},
 	})
 	parents, err := getParentChain(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: childHash})
 	if err != nil {
@@ -4142,9 +4138,7 @@ func TestUpdateAncestorInteractions_nestedChain(t *testing.T) {
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(repoURL), Valid: true},
 		OriginalHash:    rootHash,
 		OriginalBranch:  branch,
-		ReplyToRepoURL:  protocol.RepoID(repoURL),
-		ReplyToHash:     rootHash,
-		ReplyToBranch:   branch,
+		ReplyTo:         protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: rootHash, Branch: branch},
 	})
 	// Leaf comment replying to mid, original is root
 	_ = InsertSocialItem(SocialItem{
@@ -4152,9 +4146,7 @@ func TestUpdateAncestorInteractions_nestedChain(t *testing.T) {
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(repoURL), Valid: true},
 		OriginalHash:    rootHash,
 		OriginalBranch:  branch,
-		ReplyToRepoURL:  protocol.RepoID(repoURL),
-		ReplyToHash:     midHash,
-		ReplyToBranch:   branch,
+		ReplyTo:         protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: midHash, Branch: branch},
 	})
 	// Check that mid has comment count from leaf
 	count, _ := cache.QueryLocked(func(db *sql.DB) (int, error) {
@@ -4185,9 +4177,7 @@ func TestRecountInteractions_excludesStale(t *testing.T) {
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(repoURL), Valid: true},
 		OriginalHash:    postHash,
 		OriginalBranch:  branch,
-		ReplyToRepoURL:  protocol.RepoID(repoURL),
-		ReplyToHash:     postHash,
-		ReplyToBranch:   branch,
+		ReplyTo:         protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: postHash, Branch: branch},
 	})
 	countFor := func() int {
 		c, _ := cache.QueryLocked(func(db *sql.DB) (int, error) {

@@ -201,13 +201,11 @@ func TestSocialItemToPost_withOriginal(t *testing.T) {
 
 func TestSocialItemToPost_withReplyTo(t *testing.T) {
 	item := SocialItem{
-		RepoURL:        "https://github.com/a/b",
-		Hash:           "reply1",
-		Branch:         "main",
-		Type:           "comment",
-		ReplyToRepoURL: "https://github.com/a/b",
-		ReplyToHash:    "comment1",
-		ReplyToBranch:  "main",
+		RepoURL: "https://github.com/a/b",
+		Hash:    "reply1",
+		Branch:  "main",
+		Type:    "comment",
+		ReplyTo: protocol.ResolvedRef{RepoURL: "https://github.com/a/b", Hash: "comment1", Branch: "main"},
 	}
 	post := SocialItemToPost(item)
 	if post.ParentCommentID == "" {
@@ -613,9 +611,7 @@ func TestGetThread(t *testing.T) {
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true},
 		OriginalHash:    "thrd_root123",
 		OriginalBranch:  itemsTestBranch,
-		ReplyToRepoURL:  itemsTestRepoURL,
-		ReplyToHash:     "thrd_root123",
-		ReplyToBranch:   itemsTestBranch,
+		ReplyTo:         protocol.ResolvedRef{RepoURL: itemsTestRepoURL, Hash: "thrd_root123", Branch: itemsTestBranch},
 	})
 
 	items, err := getThread(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "thrd_root123"})
@@ -642,9 +638,7 @@ func TestGetParentChain(t *testing.T) {
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true},
 		OriginalHash:    "pc_root12345",
 		OriginalBranch:  itemsTestBranch,
-		ReplyToRepoURL:  itemsTestRepoURL,
-		ReplyToHash:     "pc_root12345",
-		ReplyToBranch:   itemsTestBranch,
+		ReplyTo:         protocol.ResolvedRef{RepoURL: itemsTestRepoURL, Hash: "pc_root12345", Branch: itemsTestBranch},
 	})
 
 	insertItemsTestCommit(t, itemsTestRepoURL, "pc_grch12345")
@@ -656,9 +650,7 @@ func TestGetParentChain(t *testing.T) {
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true},
 		OriginalHash:    "pc_root12345",
 		OriginalBranch:  itemsTestBranch,
-		ReplyToRepoURL:  itemsTestRepoURL,
-		ReplyToHash:     "pc_chld12345",
-		ReplyToBranch:   itemsTestBranch,
+		ReplyTo:         protocol.ResolvedRef{RepoURL: itemsTestRepoURL, Hash: "pc_chld12345", Branch: itemsTestBranch},
 	})
 
 	parents, err := getParentChain(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "pc_grch12345"})
@@ -904,13 +896,13 @@ func TestInsertSocialItem_replyToDifferentFromOriginal(t *testing.T) {
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "rtd_cmnt1234", Branch: itemsTestBranch, Type: "comment",
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "rtd_root1234", OriginalBranch: itemsTestBranch,
-		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "rtd_root1234", ReplyToBranch: itemsTestBranch,
+		ReplyTo: protocol.ResolvedRef{RepoURL: itemsTestRepoURL, Hash: "rtd_root1234", Branch: itemsTestBranch},
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "rtd_nest1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "rtd_nest1234", Branch: itemsTestBranch, Type: "comment",
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "rtd_root1234", OriginalBranch: itemsTestBranch,
-		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "rtd_cmnt1234", ReplyToBranch: itemsTestBranch,
+		ReplyTo: protocol.ResolvedRef{RepoURL: itemsTestRepoURL, Hash: "rtd_cmnt1234", Branch: itemsTestBranch},
 	})
 	// Check comment1 got incremented (reply_to != original)
 	counts, _ := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "rtd_cmnt1234"})
@@ -928,19 +920,19 @@ func TestUpdateAncestorInteractions_deepChain(t *testing.T) {
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "anc_c1__1234", Branch: itemsTestBranch, Type: "comment",
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "anc_root1234", OriginalBranch: itemsTestBranch,
-		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "anc_root1234", ReplyToBranch: itemsTestBranch,
+		ReplyTo: protocol.ResolvedRef{RepoURL: itemsTestRepoURL, Hash: "anc_root1234", Branch: itemsTestBranch},
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "anc_c2__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "anc_c2__1234", Branch: itemsTestBranch, Type: "comment",
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "anc_root1234", OriginalBranch: itemsTestBranch,
-		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "anc_c1__1234", ReplyToBranch: itemsTestBranch,
+		ReplyTo: protocol.ResolvedRef{RepoURL: itemsTestRepoURL, Hash: "anc_c1__1234", Branch: itemsTestBranch},
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "anc_c3__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "anc_c3__1234", Branch: itemsTestBranch, Type: "comment",
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "anc_root1234", OriginalBranch: itemsTestBranch,
-		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "anc_c2__1234", ReplyToBranch: itemsTestBranch,
+		ReplyTo: protocol.ResolvedRef{RepoURL: itemsTestRepoURL, Hash: "anc_c2__1234", Branch: itemsTestBranch},
 	})
 	// c1 should have been incremented by ancestor walk from c3
 	counts, _ := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "anc_c1__1234"})
@@ -1146,7 +1138,7 @@ func TestGetThread_withWorkspaceURL(t *testing.T) {
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "tw_cmnt12345", Branch: itemsTestBranch, Type: "comment",
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "tw_root12345", OriginalBranch: itemsTestBranch,
-		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "tw_root12345", ReplyToBranch: itemsTestBranch,
+		ReplyTo: protocol.ResolvedRef{RepoURL: itemsTestRepoURL, Hash: "tw_root12345", Branch: itemsTestBranch},
 	})
 
 	items, err := getThread(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "tw_root12345"})
@@ -1240,13 +1232,13 @@ func TestInsertSocialItem_repostAncestorInteraction(t *testing.T) {
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "rpa_c1__1234", Branch: itemsTestBranch, Type: "comment",
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "rpa_root1234", OriginalBranch: itemsTestBranch,
-		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "rpa_root1234", ReplyToBranch: itemsTestBranch,
+		ReplyTo: protocol.ResolvedRef{RepoURL: itemsTestRepoURL, Hash: "rpa_root1234", Branch: itemsTestBranch},
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "rpa_rp__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "rpa_rp__1234", Branch: itemsTestBranch, Type: "repost",
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "rpa_root1234", OriginalBranch: itemsTestBranch,
-		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "rpa_c1__1234", ReplyToBranch: itemsTestBranch,
+		ReplyTo: protocol.ResolvedRef{RepoURL: itemsTestRepoURL, Hash: "rpa_c1__1234", Branch: itemsTestBranch},
 	})
 	counts, _ := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "rpa_root1234"})
 	if counts.Reposts < 1 {
@@ -1263,13 +1255,13 @@ func TestInsertSocialItem_quoteAncestorInteraction(t *testing.T) {
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "qta_c1__1234", Branch: itemsTestBranch, Type: "comment",
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "qta_root1234", OriginalBranch: itemsTestBranch,
-		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "qta_root1234", ReplyToBranch: itemsTestBranch,
+		ReplyTo: protocol.ResolvedRef{RepoURL: itemsTestRepoURL, Hash: "qta_root1234", Branch: itemsTestBranch},
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "qta_qt__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "qta_qt__1234", Branch: itemsTestBranch, Type: "quote",
 		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "qta_root1234", OriginalBranch: itemsTestBranch,
-		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "qta_c1__1234", ReplyToBranch: itemsTestBranch,
+		ReplyTo: protocol.ResolvedRef{RepoURL: itemsTestRepoURL, Hash: "qta_c1__1234", Branch: itemsTestBranch},
 	})
 	counts, _ := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "qta_root1234"})
 	if counts.Quotes < 1 {

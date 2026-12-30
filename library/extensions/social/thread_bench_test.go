@@ -112,9 +112,9 @@ func benchItem(n benchNode) SocialItem {
 	item.OriginalRepoURL = sql.Null[protocol.RepoID]{V: n.rootRepoURL, Valid: true}
 	item.OriginalHash = n.rootHash
 	item.OriginalBranch = benchBranch
-	item.ReplyToRepoURL = n.repoURL
-	item.ReplyToHash = n.parentHash
-	item.ReplyToBranch = benchBranch
+	item.ReplyTo.RepoURL = n.repoURL
+	item.ReplyTo.Hash = n.parentHash
+	item.ReplyTo.Branch = benchBranch
 	return item
 }
 

@@ -16,31 +16,29 @@ import (
 )
 
 type ReviewItem struct {
-	RepoURL            protocol.RepoID
-	Hash               string
-	Branch             string
-	Type               string
-	State              string
-	Draft              int
-	Base               string
-	BaseTip            string
-	Head               string
-	HeadTip            string
-	DependsOn          string
-	Closes             string
-	Reviewers          string
-	PullRequestRepoURL protocol.RepoID
-	PullRequestHash    string
-	PullRequestBranch  string
-	CommitRef          string
-	File               string
-	OldLine            int
-	NewLine            int
-	OldLineEnd         int
-	NewLineEnd         int
-	ReviewStateField   string
-	Suggestion         int
-	Labels             string
+	RepoURL          protocol.RepoID
+	Hash             string
+	Branch           string
+	Type             string
+	State            string
+	Draft            int
+	Base             string
+	BaseTip          string
+	Head             string
+	HeadTip          string
+	DependsOn        string
+	Closes           string
+	Reviewers        string
+	PullRequest      protocol.ResolvedRef
+	CommitRef        string
+	File             string
+	OldLine          int
+	NewLine          int
+	OldLineEnd       int
+	NewLineEnd       int
+	ReviewStateField string
+	Suggestion       int
+	Labels           string
 	// Derived from core_commits via JOIN
 	Origin           *protocol.Origin
 	Content          string
@@ -137,7 +135,7 @@ func insertReviewItems(items []ReviewItem) error {
 				item.RepoURL, item.Hash, item.Branch,
 				item.Type, cache.ToNullString(item.State), item.Draft, cache.ToNullString(item.Base), cache.ToNullString(item.BaseTip),
 				cache.ToNullString(item.Head), cache.ToNullString(item.HeadTip), cache.ToNullString(item.DependsOn), cache.ToNullString(item.Closes), cache.ToNullString(item.Reviewers),
-				cache.ToNullString(string(item.PullRequestRepoURL)), cache.ToNullString(item.PullRequestHash), cache.ToNullString(item.PullRequestBranch),
+				cache.ToNullString(string(item.PullRequest.RepoURL)), cache.ToNullString(item.PullRequest.Hash), cache.ToNullString(item.PullRequest.Branch),
 				cache.ToNullString(item.CommitRef), cache.ToNullString(item.File),
 				cache.ToNullInt64(item.OldLine), cache.ToNullInt64(item.NewLine), cache.ToNullInt64(item.OldLineEnd), cache.ToNullInt64(item.NewLineEnd),
 				cache.ToNullString(item.ReviewStateField), item.Suggestion,
@@ -693,7 +691,7 @@ func scanReviewRow(s cache.RowScanner, extra ...any) (*ReviewItem, error) {
 	item.EditorName, item.EditorEmail = editorName.String, editorEmail.String
 	item.State, item.Base, item.BaseTip, item.Head, item.HeadTip = state.String, base.String, baseTip.String, head.String, headTip.String
 	item.DependsOn, item.Closes, item.Reviewers, item.Labels = dependsOn.String, closes.String, reviewers.String, labels.String
-	item.PullRequestRepoURL, item.PullRequestHash, item.PullRequestBranch = prRepoURL.V, prHash.String, prBranch.String
+	item.PullRequest = protocol.ResolvedRef{RepoURL: prRepoURL.V, Hash: prHash.String, Branch: prBranch.String}
 	item.CommitRef, item.File, item.ReviewStateField = commitRef.String, file.String, reviewState.String
 	item.OldLine, item.NewLine = int(oldLine.Int64), int(newLine.Int64)
 	item.OldLineEnd, item.NewLineEnd = int(oldLineEnd.Int64), int(newLineEnd.Int64)
@@ -783,13 +781,9 @@ func reviewItemToFeedback(item ReviewItem) Feedback {
 			Name:  item.AuthorName,
 			Email: item.AuthorEmail,
 		},
-		Timestamp: item.Timestamp,
-		Content:   item.Content,
-		PullRequest: protocol.ResolvedRef{
-			RepoURL: item.PullRequestRepoURL,
-			Hash:    item.PullRequestHash,
-			Branch:  item.PullRequestBranch,
-		},
+		Timestamp:   item.Timestamp,
+		Content:     item.Content,
+		PullRequest: item.PullRequest,
 		Commit:      item.CommitRef,
 		File:        item.File,
 		OldLine:     item.OldLine,

@@ -537,7 +537,7 @@ func TestPRList_cardsOfTheLoad(t *testing.T) {
 		t.Fatalf("InsertCommits: %v", err)
 	}
 	if err := review.InsertReviewItem(review.ReviewItem{RepoURL: prListURL, Hash: "f00000000001", Branch: review.ReviewBranch, Type: "feedback",
-		PullRequestRepoURL: prListURL, PullRequestHash: "b00000000001", PullRequestBranch: review.ReviewBranch, ReviewStateField: "approved"}); err != nil {
+		PullRequest: protocol.ResolvedRef{RepoURL: prListURL, Hash: "b00000000001", Branch: review.ReviewBranch}, ReviewStateField: "approved"}); err != nil {
 		t.Fatalf("InsertReviewItem: %v", err)
 	}
 	view, state := openPRs(workdir)

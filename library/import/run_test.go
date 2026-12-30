@@ -541,8 +541,8 @@ func TestRun_mappingOfAnotherWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetPMItem(child) error = %v", err)
 	}
-	if got.ParentHash != "" || got.RootHash != rootHash {
-		t.Errorf("child parent = %q, root = %q, want the root %q", got.ParentHash, got.RootHash, rootHash)
+	if got.Parent.Hash != "" || got.Root.Hash != rootHash {
+		t.Errorf("child parent = %q, root = %q, want the root %q", got.Parent.Hash, got.Root.Hash, rootHash)
 	}
 }
 
@@ -819,14 +819,14 @@ func TestRun_ImportsIssueParents(t *testing.T) {
 		return got
 	}
 	rootHash, childHash := mapping.GetHash(MappingKey("github", "issue", "1")), mapping.GetHash(MappingKey("github", "issue", "2"))
-	if child := item("2"); child.ParentHash != "" || child.RootHash != rootHash {
-		t.Errorf("level 1 parent = %q, root = %q, want root %q alone", child.ParentHash, child.RootHash, rootHash)
+	if child := item("2"); child.Parent.Hash != "" || child.Root.Hash != rootHash {
+		t.Errorf("level 1 parent = %q, root = %q, want root %q alone", child.Parent.Hash, child.Root.Hash, rootHash)
 	}
-	if grandchild := item("3"); grandchild.ParentHash != childHash || grandchild.RootHash != rootHash {
-		t.Errorf("level 2 parent = %q, root = %q, want parent %q and root %q", grandchild.ParentHash, grandchild.RootHash, childHash, rootHash)
+	if grandchild := item("3"); grandchild.Parent.Hash != childHash || grandchild.Root.Hash != rootHash {
+		t.Errorf("level 2 parent = %q, root = %q, want parent %q and root %q", grandchild.Parent.Hash, grandchild.Root.Hash, childHash, rootHash)
 	}
-	if root := item("1"); root.ParentHash != "" || root.RootHash != "" {
-		t.Errorf("root issue parent = %q, root = %q, want none", root.ParentHash, root.RootHash)
+	if root := item("1"); root.Parent.Hash != "" || root.Root.Hash != "" {
+		t.Errorf("root issue parent = %q, root = %q, want none", root.Parent.Hash, root.Root.Hash)
 	}
 
 	before := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/pm"))
@@ -926,7 +926,7 @@ func TestInsertItems_storedNullColumns(t *testing.T) {
 		pm.InsertPMItem(pm.MessageToPMItem(pmMsg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: "a00000000011"}, Branch: "gitmsg/pm"})),
 		review.InsertReviewItem(review.MessageToReviewItem(reviewMsg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: "a00000000012"}, Branch: "gitmsg/review"})),
 		releasepkg.InsertReleaseItem(releasepkg.MessageToReleaseItem(releaseMsg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: "a00000000013"}, Branch: "gitmsg/release"})),
-		social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: "a00000000014", Branch: "gitmsg/social", Type: "comment", OriginalRepoURL: sql.Null[protocol.RepoID]{V: other, Valid: true}, OriginalHash: "d00000000001", OriginalBranch: "gitmsg/social", ReplyToRepoURL: other, ReplyToHash: "d00000000002", ReplyToBranch: "gitmsg/social"}),
+		social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: "a00000000014", Branch: "gitmsg/social", Type: "comment", OriginalRepoURL: sql.Null[protocol.RepoID]{V: other, Valid: true}, OriginalHash: "d00000000001", OriginalBranch: "gitmsg/social", ReplyTo: protocol.ResolvedRef{RepoURL: other, Hash: "d00000000002", Branch: "gitmsg/social"}}),
 		pm.InsertPMItems([]pm.PMItem{pm.MessageToPMItem(pmMsg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: "a00000000015"}, Branch: "gitmsg/pm"})}),
 	} {
 		if err != nil {

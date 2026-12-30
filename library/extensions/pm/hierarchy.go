@@ -43,8 +43,8 @@ func DeriveHierarchy(ws gitmsg.Workspace, parentRef, selfRef string) (parent, ro
 		}
 	}
 	parentRefStr := social.LocalItemRef(ws, protocol.ResolvedRef{RepoURL: parentItem.RepoURL, Hash: parentItem.Hash, Branch: parentItem.Branch})
-	if parentItem.RootHash != "" {
-		rootRefStr := social.LocalItemRef(ws, protocol.ResolvedRef{RepoURL: parentItem.RootRepoURL, Hash: parentItem.RootHash, Branch: parentItem.RootBranch})
+	if parentItem.Root.Hash != "" {
+		rootRefStr := social.LocalItemRef(ws, parentItem.Root)
 		return parentRefStr, rootRefStr, nil
 	}
 	// Parent is top-level: the child is a direct child carrying only root.
@@ -87,10 +87,10 @@ func ensureNoCycle(start *PMItem, selfKey protocol.CommitKey) error {
 		}
 		visited[key] = true
 		var next *PMItem
-		if cur.ParentHash != "" {
-			next, _ = GetPMItem(protocol.CommitKey{RepoURL: cur.ParentRepoURL, Hash: cur.ParentHash})
-		} else if cur.RootHash != "" {
-			next, _ = GetPMItem(protocol.CommitKey{RepoURL: cur.RootRepoURL, Hash: cur.RootHash})
+		if cur.Parent.Hash != "" {
+			next, _ = GetPMItem(protocol.CommitKey{RepoURL: cur.Parent.RepoURL, Hash: cur.Parent.Hash})
+		} else if cur.Root.Hash != "" {
+			next, _ = GetPMItem(protocol.CommitKey{RepoURL: cur.Root.RepoURL, Hash: cur.Root.Hash})
 		}
 		cur = next
 	}

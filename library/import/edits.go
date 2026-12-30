@@ -220,9 +220,9 @@ func issueEdit(opts Options, issue ImportIssue, item *pm.PMItem, mapping *Mappin
 		upd.Origin = buildStateChangeOrigin(issue.ClosedByName, issue.ClosedByEmail, issue.ClosedAt, platform, opts.RepoURL, path)
 	}
 	if parentRef := resolveIssueRef(issue.ParentID, platform, mapping); issue.ParentID != "" && parentRef != "" {
-		current := item.ParentHash
+		current := item.Parent.Hash
 		if current == "" {
-			current = item.RootHash
+			current = item.Root.Hash
 		}
 		if current != protocol.ParseRef(parentRef).Value {
 			upd.Parent, edit = &parentRef, true
@@ -258,7 +258,7 @@ func issueChanges(upd *pm.UpdateIssueOptions, issue ImportIssue, item *pm.PMItem
 		upd.Assignees, changed = &assignees, true
 	}
 	ms := milestoneRef(issue.MilestoneID, mapping.Source, mapping)
-	if item.MilestoneHash != protocol.ParseRef(ms).Value {
+	if item.Milestone.Hash != protocol.ParseRef(ms).Value {
 		upd.Milestone, changed = &ms, true
 	}
 	return setLinkChanges(upd, issue, item, mapping) || changed

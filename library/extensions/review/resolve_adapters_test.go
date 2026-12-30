@@ -25,7 +25,7 @@ func insertFeedbackAt(t *testing.T, repoURL, prRepo, prHash, hash, email, state 
 		t.Fatal(err)
 	}
 	if err := InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: protocol.RepoID(prRepo), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		PullRequest:      protocol.ResolvedRef{RepoURL: protocol.RepoID(prRepo), Hash: prHash, Branch: reviewTestBranch},
 		ReviewStateField: state}); err != nil {
 		t.Fatal(err)
 	}

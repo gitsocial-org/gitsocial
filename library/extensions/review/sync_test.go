@@ -113,7 +113,7 @@ func queryReviewItem(t *testing.T, repoURL, hash, branch string) ReviewItem { //
 			FROM review_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
 			repoURL, hash, branch).Scan(
 			&r.RepoURL, &r.Hash, &r.Branch, &r.Type, &r.State, &r.Base, &r.Head, &r.Closes, &r.Reviewers,
-			&r.PullRequestRepoURL, &r.PullRequestHash, &r.PullRequestBranch,
+			&r.PullRequest.RepoURL, &r.PullRequest.Hash, &r.PullRequest.Branch,
 			&r.CommitRef, &r.File, &r.OldLine, &r.NewLine, &r.OldLineEnd, &r.NewLineEnd, &r.ReviewStateField, &suggestion,
 		)
 		r.Suggestion = suggestion
@@ -208,14 +208,14 @@ func TestProcessReviewCommit_feedback(t *testing.T) {
 	if item.ReviewStateField != "approved" {
 		t.Errorf("ReviewState = %v, want approved", item.ReviewStateField)
 	}
-	if item.PullRequestHash != "ab0c12345678" {
-		t.Errorf("PullRequestHash = %v, want ab0c12345678", item.PullRequestHash)
+	if item.PullRequest.Hash != "ab0c12345678" {
+		t.Errorf("PullRequest.Hash = %v, want ab0c12345678", item.PullRequest.Hash)
 	}
-	if item.PullRequestRepoURL != reviewTestRepoURL {
-		t.Errorf("PullRequestRepoURL = %v, want %s", item.PullRequestRepoURL, reviewTestRepoURL)
+	if item.PullRequest.RepoURL != reviewTestRepoURL {
+		t.Errorf("PullRequest.RepoURL = %v, want %s", item.PullRequest.RepoURL, reviewTestRepoURL)
 	}
-	if item.PullRequestBranch != reviewTestBranch {
-		t.Errorf("PullRequestBranch = %v, want %s", item.PullRequestBranch, reviewTestBranch)
+	if item.PullRequest.Branch != reviewTestBranch {
+		t.Errorf("PullRequest.Branch = %v, want %s", item.PullRequest.Branch, reviewTestBranch)
 	}
 }
 
@@ -409,8 +409,8 @@ func TestProcessReviewCommit_feedbackWithNoBranchInPRRef(t *testing.T) {
 	processReviewCommit(gc, msg, reviewTestRepoURL, reviewTestBranch)
 
 	item := queryReviewItem(t, reviewTestRepoURL, hash, reviewTestBranch)
-	if item.PullRequestBranch != reviewTestBranch {
-		t.Errorf("PullRequestBranch = %v, want %s (should default to commit branch)", item.PullRequestBranch, reviewTestBranch)
+	if item.PullRequest.Branch != reviewTestBranch {
+		t.Errorf("PullRequest.Branch = %v, want %s (should default to commit branch)", item.PullRequest.Branch, reviewTestBranch)
 	}
 }
 
@@ -560,7 +560,7 @@ func TestMessageToReviewItem_refKey(t *testing.T) {
 	} {
 		msg := protocol.ParseMessage("Ok\n\nGitMsg: ext=\"review\"; type=\"feedback\"; pull-request=\"" + ref + "\"; v=\"0.1.0\"")
 		item := MessageToReviewItem(msg, row)
-		if got := string(item.PullRequestRepoURL) + " " + item.PullRequestHash + " " + item.PullRequestBranch; got != want {
+		if got := string(item.PullRequest.RepoURL) + " " + item.PullRequest.Hash + " " + item.PullRequest.Branch; got != want {
 			t.Errorf("pull-request %q is stored as %q, want %q", ref, got, want)
 		}
 	}
