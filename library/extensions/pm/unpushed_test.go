@@ -80,7 +80,7 @@ func TestUnpushed_eachReaderAndWriter(t *testing.T) {
 		{"GetIssue", func() map[string]bool { return issueMarks(GetIssue(ws, i2.ID).Data) }},
 		{"GetIssues", func() map[string]bool { return issueMarks(GetIssues(ws, ws.RepoURL, PMBranch, nil, "", 0).Data...) }},
 		{"GetWorkspaceIssues", func() map[string]bool {
-			issues, err := GetWorkspaceIssues(ws, PMQuery{})
+			issues, err := GetWorkspaceIssues(ws, ItemQuery{})
 			if err != nil {
 				t.Fatalf("GetWorkspaceIssues: %v", err)
 			}

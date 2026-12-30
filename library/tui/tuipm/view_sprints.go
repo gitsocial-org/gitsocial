@@ -61,7 +61,7 @@ func loadSprints(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 		page.Cursor = pm.SprintCursor(sprints[len(sprints)-1])
 	}
 	if q.Cursor == "" {
-		page.Total, _ = pm.GetPMItemsCount(ws, pm.PMQuery{Types: []string{string(pm.ItemTypeSprint)}, States: states, RepoURL: repoURL, Branch: branch})
+		page.Total, _ = pm.GetPMItemsCount(ws, pm.ItemQuery{Types: []string{string(pm.ItemTypeSprint)}, States: states, RepoURL: repoURL, Branch: branch})
 	}
 	return page
 }

@@ -62,12 +62,12 @@ func TestCanceledState_pmReaders(t *testing.T) {
 		processPM(t, repo, "e"+hash[1:], 10+i, "Issue "+state+"\n\n"+`GitMsg: ext="pm"; type="issue"; state="`+state+`"; assignees="me@x.com"; edits="#commit:`+hash+`@gitmsg/pm"; v="0.1.0"`)
 	}
 	for _, filter := range []string{"state:canceled", "state:cancel" + "led"} {
-		items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repo, FilterStr: filter})
+		items, err := GetPMItems(gitmsg.Workspace{}, ItemQuery{RepoURL: repo, FilterStr: filter})
 		if err != nil || len(items) != 2 {
 			t.Errorf("GetPMItems(%s) = %d items (error %v), want the two canceled issues", filter, len(items), err)
 		}
 	}
-	if items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repo, FilterStr: "-state:canceled"}); err != nil || len(items) != 1 {
+	if items, err := GetPMItems(gitmsg.Workspace{}, ItemQuery{RepoURL: repo, FilterStr: "-state:canceled"}); err != nil || len(items) != 1 {
 		t.Errorf("GetPMItems(-state:canceled) = %d items (error %v), want the open issue", len(items), err)
 	}
 	got, err := getIssueStateChangeNotifications(gitmsg.Workspace{Email: "me@x.com"}, false, 0)
@@ -97,7 +97,7 @@ func TestAssigneesFilter_memberByKey(t *testing.T) {
 	processPM(t, repo, "e4a2c3d4e5f6", 5, "Issue\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; assignees="BOB@example.com, dave@x.com"; edits="#commit:c4a2c3d4e5f6@gitmsg/pm"; v="0.1.0"`)
 	processPM(t, repo, "c5a2c3d4e5f6", 6, "Issue\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`)
 	hashes := func(filter string) []string {
-		items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repo, FilterStr: filter})
+		items, err := GetPMItems(gitmsg.Workspace{}, ItemQuery{RepoURL: repo, FilterStr: filter})
 		if err != nil {
 			t.Fatalf("GetPMItems(%s) error = %v", filter, err)
 		}
@@ -140,7 +140,7 @@ func TestAssigneesFilter_commaText(t *testing.T) {
 		{"-assignees:carol@example.com,Bob@Example.com", []string{"d2a2c3d4e5f6", "d4a2c3d4e5f6"}},
 	}
 	for _, tt := range tests {
-		items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repo, FilterStr: tt.filter})
+		items, err := GetPMItems(gitmsg.Workspace{}, ItemQuery{RepoURL: repo, FilterStr: tt.filter})
 		if err != nil {
 			t.Fatalf("GetPMItems(%s) error = %v", tt.filter, err)
 		}

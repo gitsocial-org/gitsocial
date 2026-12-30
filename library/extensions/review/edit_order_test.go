@@ -105,7 +105,7 @@ func TestSearch_stateOfAFetchedRepository(t *testing.T) {
 		t.Errorf("show of the pull request = %q, want closed", shown.Data.State)
 	}
 	issueRef := protocol.CreateRef(protocol.RefTypeCommit, "a20000000000", repo, pm.PMBranch)
-	if list, err := pm.GetPMItems(ws, pm.PMQuery{RepoURL: repo, Types: []string{"issue"}, States: []string{"closed"}}); err != nil || len(list) != 1 {
+	if list, err := pm.GetPMItems(ws, pm.ItemQuery{RepoURL: repo, Types: []string{"issue"}, States: []string{"closed"}}); err != nil || len(list) != 1 {
 		t.Errorf("the list of closed issues has %d rows (%v), want the issue", len(list), err)
 	}
 	if shown := pm.GetIssue(ws, issueRef); !shown.Success || shown.Data.State != "closed" {

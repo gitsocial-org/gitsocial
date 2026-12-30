@@ -263,7 +263,7 @@ updated sorts as created.`,
 				return err
 			}
 
-			q := pm.PMQuery{
+			q := pm.ItemQuery{
 				Types:   []string{string(pm.ItemTypeIssue)},
 				RepoURL: protocol.NormalizeURL(repoURL),
 				Branch:  branch,

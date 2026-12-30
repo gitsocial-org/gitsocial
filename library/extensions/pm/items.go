@@ -229,7 +229,7 @@ func ResolveHeaderRefs(ws gitmsg.Workspace, refs []string, field string, itemTyp
 	return out, nil
 }
 
-type PMQuery struct {
+type ItemQuery struct {
 	Types     []string
 	States    []string
 	RepoURL   protocol.RepoID
@@ -249,7 +249,7 @@ type PMQuery struct {
 }
 
 // GetPMItems queries PM items with filtering and pagination; the filter string is read with the date of the workspace value.
-func GetPMItems(ws gitmsg.Workspace, q PMQuery) ([]PMItem, error) {
+func GetPMItems(ws gitmsg.Workspace, q ItemQuery) ([]PMItem, error) {
 	var parsed Query
 	if q.FilterStr != "" {
 		parsed = ParseQuery(ws, q.FilterStr)
@@ -258,13 +258,13 @@ func GetPMItems(ws gitmsg.Workspace, q PMQuery) ([]PMItem, error) {
 }
 
 // pmItems queries PM items with filtering and pagination, with the filter string of q already parsed, in the order of its sort field.
-func pmItems(q PMQuery, parsed Query) ([]PMItem, error) {
+func pmItems(q ItemQuery, parsed Query) ([]PMItem, error) {
 	sortField, sortOrder := cmp.Or(q.SortField, parsed.SortField), cmp.Or(q.SortOrder, parsed.SortOrder)
 	return pmItemsInOrder(q, parsed, buildOrderClause(sortField, sortOrder), cache.AfterCursor)
 }
 
 // pmItemsInOrder queries PM items with filtering and pagination in an order, and after reads the cursor of that order.
-func pmItemsInOrder(q PMQuery, parsed Query, order string, after func(cursor string) (string, []any)) ([]PMItem, error) {
+func pmItemsInOrder(q ItemQuery, parsed Query, order string, after func(cursor string) (string, []any)) ([]PMItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]PMItem, error) {
 		where, args := pmQueryConditions(q, parsed)
 		if q.Cursor != "" {
@@ -301,7 +301,7 @@ func pmItemsInOrder(q PMQuery, parsed Query, order string, after func(cursor str
 }
 
 // pmQueryConditions returns the conditions of a query and its parsed filter string, with their arguments, for the list and for the count; the page terms are not in them.
-func pmQueryConditions(q PMQuery, parsed Query) ([]string, []any) {
+func pmQueryConditions(q ItemQuery, parsed Query) ([]string, []any) {
 	var args []any
 	var where []string
 	if q.FilterStr != "" {
@@ -384,7 +384,7 @@ func stateCondition(states []string) (string, []interface{}) {
 }
 
 // GetPMItemsCount returns the total count of items matching the query (ignoring Limit/Cursor/Offset), with the conditions of the list.
-func GetPMItemsCount(ws gitmsg.Workspace, q PMQuery) (int, error) {
+func GetPMItemsCount(ws gitmsg.Workspace, q ItemQuery) (int, error) {
 	var parsed Query
 	if q.FilterStr != "" {
 		parsed = ParseQuery(ws, q.FilterStr)
@@ -399,7 +399,7 @@ func GetPMItemsCount(ws gitmsg.Workspace, q PMQuery) (int, error) {
 
 // GetIssues retrieves issues with optional filtering.
 func GetIssues(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]Issue] {
-	q := PMQuery{
+	q := ItemQuery{
 		Types:   []string{string(ItemTypeIssue)},
 		States:  states,
 		RepoURL: repoURL,
@@ -419,7 +419,7 @@ func GetIssues(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string, stat
 }
 
 // QueryIssues runs an issue query on the repository that the query names, or on the workspace and its registered forks when it names none.
-func QueryIssues(ws gitmsg.Workspace, q PMQuery) ([]Issue, error) {
+func QueryIssues(ws gitmsg.Workspace, q ItemQuery) ([]Issue, error) {
 	if q.RepoURL == "" {
 		return GetWorkspaceIssues(ws, q)
 	}
@@ -435,13 +435,13 @@ func QueryIssues(ws gitmsg.Workspace, q PMQuery) ([]Issue, error) {
 }
 
 // GetWorkspaceIssues returns the issues a query matches in the workspace and its registered forks: a fork row of a hash that the workspace has a live row of is not listed, an adopted fork original collapses into its copy, and the limit counts the returned issues.
-func GetWorkspaceIssues(ws gitmsg.Workspace, q PMQuery) ([]Issue, error) {
+func GetWorkspaceIssues(ws gitmsg.Workspace, q ItemQuery) ([]Issue, error) {
 	issues, err := getWorkspaceIssues(ws, q)
 	return markIssues(ws, issues), err
 }
 
 // getWorkspaceIssues is GetWorkspaceIssues with no unpushed mark.
-func getWorkspaceIssues(ws gitmsg.Workspace, q PMQuery) ([]Issue, error) {
+func getWorkspaceIssues(ws gitmsg.Workspace, q ItemQuery) ([]Issue, error) {
 	workspaceURL := ws.RepoURL
 	limit := q.Limit
 	q.Types = []string{string(ItemTypeIssue)}
@@ -485,7 +485,7 @@ func GetIssuesWithForks(ws gitmsg.Workspace, states []string, cursor string, lim
 
 // getIssuesWithForks is GetIssuesWithForks with no unpushed mark.
 func getIssuesWithForks(ws gitmsg.Workspace, states []string, cursor string, limit int) Result[[]Issue] {
-	issues, err := getWorkspaceIssues(ws, PMQuery{States: states, Cursor: cursor, Limit: limit})
+	issues, err := getWorkspaceIssues(ws, ItemQuery{States: states, Cursor: cursor, Limit: limit})
 	if err != nil {
 		return result.Err[[]Issue]("QUERY_FAILED", err.Error())
 	}
@@ -510,7 +510,7 @@ func GetMilestones(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string, 
 
 // getMilestones is GetMilestones with no unpushed mark.
 func getMilestones(repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]Milestone] {
-	q := PMQuery{
+	q := ItemQuery{
 		Types:   []string{string(ItemTypeMilestone)},
 		States:  states,
 		RepoURL: repoURL,
@@ -554,7 +554,7 @@ func afterSprintCursor(cursor string) (string, []any) {
 
 // GetSprints retrieves sprints with optional filtering in sprintOrder; the cursor is a SprintCursor.
 func GetSprints(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]Sprint] {
-	q := PMQuery{
+	q := ItemQuery{
 		Types:   []string{string(ItemTypeSprint)},
 		States:  states,
 		RepoURL: repoURL,
@@ -616,7 +616,7 @@ func memberProgress(field string) progressCounts {
 // memberIssues returns the issues of a milestone or sprint reference (resolve.Members): each issue of the repository of the reference whose field names it by repository and hash, a relative reference naming the repository of the issue; field is milestone or sprint.
 func memberIssues(ref, field string, states []string) ([]Issue, error) {
 	parsed := protocol.ParseRef(ref)
-	q := PMQuery{Types: []string{string(ItemTypeIssue)}, States: states, RepoURL: parsed.Repository, Limit: 1000}
+	q := ItemQuery{Types: []string{string(ItemTypeIssue)}, States: states, RepoURL: parsed.Repository, Limit: 1000}
 	items, err := pmItems(q, Query{})
 	if err != nil {
 		return nil, err

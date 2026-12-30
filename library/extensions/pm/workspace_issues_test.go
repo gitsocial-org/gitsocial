@@ -37,7 +37,7 @@ func TestGetWorkspaceIssues_limitAfterTheForkFilter(t *testing.T) {
 		return strings.Join(out, ",")
 	}
 	for limit, want := range map[int][]string{4: newestFirst[:4], 20: newestFirst, 0: newestFirst} {
-		issues, err := GetWorkspaceIssues(ws, PMQuery{States: []string{"open"}, Limit: limit})
+		issues, err := GetWorkspaceIssues(ws, ItemQuery{States: []string{"open"}, Limit: limit})
 		if err != nil || ids(issues) != strings.Join(want, ",") {
 			t.Errorf("limit %d: %s, %v; want %v", limit, ids(issues), err, want)
 		}
@@ -80,7 +80,7 @@ func TestPMLists_tieOrder(t *testing.T) {
 	got := make([]string, 0, 8)
 	for _, sort := range []string{"", "priority", "priority:asc", "created", "created:asc", "due", "due:asc"} {
 		field, order, _ := strings.Cut(sort, ":")
-		issues, err := GetWorkspaceIssues(ws, PMQuery{States: []string{"open"}, SortField: field, SortOrder: order, Limit: 20})
+		issues, err := GetWorkspaceIssues(ws, ItemQuery{States: []string{"open"}, SortField: field, SortOrder: order, Limit: 20})
 		if err != nil {
 			t.Fatalf("GetWorkspaceIssues(%q) error = %v", sort, err)
 		}
@@ -130,7 +130,7 @@ func TestGetWorkspaceIssues_workspaceRowAtEachLimit(t *testing.T) {
 				}
 			}
 			for _, limit := range []int{1, 4, 20} {
-				issues, err := GetWorkspaceIssues(ws, PMQuery{States: []string{"open"}, Limit: limit})
+				issues, err := GetWorkspaceIssues(ws, ItemQuery{States: []string{"open"}, Limit: limit})
 				want := strings.Join(newestFirst[:min(limit, 6)], " ")
 				if err != nil || listedRows(issues) != want {
 					t.Errorf("limit %d: %s, %v; want %s", limit, listedRows(issues), err, want)
@@ -159,7 +159,7 @@ func TestGetWorkspaceIssues_workspaceRowWinsOverTheState(t *testing.T) {
 		{[]string{"closed"}, "w:a400"},
 		{nil, "w:a400 w:a300 w:a200 w:a100 w:a000"},
 	} {
-		issues, err := GetWorkspaceIssues(ws, PMQuery{States: tc.states, Limit: 20})
+		issues, err := GetWorkspaceIssues(ws, ItemQuery{States: tc.states, Limit: 20})
 		if err != nil || listedRows(issues) != tc.want {
 			t.Errorf("states %v: %s, %v; want %s", tc.states, listedRows(issues), err, tc.want)
 		}
@@ -185,7 +185,7 @@ func TestGetWorkspaceIssues_staleOrRetractedWorkspaceRow(t *testing.T) {
 	processPM(t, workspace, "c00000000000", 5, testutil.Must(protocol.RetractionMessage("pm", "#commit:"+retracted+"@gitmsg/pm", nil, nil)))
 	markStale(t, workspace, stale, PMBranch)
 	ws := gitmsg.Workspace{RepoURL: workspace, Forks: []protocol.RepoID{fork}}
-	issues, err := GetWorkspaceIssues(ws, PMQuery{States: []string{"open"}, Limit: 20})
+	issues, err := GetWorkspaceIssues(ws, ItemQuery{States: []string{"open"}, Limit: 20})
 	if want := "f:b000 f:a000"; err != nil || listedRows(issues) != want {
 		t.Errorf("issues = %s, %v; want %s", listedRows(issues), err, want)
 	}
@@ -212,7 +212,7 @@ func TestGetWorkspaceIssues_limitAfterTheDropsOfTheQuery(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	for limit, want := range map[int]string{2: "b0 c2", 3: "b0 c2 c1", 20: "b0 c2 c1 a0"} {
-		issues, err := GetWorkspaceIssues(ws, PMQuery{States: []string{"open"}, Limit: limit})
+		issues, err := GetWorkspaceIssues(ws, ItemQuery{States: []string{"open"}, Limit: limit})
 		if err != nil || hashes(issues) != want {
 			t.Errorf("limit %d: %s, %v; want %s", limit, hashes(issues), err, want)
 		}
@@ -226,7 +226,7 @@ func TestAdoptedOriginals_hintThatParseRefRefuses(t *testing.T) {
 	processPM(t, fork, "e10000000000", 1, openIssue)
 	processPM(t, workspace, "c10000000000", 2, "Copy\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; adopts="`+fork+`#commit:e10000000000@feature+x"; v="0.1.0"`)
 	ws := gitmsg.Workspace{RepoURL: workspace, Forks: []protocol.RepoID{fork}}
-	issues, err := GetWorkspaceIssues(ws, PMQuery{States: []string{"open"}, Limit: 20})
+	issues, err := GetWorkspaceIssues(ws, ItemQuery{States: []string{"open"}, Limit: 20})
 	if want := "w:c100"; err != nil || listedRows(issues) != want {
 		t.Errorf("issues = %s, %v; want %s", listedRows(issues), err, want)
 	}

@@ -43,7 +43,7 @@ func filterTermsFixture(t *testing.T) gitmsg.Workspace {
 // filteredHashes lists the hashes of GetPMItems for a filter text over the fixture.
 func filteredHashes(t *testing.T, ws gitmsg.Workspace, filter string) []string {
 	t.Helper()
-	items, err := GetPMItems(ws, PMQuery{RepoURL: filterTermsRepo, FilterStr: filter})
+	items, err := GetPMItems(ws, ItemQuery{RepoURL: filterTermsRepo, FilterStr: filter})
 	if err != nil {
 		t.Fatalf("GetPMItems(%q): %v", filter, err)
 	}
@@ -84,7 +84,7 @@ func TestGetPMItemsCount_equalsTheList(t *testing.T) {
 	setupTestDB(t)
 	ws := filterTermsFixture(t)
 	since, until := time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC), time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC)
-	cases := map[string]PMQuery{
+	cases := map[string]ItemQuery{
 		"none":      {},
 		"types":     {Types: []string{"issue"}},
 		"states":    {States: []string{"open"}},
