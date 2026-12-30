@@ -325,8 +325,8 @@ func TestApplySuggestion_fenceOnTheFirstLine(t *testing.T) {
 	}
 }
 
-// TestUpdateFeedback_stateOnlyKeepsTheText: an edit of only the review state writes the text of the feedback as it is.
-func TestUpdateFeedback_stateOnlyKeepsTheText(t *testing.T) {
+// TestEditFeedback_stateOnlyKeepsTheText: an edit of only the review state writes the text of the feedback as it is.
+func TestEditFeedback_stateOnlyKeepsTheText(t *testing.T) {
 	ws, prID := feedbackTextFixture(t)
 	const text = "First line\n    an indented second line"
 	created := CreateFeedback(ws, text, CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved})
@@ -334,9 +334,9 @@ func TestUpdateFeedback_stateOnlyKeepsTheText(t *testing.T) {
 		t.Fatalf("CreateFeedback: %s", created.Error.Message)
 	}
 	state := ReviewStateChangesRequested
-	edited := UpdateFeedback(ws, created.Data.ID, UpdateFeedbackOptions{ReviewState: &state})
+	edited := EditFeedback(ws, created.Data.ID, EditFeedbackOptions{ReviewState: &state})
 	if !edited.Success {
-		t.Fatalf("UpdateFeedback: %s", edited.Error.Message)
+		t.Fatalf("EditFeedback: %s", edited.Error.Message)
 	}
 	res, err := git.ExecGit(ws.Dir, []string{"log", "-1", "--format=%B", ReviewBranch})
 	if err != nil {

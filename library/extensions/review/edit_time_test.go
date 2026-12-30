@@ -31,13 +31,13 @@ func TestReviewEdits_lastWriteIsLatest(t *testing.T) {
 		}
 		feedbackTimes := append(make([]int64, 0, 3), tip())
 		for _, subject := range []string{first, second} {
-			if r := UpdatePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, UpdatePROptions{Subject: &subject}); !r.Success {
-				t.Fatalf("UpdatePR: %s", r.Error.Message)
+			if r := EditPR(gitmsg.ReadWorkspace(dir), pr.Data.ID, EditPROptions{Subject: &subject}); !r.Success {
+				t.Fatalf("EditPR: %s", r.Error.Message)
 			}
 			prTimes = append(prTimes, tip())
 		}
-		if r := UpdateFeedback(gitmsg.ReadWorkspace(dir), fb.Data.ID, UpdateFeedbackOptions{ReviewState: &approved}); !r.Success {
-			t.Fatalf("UpdateFeedback: %s", r.Error.Message)
+		if r := EditFeedback(gitmsg.ReadWorkspace(dir), fb.Data.ID, EditFeedbackOptions{ReviewState: &approved}); !r.Success {
+			t.Fatalf("EditFeedback: %s", r.Error.Message)
 		}
 		feedbackTimes = append(feedbackTimes, tip())
 		if r := RetractFeedback(gitmsg.ReadWorkspace(dir), fb.Data.ID); !r.Success {
@@ -62,8 +62,8 @@ func TestMergePR_approvalAfterTwoFastUpdates(t *testing.T) {
 	dir, prID := gatePR(t, nil)
 	moveHead(t, dir)
 	for _, subject := range []string{"One", "Two"} {
-		if r := UpdatePR(gitmsg.ReadWorkspace(dir), prID, UpdatePROptions{Subject: &subject}); !r.Success {
-			t.Fatalf("UpdatePR: %s", r.Error.Message)
+		if r := EditPR(gitmsg.ReadWorkspace(dir), prID, EditPROptions{Subject: &subject}); !r.Success {
+			t.Fatalf("EditPR: %s", r.Error.Message)
 		}
 	}
 	if r := UpdatePRTips(gitmsg.ReadWorkspace(dir), prID); !r.Success {
@@ -88,8 +88,8 @@ func TestTimeline_fastEditThenMergeHidesTheClose(t *testing.T) {
 		t.Fatalf("CreatePR: %s", pr.Error.Message)
 	}
 	subject := "Renamed"
-	if r := UpdatePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, UpdatePROptions{Subject: &subject}); !r.Success {
-		t.Fatalf("UpdatePR: %s", r.Error.Message)
+	if r := EditPR(gitmsg.ReadWorkspace(dir), pr.Data.ID, EditPROptions{Subject: &subject}); !r.Success {
+		t.Fatalf("EditPR: %s", r.Error.Message)
 	}
 	if r := MergePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, MergeStrategyFF); !r.Success {
 		t.Fatalf("MergePR: %s", r.Error.Message)

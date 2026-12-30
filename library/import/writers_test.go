@@ -152,10 +152,10 @@ func TestImportUpdate_carriesEachField(t *testing.T) {
 		t.Fatalf("CreateSprint() = %+v", sprint.Error)
 	}
 	due, sprintRef, closes := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), sprint.Data.ID, []string{itemRef(mappedHash(t, opts, "issue", "3"))}
-	if r := pm.UpdateIssue(opts.Workspace, childRef, pm.UpdateIssueOptions{Due: &due, Sprint: &sprintRef}); !r.Success {
+	if r := pm.EditIssue(opts.Workspace, childRef, pm.EditIssueOptions{Due: &due, Sprint: &sprintRef}); !r.Success {
 		t.Fatalf("local edit of the issue: %+v", r.Error)
 	}
-	if r := review.UpdatePR(opts.Workspace, stackedRef, review.UpdatePROptions{Closes: &closes}); !r.Success {
+	if r := review.EditPR(opts.Workspace, stackedRef, review.EditPROptions{Closes: &closes}); !r.Success {
 		t.Fatalf("local edit of the pull request: %+v", r.Error)
 	}
 	a.pmPlan.Issues[1].Title = "Child renamed"
@@ -503,7 +503,7 @@ func TestImport_noAuthorTimeInTheFuture(t *testing.T) {
 	}
 	title := "Edited by hand"
 	ref := itemRef(mappedHash(t, opts, "issue", fmt.Sprint(n-1)))
-	if r := pm.UpdateIssue(gitmsg.ReadWorkspace(opts.Workspace.Dir), ref, pm.UpdateIssueOptions{Subject: &title}); !r.Success {
+	if r := pm.EditIssue(gitmsg.ReadWorkspace(opts.Workspace.Dir), ref, pm.EditIssueOptions{Subject: &title}); !r.Success {
 		t.Fatalf("hand edit: %+v", r.Error)
 	}
 	if issue := pm.GetIssue(opts.Workspace, ref); issue.Data.Subject != title {

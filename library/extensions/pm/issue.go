@@ -77,7 +77,7 @@ func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOpti
 
 // resolveIssueRefs rewrites the ref fields of a new issue to the workspace-relative refs its header stores, through resolveGivenRefs; a parent with no root is left to resolveHierarchy.
 func resolveIssueRefs(ws gitmsg.Workspace, opts *CreateIssueOptions) error {
-	given := UpdateIssueOptions{Milestone: &opts.Milestone, Sprint: &opts.Sprint, Parent: &opts.Parent, Blocks: &opts.Blocks, BlockedBy: &opts.BlockedBy, Related: &opts.Related}
+	given := EditIssueOptions{Milestone: &opts.Milestone, Sprint: &opts.Sprint, Parent: &opts.Parent, Blocks: &opts.Blocks, BlockedBy: &opts.BlockedBy, Related: &opts.Related}
 	if opts.Root != "" {
 		given.Root = &opts.Root
 	}
@@ -94,7 +94,7 @@ func resolveIssueRefs(ws gitmsg.Workspace, opts *CreateIssueOptions) error {
 }
 
 // resolveGivenRefs rewrites each reference field that an edit gives to the workspace-relative ref its header stores, with the type of the item that each field names; a reference to the commit of a value that the item stores in that field keeps the stored text, and a parent with no root is left to resolveHierarchy.
-func resolveGivenRefs(ws gitmsg.Workspace, opts UpdateIssueOptions, stored CreateIssueOptions) (UpdateIssueOptions, error) {
+func resolveGivenRefs(ws gitmsg.Workspace, opts EditIssueOptions, stored CreateIssueOptions) (EditIssueOptions, error) {
 	fields := []struct {
 		value    **string
 		name     string
@@ -138,7 +138,7 @@ func GetIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 	return result.Ok(markIssues(ws, []Issue{PMItemToIssue(*item)})[0])
 }
 
-type UpdateIssueOptions struct {
+type EditIssueOptions struct {
 	State      *State
 	Assignees  *[]string
 	Due        *time.Time // a zero time clears the due date
@@ -160,17 +160,17 @@ type UpdateIssueOptions struct {
 	Attribution *protocol.Ref
 }
 
-// UpdateIssue edits an existing issue using core versioning; a write of the import gets no unpushed mark, because its caller reads no value.
-func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) Result[Issue] {
-	res := updateIssue(ws, issueRef, opts)
+// EditIssue edits an existing issue using core versioning; a write of the import gets no unpushed mark, because its caller reads no value.
+func EditIssue(ws gitmsg.Workspace, issueRef string, opts EditIssueOptions) Result[Issue] {
+	res := editIssue(ws, issueRef, opts)
 	if res.Success && !opts.Imported {
 		res.Data = markIssues(ws, []Issue{res.Data})[0]
 	}
 	return res
 }
 
-// updateIssue is UpdateIssue with no unpushed mark.
-func updateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) Result[Issue] {
+// editIssue is EditIssue with no unpushed mark.
+func editIssue(ws gitmsg.Workspace, issueRef string, opts EditIssueOptions) Result[Issue] {
 	if opts.Subject != nil && strings.TrimSpace(*opts.Subject) == "" {
 		return result.Err[Issue](result.InvalidArgument, "issue subject cannot be empty")
 	}
@@ -374,13 +374,13 @@ func CloseIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 		}
 	}
 	closed := StateClosed
-	return UpdateIssue(ws, issueRef, UpdateIssueOptions{State: &closed})
+	return EditIssue(ws, issueRef, EditIssueOptions{State: &closed})
 }
 
 // ReopenIssue changes an issue's state to open.
 func ReopenIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 	open := StateOpen
-	return UpdateIssue(ws, issueRef, UpdateIssueOptions{State: &open})
+	return EditIssue(ws, issueRef, EditIssueOptions{State: &open})
 }
 
 // RetractIssue marks an issue of the workspace repository as retracted, and refuses an issue of another repository with INVALID_TARGET.

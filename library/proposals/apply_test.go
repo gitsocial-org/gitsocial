@@ -98,7 +98,7 @@ func TestApplyPM_carryForward(t *testing.T) {
 
 	// Bob concurrently assigns the issue (a same-repo edit after the proposal).
 	assignees := []string{"bob"}
-	if res := pm.UpdateIssue(gitmsg.ReadWorkspace(bob), issueRef, pm.UpdateIssueOptions{Assignees: &assignees}); !res.Success {
+	if res := pm.EditIssue(gitmsg.ReadWorkspace(bob), issueRef, pm.EditIssueOptions{Assignees: &assignees}); !res.Success {
 		t.Fatalf("assign: %s", res.Error.Message)
 	}
 
@@ -187,8 +187,8 @@ func TestApplyReview_contentEdit(t *testing.T) {
 	prRef := created.Data.ID
 
 	newTitle := "New title"
-	if res := review.UpdatePR(gitmsg.ReadWorkspace(alice), prRef, review.UpdatePROptions{Subject: &newTitle}); !res.Success {
-		t.Fatalf("UpdatePR: %s", res.Error.Message)
+	if res := review.EditPR(gitmsg.ReadWorkspace(alice), prRef, review.EditPROptions{Subject: &newTitle}); !res.Success {
+		t.Fatalf("EditPR: %s", res.Error.Message)
 	}
 	if got := review.GetPR(gitmsg.Workspace{}, prRef); !got.Success || got.Data.Subject != "Old title" {
 		t.Fatalf("pre-accept: want \"Old title\" (proposal inert), got success=%v subject=%q", got.Success, got.Data.Subject)

@@ -213,8 +213,8 @@ func TestMergePR_approvalWithNoHeadTip(t *testing.T) {
 	t.Run("noVersionRecordsAHeadTip", func(t *testing.T) {
 		dir, prID := noTipPR(t)
 		labels := []string{"kind/feature"}
-		if res := UpdatePR(gitmsg.ReadWorkspace(dir), prID, UpdatePROptions{Labels: &labels}); !res.Success || res.Data.HeadTip != "" {
-			t.Fatalf("UpdatePR = %+v, want a new version with no head-tip", res)
+		if res := EditPR(gitmsg.ReadWorkspace(dir), prID, EditPROptions{Labels: &labels}); !res.Success || res.Data.HeadTip != "" {
+			t.Fatalf("EditPR = %+v, want a new version with no head-tip", res)
 		}
 		mustMerge(t, dir, prID)
 	})

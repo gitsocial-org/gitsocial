@@ -141,8 +141,8 @@ func TestApply_noDelta(t *testing.T) {
 			t.Fatalf("CreateIssue: %s", created.Error.Message)
 		}
 		same := "Crash"
-		if res := pm.UpdateIssue(gitmsg.ReadWorkspace(alice), created.Data.ID, pm.UpdateIssueOptions{Subject: &same}); !res.Success {
-			t.Fatalf("UpdateIssue: %s", res.Error.Message)
+		if res := pm.EditIssue(gitmsg.ReadWorkspace(alice), created.Data.ID, pm.EditIssueOptions{Subject: &same}); !res.Success {
+			t.Fatalf("EditIssue: %s", res.Error.Message)
 		}
 		out := applyProposal(gitmsg.ReadWorkspace(bob), crossRepoProposal(t, created.Data.ID))
 		if out.Success || out.Error.Code != "NO_DELTA" {
@@ -156,8 +156,8 @@ func TestApply_noDelta(t *testing.T) {
 			t.Fatalf("CreatePR: %s", created.Error.Message)
 		}
 		same := "Old title"
-		if res := review.UpdatePR(gitmsg.ReadWorkspace(alice), created.Data.ID, review.UpdatePROptions{Subject: &same}); !res.Success {
-			t.Fatalf("UpdatePR: %s", res.Error.Message)
+		if res := review.EditPR(gitmsg.ReadWorkspace(alice), created.Data.ID, review.EditPROptions{Subject: &same}); !res.Success {
+			t.Fatalf("EditPR: %s", res.Error.Message)
 		}
 		out := applyProposal(gitmsg.ReadWorkspace(bob), crossRepoProposal(t, created.Data.ID))
 		if out.Success || out.Error.Code != "NO_DELTA" {

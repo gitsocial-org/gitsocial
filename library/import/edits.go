@@ -68,7 +68,7 @@ func editPM(opts Options, plan *PMPlan, mapping *MappingFile, created map[string
 		if hash == "" {
 			continue
 		}
-		var upd pm.UpdateMilestoneOptions
+		var upd pm.EditMilestoneOptions
 		origin := buildStateChangeOrigin("", "", time.Time{}, platform, opts.RepoURL, platformPath(platform, "milestone", fmt.Sprintf("%d", m.Number)))
 		forge := false
 		switch {
@@ -77,7 +77,7 @@ func editPM(opts Options, plan *PMPlan, mapping *MappingFile, created map[string
 				continue
 			}
 			closed := pm.StateClosed
-			upd = pm.UpdateMilestoneOptions{State: &closed, Origin: origin}
+			upd = pm.EditMilestoneOptions{State: &closed, Origin: origin}
 		case opts.Update && !skipByUpdatedAt(mapping, key, m.UpdatedAt):
 			item, err := pm.GetPMItem(protocol.CommitKey{RepoURL: opts.Workspace.RepoURL, Hash: hash})
 			if err != nil {
@@ -100,7 +100,7 @@ func editPM(opts Options, plan *PMPlan, mapping *MappingFile, created map[string
 			fmt.Printf("  pm  update milestone: %s\n", m.Title)
 		}
 		upd.AuthorTime, upd.Imported = editTime(opts.Workspace, hash, time.Time{}), true
-		if res := pm.UpdateMilestone(opts.Workspace, itemRef(hash), upd); !res.Success {
+		if res := pm.EditMilestone(opts.Workspace, itemRef(hash), upd); !res.Success {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: m.ExternalID, Type: "milestone-edit", Message: res.Error.Message})
 			continue
 		}
@@ -137,12 +137,12 @@ func editPM(opts Options, plan *PMPlan, mapping *MappingFile, created map[string
 			fmt.Printf("  pm  update issue #%d: %s\n", issue.Number, issue.Title)
 		}
 		upd.Imported = true
-		res := pm.UpdateIssue(opts.Workspace, itemRef(hash), upd)
+		res := pm.EditIssue(opts.Workspace, itemRef(hash), upd)
 		// A parent that the writer refuses does not stop the other fields of the edit.
 		if !res.Success && res.Error.Code == pm.CodeInvalidParent && upd.Parent != nil && hasFieldsBesidesParent(upd) {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: issue.ExternalID, Type: "issue-parent", Message: res.Error.Message})
 			upd.Parent = nil
-			res = pm.UpdateIssue(opts.Workspace, itemRef(hash), upd)
+			res = pm.EditIssue(opts.Workspace, itemRef(hash), upd)
 		}
 		if !res.Success {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: issue.ExternalID, Type: "issue-edit", Message: res.Error.Message})
@@ -163,14 +163,14 @@ func editPM(opts Options, plan *PMPlan, mapping *MappingFile, created map[string
 }
 
 // hasFieldsBesidesParent reports whether an edit of an issue sets a field other than the parent.
-func hasFieldsBesidesParent(upd pm.UpdateIssueOptions) bool {
+func hasFieldsBesidesParent(upd pm.EditIssueOptions) bool {
 	return upd.State != nil || upd.Subject != nil || upd.Body != nil || upd.Labels != nil || upd.Assignees != nil ||
 		upd.Milestone != nil || upd.Blocks != nil || upd.BlockedBy != nil || upd.Related != nil
 }
 
 // milestoneChanges returns the options of an edit with each field of a milestone that the forge changed, and whether it has one; a due date that the forge removed is cleared.
-func milestoneChanges(m ImportMilestone, item *pm.PMItem) (pm.UpdateMilestoneOptions, bool) {
-	var upd pm.UpdateMilestoneOptions
+func milestoneChanges(m ImportMilestone, item *pm.PMItem) (pm.EditMilestoneOptions, bool) {
+	var upd pm.EditMilestoneOptions
 	changed := false
 	curTitle, curBody := protocol.SplitSubjectBody(item.Content)
 	// Stored content has its outer whitespace stripped, so the forge text is compared trimmed; a blank forge title keeps the stored one.
@@ -194,7 +194,7 @@ func milestoneChanges(m ImportMilestone, item *pm.PMItem) (pm.UpdateMilestoneOpt
 }
 
 // issueEdit returns the options of the one edit of an issue in a run: for a new issue its close, links and parent, for an imported one with --update each field that the forge changed, and for each a parent that the issue does not have yet; edit tells whether there is an edit and forge whether the forge changed a field.
-func issueEdit(opts Options, issue ImportIssue, item *pm.PMItem, mapping *MappingFile, created bool) (upd pm.UpdateIssueOptions, edit, forge bool) {
+func issueEdit(opts Options, issue ImportIssue, item *pm.PMItem, mapping *MappingFile, created bool) (upd pm.EditIssueOptions, edit, forge bool) {
 	platform := mapping.Source
 	path := platformPath(platform, "issue", issue.ExternalID)
 	key := MappingKey(platform, "issue", issue.ExternalID)
@@ -235,7 +235,7 @@ func issueEdit(opts Options, issue ImportIssue, item *pm.PMItem, mapping *Mappin
 }
 
 // issueChanges sets each field of an imported issue that the forge changed on upd, and reports whether it set one.
-func issueChanges(upd *pm.UpdateIssueOptions, issue ImportIssue, item *pm.PMItem, labelMode string, mapping *MappingFile) bool {
+func issueChanges(upd *pm.EditIssueOptions, issue ImportIssue, item *pm.PMItem, labelMode string, mapping *MappingFile) bool {
 	changed := false
 	curTitle, curBody := protocol.SplitSubjectBody(item.Content)
 	if title := strings.TrimSpace(issue.Title); title != "" && curTitle != title {
@@ -264,7 +264,7 @@ func issueChanges(upd *pm.UpdateIssueOptions, issue ImportIssue, item *pm.PMItem
 }
 
 // setLinkChanges sets each link list of an issue that the forge gives and that differs from the stored links on upd, and reports whether it set one; a list that the forge gives empty keeps the stored links.
-func setLinkChanges(upd *pm.UpdateIssueOptions, issue ImportIssue, item *pm.PMItem, mapping *MappingFile) bool {
+func setLinkChanges(upd *pm.EditIssueOptions, issue ImportIssue, item *pm.PMItem, mapping *MappingFile) bool {
 	stored := map[pm.LinkType][]string{}
 	if links, err := pm.GetLinks(protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash}); err == nil {
 		for _, l := range links {
@@ -299,7 +299,7 @@ func setLinkChanges(upd *pm.UpdateIssueOptions, issue ImportIssue, item *pm.PMIt
 	return changed
 }
 
-// editReview writes at most one edit of each pull request of the plan through review.UpdatePR: the state of a new merged or closed pull request, a stack parent that the pull request does not name yet, and with --update each field that the forge changed.
+// editReview writes at most one edit of each pull request of the plan through review.EditPR: the state of a new merged or closed pull request, a stack parent that the pull request does not name yet, and with --update each field that the forge changed.
 func editReview(opts Options, plan *ReviewPlan, mapping *MappingFile, created map[string]bool) Stats {
 	stats := Stats{}
 	if opts.DryRun && !opts.Update {
@@ -322,7 +322,7 @@ func editReview(opts Options, plan *ReviewPlan, mapping *MappingFile, created ma
 		if err != nil {
 			continue
 		}
-		var upd review.UpdatePROptions
+		var upd review.EditPROptions
 		edit, forge, refused := false, false, false
 		switch {
 		case created[key]:
@@ -355,7 +355,7 @@ func editReview(opts Options, plan *ReviewPlan, mapping *MappingFile, created ma
 			fmt.Printf("  review  update PR #%d: %s\n", pr.Number, pr.Title)
 		}
 		upd.AuthorTime, upd.Imported = editTime(opts.Workspace, hash, prEventTime(pr, upd)), true
-		if res := review.UpdatePR(opts.Workspace, itemRef(hash), upd); !res.Success {
+		if res := review.EditPR(opts.Workspace, itemRef(hash), upd); !res.Success {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: pr.ExternalID, Type: "pr-edit", Message: res.Error.Message})
 			continue
 		}
@@ -386,7 +386,7 @@ func prOrigin(opts Options, platform string, pr ImportPR) *protocol.Origin {
 }
 
 // prEventTime returns the forge time of the state change of an edit of a pull request: the merge or the close, else none.
-func prEventTime(pr ImportPR, upd review.UpdatePROptions) time.Time {
+func prEventTime(pr ImportPR, upd review.EditPROptions) time.Time {
 	switch {
 	case upd.State == nil:
 		return time.Time{}
@@ -399,7 +399,7 @@ func prEventTime(pr ImportPR, upd review.UpdatePROptions) time.Time {
 }
 
 // setStateChange sets the merged or closed state of a pull request and the origin of the change on upd, and reports whether it set one and whether the merge was refused; a merge with no merge record keeps the stored state with an error in stats (GITREVIEW.md 1.5), and a dry run reads no merge record.
-func setStateChange(upd *review.UpdatePROptions, opts Options, platform string, pr ImportPR, item *review.ReviewItem, stats *Stats) (set, refused bool) {
+func setStateChange(upd *review.EditPROptions, opts Options, platform string, pr ImportPR, item *review.ReviewItem, stats *Stats) (set, refused bool) {
 	switch pr.State {
 	case "merged":
 		merged := review.PRStateMerged
@@ -433,7 +433,7 @@ func setStateChange(upd *review.UpdatePROptions, opts Options, platform string, 
 }
 
 // prChanges sets each field of an imported pull request that the forge changed on upd, with the origin of the edit, and reports whether it set one and whether a merge was refused.
-func prChanges(upd *review.UpdatePROptions, opts Options, platform string, pr ImportPR, item *review.ReviewItem, stats *Stats) (changed, refused bool) {
+func prChanges(upd *review.EditPROptions, opts Options, platform string, pr ImportPR, item *review.ReviewItem, stats *Stats) (changed, refused bool) {
 	curTitle, curBody := protocol.SplitSubjectBody(item.Content)
 	if title := strings.TrimSpace(pr.Title); title != "" && curTitle != title {
 		upd.Subject, changed = &title, true

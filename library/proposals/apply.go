@@ -140,15 +140,15 @@ func writer(ws gitmsg.Workspace, ext, typ, canonicalRef string, apply map[string
 	case "pm/issue":
 		opts, unknown, dateErr := issueOptions(apply, from)
 		opts.Attribution = attribution
-		return func() Result[Outcome] { return outcome(pm.UpdateIssue(ws, canonicalRef, opts), "pm", canonicalRef) }, unknown, dateErr
+		return func() Result[Outcome] { return outcome(pm.EditIssue(ws, canonicalRef, opts), "pm", canonicalRef) }, unknown, dateErr
 	case "pm/milestone":
 		opts, unknown, dateErr := milestoneOptions(apply)
 		opts.Attribution = attribution
-		return func() Result[Outcome] { return outcome(pm.UpdateMilestone(ws, canonicalRef, opts), "pm", canonicalRef) }, unknown, dateErr
+		return func() Result[Outcome] { return outcome(pm.EditMilestone(ws, canonicalRef, opts), "pm", canonicalRef) }, unknown, dateErr
 	case "pm/sprint":
 		opts, unknown, dateErr := sprintOptions(apply)
 		opts.Attribution = attribution
-		return func() Result[Outcome] { return outcome(pm.UpdateSprint(ws, canonicalRef, opts), "pm", canonicalRef) }, unknown, dateErr
+		return func() Result[Outcome] { return outcome(pm.EditSprint(ws, canonicalRef, opts), "pm", canonicalRef) }, unknown, dateErr
 	case "release/release":
 		opts, unknown := releaseOptions(apply)
 		opts.Attribution = attribution
@@ -159,14 +159,14 @@ func writer(ws gitmsg.Workspace, ext, typ, canonicalRef string, apply map[string
 		opts, unknown := prOptions(apply, from)
 		opts.Attribution = attribution
 		return func() Result[Outcome] {
-			return outcome(review.UpdatePR(ws, canonicalRef, opts), "review", canonicalRef)
+			return outcome(review.EditPR(ws, canonicalRef, opts), "review", canonicalRef)
 		}, unknown, nil
 	}
 	return nil, nil, nil
 }
 
 // issueOptions returns the options of the issue writer for the changes of a proposal of repository from, the changes that it has no case for and the error of a date.
-func issueOptions(apply map[string]string, from protocol.RepoID) (opts pm.UpdateIssueOptions, unknown []string, dateErr *result.Error) {
+func issueOptions(apply map[string]string, from protocol.RepoID) (opts pm.EditIssueOptions, unknown []string, dateErr *result.Error) {
 	for name, v := range apply {
 		ref, refs := fullRef(v, from), fullRefs(v, from)
 		switch name {
@@ -209,7 +209,7 @@ func issueOptions(apply map[string]string, from protocol.RepoID) (opts pm.Update
 }
 
 // milestoneOptions returns the options of the milestone writer for the changes of a proposal, the changes that it has no case for and the error of a date.
-func milestoneOptions(apply map[string]string) (opts pm.UpdateMilestoneOptions, unknown []string, dateErr *result.Error) {
+func milestoneOptions(apply map[string]string) (opts pm.EditMilestoneOptions, unknown []string, dateErr *result.Error) {
 	for name, v := range apply {
 		switch name {
 		case "subject":
@@ -234,7 +234,7 @@ func milestoneOptions(apply map[string]string) (opts pm.UpdateMilestoneOptions, 
 }
 
 // sprintOptions returns the options of the sprint writer for the changes of a proposal, the changes that it has no case for and the error of a date; a sprint must have its start and end.
-func sprintOptions(apply map[string]string) (opts pm.UpdateSprintOptions, unknown []string, dateErr *result.Error) {
+func sprintOptions(apply map[string]string) (opts pm.EditSprintOptions, unknown []string, dateErr *result.Error) {
 	for name, v := range apply {
 		switch name {
 		case "subject":
@@ -299,7 +299,7 @@ func releaseOptions(apply map[string]string) (opts release.EditReleaseOptions, u
 }
 
 // prOptions returns the options of the pull request writer for the changes of a proposal of repository from and the changes that it has no case for.
-func prOptions(apply map[string]string, from protocol.RepoID) (opts review.UpdatePROptions, unknown []string) {
+func prOptions(apply map[string]string, from protocol.RepoID) (opts review.EditPROptions, unknown []string) {
 	for name, v := range apply {
 		branch, refs, list := fullBranch(v, from), fullRefs(v, from), text.SplitCSV(v)
 		switch name {

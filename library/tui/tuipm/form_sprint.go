@@ -230,8 +230,8 @@ func (v *sprintFormView) Render(state *tuicore.State) string {
 // Title returns the view title.
 func (v *sprintFormView) Title() string { return protocol.TypeGlyph("sprint", "") + "  New Sprint" }
 
-// updateSprintFromForm updates an existing sprint from form data.
-func (f *sprintForm) updateSprintFromForm() tea.Cmd {
+// editSprintFromForm updates an existing sprint from form data.
+func (f *sprintForm) editSprintFromForm() tea.Cmd {
 	data := f.data
 	workdir := f.workdir
 	sprintID := f.sprintID
@@ -243,7 +243,7 @@ func (f *sprintForm) updateSprintFromForm() tea.Cmd {
 		}
 		state := pm.SprintState(data.State)
 		labels := data.Labels
-		opts := pm.UpdateSprintOptions{
+		opts := pm.EditSprintOptions{
 			Subject: &data.Title,
 			Body:    &data.Body,
 			State:   &state,
@@ -251,7 +251,7 @@ func (f *sprintForm) updateSprintFromForm() tea.Cmd {
 			Start:   start,
 			End:     end,
 		}
-		result := pm.UpdateSprint(gitmsg.ReadWorkspace(workdir), sprintID, opts)
+		result := pm.EditSprint(gitmsg.ReadWorkspace(workdir), sprintID, opts)
 		if !result.Success {
 			return sprintUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -333,7 +333,7 @@ func (v *sprintEditFormView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	}
 	return v.UpdateForm(msg, func() tea.Cmd {
 		if form, ok := v.CurrentForm().(*sprintForm); ok {
-			return form.updateSprintFromForm()
+			return form.editSprintFromForm()
 		}
 		return nil
 	})

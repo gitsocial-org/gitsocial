@@ -110,15 +110,15 @@ func TestUnpushed_eachReaderAndWriter(t *testing.T) {
 		{"CreateIssue", func() map[string]bool { return issueMarks(issue("Made by the row", CreateIssueOptions{})) }},
 		{"CreateMilestone", func() map[string]bool { return milestoneMarks(milestone("Made by the row")) }},
 		{"CreateSprint", func() map[string]bool { return sprintMarks(sprint("Made by the row")) }},
-		{"UpdateIssue", func() map[string]bool {
-			return issueMarks(UpdateIssue(ws, i2.ID, UpdateIssueOptions{Body: &body}).Data)
+		{"EditIssue", func() map[string]bool {
+			return issueMarks(EditIssue(ws, i2.ID, EditIssueOptions{Body: &body}).Data)
 		}},
 		{"CloseIssue of a pushed issue", func() map[string]bool { return issueMarks(CloseIssue(ws, c1.ID).Data) }},
-		{"UpdateMilestone", func() map[string]bool {
-			return milestoneMarks(UpdateMilestone(ws, m2.ID, UpdateMilestoneOptions{State: &closed}).Data)
+		{"EditMilestone", func() map[string]bool {
+			return milestoneMarks(EditMilestone(ws, m2.ID, EditMilestoneOptions{State: &closed}).Data)
 		}},
-		{"UpdateSprint", func() map[string]bool {
-			return sprintMarks(UpdateSprint(ws, s2.ID, UpdateSprintOptions{Body: &body}).Data)
+		{"EditSprint", func() map[string]bool {
+			return sprintMarks(EditSprint(ws, s2.ID, EditSprintOptions{Body: &body}).Data)
 		}},
 	}
 	for _, row := range rows {
@@ -178,8 +178,8 @@ func TestUnpushed_importWriteReadsNoSet(t *testing.T) {
 	var editedIssue Result[Issue]
 	var editedMilestone Result[Milestone]
 	reads := testutil.UnpushedReads(func() {
-		editedIssue = UpdateIssue(ws, issue.Data.ID, UpdateIssueOptions{Body: &body, Imported: true})
-		editedMilestone = UpdateMilestone(ws, milestone.Data.ID, UpdateMilestoneOptions{Body: &body, Imported: true})
+		editedIssue = EditIssue(ws, issue.Data.ID, EditIssueOptions{Body: &body, Imported: true})
+		editedMilestone = EditMilestone(ws, milestone.Data.ID, EditMilestoneOptions{Body: &body, Imported: true})
 	})
 	if !editedIssue.Success || !editedMilestone.Success {
 		t.Fatalf("edits: issue %v, milestone %v", editedIssue.Error, editedMilestone.Error)

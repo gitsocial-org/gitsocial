@@ -455,8 +455,8 @@ func TestDraftReady_oncePerTransition(t *testing.T) {
 	}
 
 	subject := "Fix the bug, again"
-	if res := UpdatePR(gitmsg.ReadWorkspace(bob), created.Data.ID, UpdatePROptions{Subject: &subject}); !res.Success {
-		t.Fatalf("UpdatePR subject: %s", res.Error.Message)
+	if res := EditPR(gitmsg.ReadWorkspace(bob), created.Data.ID, EditPROptions{Subject: &subject}); !res.Success {
+		t.Fatalf("EditPR subject: %s", res.Error.Message)
 	}
 	if got := countPRReady(t, alice); got != 1 {
 		t.Fatalf("after a subject edit: got %d pr-ready, want 1", got)

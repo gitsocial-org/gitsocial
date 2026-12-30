@@ -62,8 +62,8 @@ func syncWorkspace(workdir string) error {
 
 // --- Issue CRUD ---
 
-// TestUpdateIssue_clearsLabels checks that an edit with an empty label list leaves the issue with no label.
-func TestUpdateIssue_clearsLabels(t *testing.T) {
+// TestEditIssue_clearsLabels checks that an edit with an empty label list leaves the issue with no label.
+func TestEditIssue_clearsLabels(t *testing.T) {
 	t.Parallel()
 	workdir := cloneFixture(t)
 	created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Clear labels", "", CreateIssueOptions{Labels: []string{"priority/high"}})
@@ -71,8 +71,8 @@ func TestUpdateIssue_clearsLabels(t *testing.T) {
 		t.Fatalf("CreateIssue() failed: %s", created.Error.Message)
 	}
 	none := []string{}
-	if updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{Labels: &none}); !updated.Success {
-		t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
+	if updated := EditIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, EditIssueOptions{Labels: &none}); !updated.Success {
+		t.Fatalf("EditIssue() failed: %s", updated.Error.Message)
 	}
 	got := GetIssue(gitmsg.Workspace{}, created.Data.ID)
 	if !got.Success {
@@ -93,11 +93,11 @@ func TestUpdate_zeroDueClears(t *testing.T) {
 	if !issue.Success || !milestone.Success {
 		t.Fatalf("create: %+v %+v", issue.Error, milestone.Error)
 	}
-	if res := UpdateIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, UpdateIssueOptions{Due: &time.Time{}}); !res.Success {
-		t.Fatalf("UpdateIssue: %s", res.Error.Message)
+	if res := EditIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, EditIssueOptions{Due: &time.Time{}}); !res.Success {
+		t.Fatalf("EditIssue: %s", res.Error.Message)
 	}
-	if res := UpdateMilestone(gitmsg.ReadWorkspace(workdir), milestone.Data.ID, UpdateMilestoneOptions{Due: &time.Time{}}); !res.Success {
-		t.Fatalf("UpdateMilestone: %s", res.Error.Message)
+	if res := EditMilestone(gitmsg.ReadWorkspace(workdir), milestone.Data.ID, EditMilestoneOptions{Due: &time.Time{}}); !res.Success {
+		t.Fatalf("EditMilestone: %s", res.Error.Message)
 	}
 	if got := GetIssue(gitmsg.Workspace{}, issue.Data.ID); got.Data.Due != nil {
 		t.Errorf("issue due = %v, want none", got.Data.Due)
@@ -178,7 +178,7 @@ func TestIssueCRUD(t *testing.T) {
 		}
 	})
 
-	t.Run("UpdateIssue", func(t *testing.T) {
+	t.Run("EditIssue", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Original subject", "Original body", CreateIssueOptions{})
@@ -188,13 +188,13 @@ func TestIssueCRUD(t *testing.T) {
 		newSubject := "Updated subject"
 		newBody := "Updated body"
 		closed := StateClosed
-		updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{
+		updated := EditIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, EditIssueOptions{
 			Subject: &newSubject,
 			Body:    &newBody,
 			State:   &closed,
 		})
 		if !updated.Success {
-			t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
+			t.Fatalf("EditIssue() failed: %s", updated.Error.Message)
 		}
 		if updated.Data.Subject != "Updated subject" {
 			t.Errorf("Subject = %q, want %q", updated.Data.Subject, "Updated subject")
@@ -207,16 +207,16 @@ func TestIssueCRUD(t *testing.T) {
 		}
 	})
 
-	t.Run("UpdateIssue_notFound", func(t *testing.T) {
+	t.Run("EditIssue_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := UpdateIssue(gitmsg.ReadWorkspace(workdir), "nonexistent123456", UpdateIssueOptions{})
+		result := EditIssue(gitmsg.ReadWorkspace(workdir), "nonexistent123456", EditIssueOptions{})
 		if result.Success {
-			t.Error("UpdateIssue() should fail for non-existent issue")
+			t.Error("EditIssue() should fail for non-existent issue")
 		}
 	})
 
-	t.Run("UpdateIssue_withLabelsAndAssignees", func(t *testing.T) {
+	t.Run("EditIssue_withLabelsAndAssignees", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Label test", "", CreateIssueOptions{})
@@ -225,12 +225,12 @@ func TestIssueCRUD(t *testing.T) {
 		}
 		labels := []string{"priority/critical"}
 		assignees := []string{"bob@test.com"}
-		updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{
+		updated := EditIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, EditIssueOptions{
 			Labels:    &labels,
 			Assignees: &assignees,
 		})
 		if !updated.Success {
-			t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
+			t.Fatalf("EditIssue() failed: %s", updated.Error.Message)
 		}
 		if len(updated.Data.Labels) != 1 || updated.Data.Labels[0] != "priority/critical" {
 			t.Errorf("Labels = %v", updated.Data.Labels)
@@ -373,7 +373,7 @@ func TestIssueRefs(t *testing.T) {
 		}
 	})
 
-	t.Run("UpdateIssue_withMilestoneAndSprint", func(t *testing.T) {
+	t.Run("EditIssue_withMilestoneAndSprint", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Plain issue", "", CreateIssueOptions{})
@@ -385,16 +385,16 @@ func TestIssueRefs(t *testing.T) {
 			t.Fatal(ms.Error.Message)
 		}
 		msRef := ms.Data.ID
-		updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{Milestone: &msRef})
+		updated := EditIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, EditIssueOptions{Milestone: &msRef})
 		if !updated.Success {
-			t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
+			t.Fatalf("EditIssue() failed: %s", updated.Error.Message)
 		}
 		if updated.Data.Milestone == nil {
 			t.Error("Milestone should be set after update")
 		}
 	})
 
-	t.Run("UpdateIssue_withParentAndRoot", func(t *testing.T) {
+	t.Run("EditIssue_withParentAndRoot", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		parent := CreateIssue(gitmsg.ReadWorkspace(workdir), "Parent issue", "", CreateIssueOptions{})
@@ -407,12 +407,12 @@ func TestIssueRefs(t *testing.T) {
 		}
 		parentRef := parent.Data.ID
 		rootRef := parent.Data.ID
-		updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), child.Data.ID, UpdateIssueOptions{
+		updated := EditIssue(gitmsg.ReadWorkspace(workdir), child.Data.ID, EditIssueOptions{
 			Parent: &parentRef,
 			Root:   &rootRef,
 		})
 		if !updated.Success {
-			t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
+			t.Fatalf("EditIssue() failed: %s", updated.Error.Message)
 		}
 		if updated.Data.Parent == nil {
 			t.Error("Parent should be set after update")
@@ -422,7 +422,7 @@ func TestIssueRefs(t *testing.T) {
 		}
 	})
 
-	t.Run("UpdateIssue_withDue", func(t *testing.T) {
+	t.Run("EditIssue_withDue", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Due issue", "", CreateIssueOptions{})
@@ -430,16 +430,16 @@ func TestIssueRefs(t *testing.T) {
 			t.Fatal(created.Error.Message)
 		}
 		due := time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC)
-		updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{Due: &due})
+		updated := EditIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, EditIssueOptions{Due: &due})
 		if !updated.Success {
-			t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
+			t.Fatalf("EditIssue() failed: %s", updated.Error.Message)
 		}
 		if updated.Data.Due == nil {
 			t.Error("Due should be set after update")
 		}
 	})
 
-	t.Run("UpdateIssue_preserveExistingRefs", func(t *testing.T) {
+	t.Run("EditIssue_preserveExistingRefs", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		ms := CreateMilestone(gitmsg.ReadWorkspace(workdir), "Preserve MS", "", CreateMilestoneOptions{})
@@ -467,9 +467,9 @@ func TestIssueRefs(t *testing.T) {
 			t.Fatal(created.Error.Message)
 		}
 		newSubject := "Updated subject preserving refs"
-		result := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{Subject: &newSubject})
+		result := EditIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, EditIssueOptions{Subject: &newSubject})
 		if !result.Success {
-			t.Fatalf("UpdateIssue() failed: %s", result.Error.Message)
+			t.Fatalf("EditIssue() failed: %s", result.Error.Message)
 		}
 		if result.Data.Milestone == nil {
 			t.Error("Milestone should be preserved")
@@ -485,7 +485,7 @@ func TestIssueRefs(t *testing.T) {
 		}
 	})
 
-	t.Run("UpdateIssue_updateSprintRef", func(t *testing.T) {
+	t.Run("EditIssue_updateSprintRef", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Sprint update test", "", CreateIssueOptions{})
@@ -500,9 +500,9 @@ func TestIssueRefs(t *testing.T) {
 			t.Fatal(sp.Error.Message)
 		}
 		spRef := sp.Data.ID
-		result := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{Sprint: &spRef})
+		result := EditIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, EditIssueOptions{Sprint: &spRef})
 		if !result.Success {
-			t.Fatalf("UpdateIssue() failed: %s", result.Error.Message)
+			t.Fatalf("EditIssue() failed: %s", result.Error.Message)
 		}
 	})
 }
@@ -572,7 +572,7 @@ func TestMilestoneCRUD(t *testing.T) {
 		}
 	})
 
-	t.Run("UpdateMilestone", func(t *testing.T) {
+	t.Run("EditMilestone", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		created := CreateMilestone(gitmsg.ReadWorkspace(workdir), "Original MS", "", CreateMilestoneOptions{})
@@ -581,28 +581,28 @@ func TestMilestoneCRUD(t *testing.T) {
 		}
 		newTitle := "Updated MS"
 		newBody := "New description"
-		updated := UpdateMilestone(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateMilestoneOptions{
+		updated := EditMilestone(gitmsg.ReadWorkspace(workdir), created.Data.ID, EditMilestoneOptions{
 			Subject: &newTitle,
 			Body:    &newBody,
 		})
 		if !updated.Success {
-			t.Fatalf("UpdateMilestone() failed: %s", updated.Error.Message)
+			t.Fatalf("EditMilestone() failed: %s", updated.Error.Message)
 		}
 		if updated.Data.Subject != "Updated MS" {
 			t.Errorf("Subject = %q", updated.Data.Subject)
 		}
 	})
 
-	t.Run("UpdateMilestone_notFound", func(t *testing.T) {
+	t.Run("EditMilestone_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := UpdateMilestone(gitmsg.ReadWorkspace(workdir), "nonexistent123456", UpdateMilestoneOptions{})
+		result := EditMilestone(gitmsg.ReadWorkspace(workdir), "nonexistent123456", EditMilestoneOptions{})
 		if result.Success {
-			t.Error("UpdateMilestone() should fail for non-existent milestone")
+			t.Error("EditMilestone() should fail for non-existent milestone")
 		}
 	})
 
-	t.Run("UpdateMilestone_withDue", func(t *testing.T) {
+	t.Run("EditMilestone_withDue", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		created := CreateMilestone(gitmsg.ReadWorkspace(workdir), "MS with due", "", CreateMilestoneOptions{})
@@ -610,9 +610,9 @@ func TestMilestoneCRUD(t *testing.T) {
 			t.Fatal(created.Error.Message)
 		}
 		due := time.Date(2026, 3, 15, 0, 0, 0, 0, time.UTC)
-		updated := UpdateMilestone(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateMilestoneOptions{Due: &due})
+		updated := EditMilestone(gitmsg.ReadWorkspace(workdir), created.Data.ID, EditMilestoneOptions{Due: &due})
 		if !updated.Success {
-			t.Fatalf("UpdateMilestone() failed: %s", updated.Error.Message)
+			t.Fatalf("EditMilestone() failed: %s", updated.Error.Message)
 		}
 		if updated.Data.Due == nil {
 			t.Error("Due should be set after update")
@@ -787,7 +787,7 @@ func TestSprintCRUD(t *testing.T) {
 		}
 	})
 
-	t.Run("UpdateSprint", func(t *testing.T) {
+	t.Run("EditSprint", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		created := CreateSprint(gitmsg.ReadWorkspace(workdir), "Original Sprint", "", CreateSprintOptions{
@@ -801,26 +801,26 @@ func TestSprintCRUD(t *testing.T) {
 		newBody := "Updated description"
 		newStart := time.Date(2025, 10, 7, 0, 0, 0, 0, time.UTC)
 		newEnd := time.Date(2025, 10, 21, 0, 0, 0, 0, time.UTC)
-		updated := UpdateSprint(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateSprintOptions{
+		updated := EditSprint(gitmsg.ReadWorkspace(workdir), created.Data.ID, EditSprintOptions{
 			Subject: &newTitle,
 			Body:    &newBody,
 			Start:   &newStart,
 			End:     &newEnd,
 		})
 		if !updated.Success {
-			t.Fatalf("UpdateSprint() failed: %s", updated.Error.Message)
+			t.Fatalf("EditSprint() failed: %s", updated.Error.Message)
 		}
 		if updated.Data.Subject != "Updated Sprint" {
 			t.Errorf("Subject = %q", updated.Data.Subject)
 		}
 	})
 
-	t.Run("UpdateSprint_notFound", func(t *testing.T) {
+	t.Run("EditSprint_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := UpdateSprint(gitmsg.ReadWorkspace(workdir), "nonexistent123456", UpdateSprintOptions{})
+		result := EditSprint(gitmsg.ReadWorkspace(workdir), "nonexistent123456", EditSprintOptions{})
 		if result.Success {
-			t.Error("UpdateSprint() should fail for non-existent sprint")
+			t.Error("EditSprint() should fail for non-existent sprint")
 		}
 	})
 

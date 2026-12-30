@@ -47,13 +47,13 @@ func adoptionCount(t *testing.T, workdir string) int {
 	return n
 }
 
-// TestUpdatePR_AdoptsForkPR asserts the first change to a registered fork's pull request adopts it and lands on the copy.
-func TestUpdatePR_AdoptsForkPR(t *testing.T) {
+// TestEditPR_AdoptsForkPR asserts the first change to a registered fork's pull request adopts it and lands on the copy.
+func TestEditPR_AdoptsForkPR(t *testing.T) {
 	alice, pr := registeredForkPR(t, true)
 	labels := []string{"kind/bug"}
-	res := UpdatePR(gitmsg.ReadWorkspace(alice), pr.ID, UpdatePROptions{Labels: &labels})
+	res := EditPR(gitmsg.ReadWorkspace(alice), pr.ID, EditPROptions{Labels: &labels})
 	if !res.Success {
-		t.Fatalf("UpdatePR: %s", res.Error.Message)
+		t.Fatalf("EditPR: %s", res.Error.Message)
 	}
 	if res.Data.Repository != gitmsg.ReadWorkspace(alice).RepoURL || len(res.Data.Labels) != 1 {
 		t.Errorf("result = %s with labels %v, want the copy with its label in the upstream", res.Data.Repository, res.Data.Labels)
@@ -121,10 +121,10 @@ func TestAdoptPR_storedValueWithALineBreak(t *testing.T) {
 	tip, _ := git.ReadRef(alice, ReviewBranch)
 	labels := []string{"kind/x"}
 	for name, res := range map[string]Result[PullRequest]{
-		"AdoptPR":  AdoptPR(ws, ref),
-		"UpdatePR": UpdatePR(ws, ref, UpdatePROptions{Labels: &labels}),
-		"ClosePR":  ClosePR(ws, ref),
-		"MergePR":  MergePR(ws, ref, ""),
+		"AdoptPR": AdoptPR(ws, ref),
+		"EditPR":  EditPR(ws, ref, EditPROptions{Labels: &labels}),
+		"ClosePR": ClosePR(ws, ref),
+		"MergePR": MergePR(ws, ref, ""),
 	} {
 		if res.Success || res.Error.Code != "INVALID_ARGUMENT" || !strings.Contains(res.Error.Message, "field labels") {
 			t.Errorf("%s = %+v, want INVALID_ARGUMENT that names the field", name, res.Error)
@@ -142,7 +142,7 @@ func TestAdoptPR_Refusals(t *testing.T) {
 		t.Errorf("adopting an unregistered fork's pull request = %+v, want NOT_A_FORK", res.Error)
 	}
 	labels := []string{"kind/bug"}
-	if res := UpdatePR(gitmsg.ReadWorkspace(alice), pr.ID, UpdatePROptions{Labels: &labels}); !res.Success || res.Data.Repository == gitmsg.ReadWorkspace(alice).RepoURL {
+	if res := EditPR(gitmsg.ReadWorkspace(alice), pr.ID, EditPROptions{Labels: &labels}); !res.Success || res.Data.Repository == gitmsg.ReadWorkspace(alice).RepoURL {
 		t.Errorf("a change to an unregistered fork's pull request must stay a proposal, got %+v, %+v", res.Data, res.Error)
 	}
 	if n := adoptionCount(t, alice); n != 0 {
@@ -180,8 +180,8 @@ func TestAdoptPR_KeepsState(t *testing.T) {
 	}
 	withdrawn := CreatePR(gitmsg.ReadWorkspace(bob), "Withdrawn", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	closed := PRStateClosed
-	if res := UpdatePR(gitmsg.ReadWorkspace(bob), withdrawn.Data.ID, UpdatePROptions{State: &closed}); !res.Success {
-		t.Fatalf("UpdatePR by its author: %s", res.Error.Message)
+	if res := EditPR(gitmsg.ReadWorkspace(bob), withdrawn.Data.ID, EditPROptions{State: &closed}); !res.Success {
+		t.Fatalf("EditPR by its author: %s", res.Error.Message)
 	}
 	if res := AdoptPR(gitmsg.ReadWorkspace(alice), withdrawn.Data.ID); !res.Success || res.Data.State != PRStateClosed {
 		t.Errorf("adopted closed pull request = %+v, %+v, want a closed copy", res.Data, res.Error)

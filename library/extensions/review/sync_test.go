@@ -500,11 +500,11 @@ func TestPRHeaderOrder_acceptedMirrorEdit(t *testing.T) {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
 	proposal := "https://github.com/fork/repo#commit:abc123456789@gitmsg/review"
-	edited := UpdatePR(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdatePROptions{
+	edited := EditPR(gitmsg.ReadWorkspace(dir), created.Data.ID, EditPROptions{
 		Attribution: &protocol.Ref{Ext: "review", Author: "Bob", Email: "bob@test.com", Ref: proposal, V: "0.1.0"},
 	})
 	if !edited.Success {
-		t.Fatalf("UpdatePR: %s", edited.Error.Message)
+		t.Fatalf("EditPR: %s", edited.Error.Message)
 	}
 	head, err := git.ReadRef(dir, reviewTestBranch)
 	if err != nil {

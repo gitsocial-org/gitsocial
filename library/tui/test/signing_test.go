@@ -65,7 +65,7 @@ func userWrites(f *Fixture, socialBranch, pass string) []userWrite {
 			return failed(r)
 		}},
 		{"issue edit", pm.PMBranch, func(ws gitmsg.Workspace) string {
-			return failed(pm.UpdateIssue(ws, issueID, pm.UpdateIssueOptions{Subject: text("Edited issue")}))
+			return failed(pm.EditIssue(ws, issueID, pm.EditIssueOptions{Subject: text("Edited issue")}))
 		}},
 		{"issue close", pm.PMBranch, func(ws gitmsg.Workspace) string { return failed(pm.CloseIssue(ws, issueID)) }},
 		{"issue retraction", pm.PMBranch, func(ws gitmsg.Workspace) string { return failed(pm.RetractIssue(ws, issueID)) }},
@@ -75,7 +75,7 @@ func userWrites(f *Fixture, socialBranch, pass string) []userWrite {
 			return failed(r)
 		}},
 		{"milestone edit", pm.PMBranch, func(ws gitmsg.Workspace) string {
-			return failed(pm.UpdateMilestone(ws, milestoneID, pm.UpdateMilestoneOptions{Subject: text("Edited milestone")}))
+			return failed(pm.EditMilestone(ws, milestoneID, pm.EditMilestoneOptions{Subject: text("Edited milestone")}))
 		}},
 		{"milestone retraction", pm.PMBranch, func(ws gitmsg.Workspace) string { return failed(pm.RetractMilestone(ws, milestoneID)) }},
 		{"sprint", pm.PMBranch, func(ws gitmsg.Workspace) string {
@@ -84,7 +84,7 @@ func userWrites(f *Fixture, socialBranch, pass string) []userWrite {
 			return failed(r)
 		}},
 		{"sprint edit", pm.PMBranch, func(ws gitmsg.Workspace) string {
-			return failed(pm.UpdateSprint(ws, sprintID, pm.UpdateSprintOptions{Subject: text("Edited sprint")}))
+			return failed(pm.EditSprint(ws, sprintID, pm.EditSprintOptions{Subject: text("Edited sprint")}))
 		}},
 		{"sprint retraction", pm.PMBranch, func(ws gitmsg.Workspace) string { return failed(pm.RetractSprint(ws, sprintID)) }},
 		{"pull request", review.ReviewBranch, func(ws gitmsg.Workspace) string {
@@ -93,7 +93,7 @@ func userWrites(f *Fixture, socialBranch, pass string) []userWrite {
 			return failed(r)
 		}},
 		{"pull request edit", review.ReviewBranch, func(ws gitmsg.Workspace) string {
-			return failed(review.UpdatePR(ws, prID, review.UpdatePROptions{Subject: text("Edited pull request")}))
+			return failed(review.EditPR(ws, prID, review.EditPROptions{Subject: text("Edited pull request")}))
 		}},
 		{"feedback", review.ReviewBranch, func(ws gitmsg.Workspace) string {
 			r := review.CreateFeedback(ws, "Looks good "+pass, review.CreateFeedbackOptions{PullRequest: prID, ReviewState: review.ReviewStateApproved})
@@ -101,7 +101,7 @@ func userWrites(f *Fixture, socialBranch, pass string) []userWrite {
 			return failed(r)
 		}},
 		{"feedback edit", review.ReviewBranch, func(ws gitmsg.Workspace) string {
-			return failed(review.UpdateFeedback(ws, feedbackID, review.UpdateFeedbackOptions{Content: text("Still good")}))
+			return failed(review.EditFeedback(ws, feedbackID, review.EditFeedbackOptions{Content: text("Still good")}))
 		}},
 		{"feedback retraction", review.ReviewBranch, func(ws gitmsg.Workspace) string { return failed(review.RetractFeedback(ws, feedbackID)) }},
 		{"pull request retraction", review.ReviewBranch, func(ws gitmsg.Workspace) string { return failed(review.RetractPR(ws, prID)) }},
@@ -133,7 +133,7 @@ func userWrites(f *Fixture, socialBranch, pass string) []userWrite {
 			return failed(review.AdoptPR(ws, forked.Data.ID))
 		}},
 		{"proposal accept", pm.PMBranch, func(ws gitmsg.Workspace) string {
-			if msg := failed(pm.UpdateIssue(fork(), f.IssueID, pm.UpdateIssueOptions{Body: text("Proposed body")})); msg != "" {
+			if msg := failed(pm.EditIssue(fork(), f.IssueID, pm.EditIssueOptions{Body: text("Proposed body")})); msg != "" {
 				return "fork proposal: " + msg
 			}
 			tip, err := git.ReadRef(f.ForkDir, "refs/heads/"+pm.PMBranch)

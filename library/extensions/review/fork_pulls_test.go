@@ -32,8 +32,8 @@ func TestForkPulls_selection(t *testing.T) {
 		t.Fatalf("AddFork: %v", err)
 	}
 	open := createForkPR(t, bob, "Open one", upstreamURL+"#branch:main")
-	if res := UpdatePR(gitmsg.ReadWorkspace(bob), open, UpdatePROptions{Body: ptr("more detail")}); !res.Success {
-		t.Fatalf("UpdatePR: %s", res.Error.Message)
+	if res := EditPR(gitmsg.ReadWorkspace(bob), open, EditPROptions{Body: ptr("more detail")}); !res.Success {
+		t.Fatalf("EditPR: %s", res.Error.Message)
 	}
 	closed := createForkPR(t, bob, "Closed one", upstreamURL+"#branch:main")
 	if res := ClosePR(gitmsg.ReadWorkspace(bob), closed); !res.Success {
@@ -119,5 +119,5 @@ func TestFetchForks_bringsOpenHeads(t *testing.T) {
 	}
 }
 
-// ptr returns a pointer to v, for the optional fields of UpdatePROptions.
+// ptr returns a pointer to v, for the optional fields of EditPROptions.
 func ptr[T any](v T) *T { return &v }

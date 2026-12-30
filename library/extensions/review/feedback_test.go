@@ -113,7 +113,7 @@ func TestFeedbackOperations(t *testing.T) {
 		}
 	})
 
-	t.Run("UpdateFeedback", func(t *testing.T) {
+	t.Run("EditFeedback", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
@@ -129,19 +129,19 @@ func TestFeedbackOperations(t *testing.T) {
 		}
 		newContent := "Updated feedback content"
 		newState := ReviewStateApproved
-		res := UpdateFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdateFeedbackOptions{
+		res := EditFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID, EditFeedbackOptions{
 			Content:     &newContent,
 			ReviewState: &newState,
 		})
 		if !res.Success {
-			t.Fatalf("UpdateFeedback() failed: %s", res.Error.Message)
+			t.Fatalf("EditFeedback() failed: %s", res.Error.Message)
 		}
 	})
 
-	t.Run("UpdateFeedback_notFound", func(t *testing.T) {
+	t.Run("EditFeedback_notFound", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		res := UpdateFeedback(gitmsg.ReadWorkspace(dir), "#commit:nonexistent00@gitmsg/review", UpdateFeedbackOptions{})
+		res := EditFeedback(gitmsg.ReadWorkspace(dir), "#commit:nonexistent00@gitmsg/review", EditFeedbackOptions{})
 		if res.Success {
 			t.Error("should fail for non-existent feedback")
 		}
@@ -211,7 +211,7 @@ func TestGetFeedback_notFound(t *testing.T) {
 func TestFeedbackCommitFailedPaths(t *testing.T) {
 	setupTestDB(t)
 
-	t.Run("UpdateFeedback_commitFailed", func(t *testing.T) {
+	t.Run("EditFeedback_commitFailed", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
@@ -228,7 +228,7 @@ func TestFeedbackCommitFailedPaths(t *testing.T) {
 		ws := gitmsg.ReadWorkspace(dir)
 		os.RemoveAll(filepath.Join(dir, ".git", "objects"))
 		newContent := "Updated"
-		res := UpdateFeedback(ws, created.Data.ID, UpdateFeedbackOptions{Content: &newContent})
+		res := EditFeedback(ws, created.Data.ID, EditFeedbackOptions{Content: &newContent})
 		if res.Success {
 			t.Error("should fail with corrupted git repo")
 		}
@@ -502,8 +502,8 @@ func TestReviewSummary_editedVerdict(t *testing.T) {
 		t.Fatalf("CreateFeedback() failed: %s", created.Error.Message)
 	}
 	approved := ReviewStateApproved
-	if res := UpdateFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdateFeedbackOptions{ReviewState: &approved}); !res.Success {
-		t.Fatalf("UpdateFeedback() failed: %s", res.Error.Message)
+	if res := EditFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID, EditFeedbackOptions{ReviewState: &approved}); !res.Success {
+		t.Fatalf("EditFeedback() failed: %s", res.Error.Message)
 	}
 	prHash := protocol.ParseRef(pr.Data.ID).Value
 	summary := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: pr.Data.Repository, Hash: prHash}, nil)
@@ -618,8 +618,8 @@ func TestReviewSummary_editedVerdictKeepsTime(t *testing.T) {
 	}
 	nextSecond()
 	approved := ReviewStateApproved
-	if res := UpdateFeedback(gitmsg.ReadWorkspace(dir), first.Data.ID, UpdateFeedbackOptions{ReviewState: &approved}); !res.Success {
-		t.Fatalf("UpdateFeedback() failed: %s", res.Error.Message)
+	if res := EditFeedback(gitmsg.ReadWorkspace(dir), first.Data.ID, EditFeedbackOptions{ReviewState: &approved}); !res.Success {
+		t.Fatalf("EditFeedback() failed: %s", res.Error.Message)
 	}
 	prHash := protocol.ParseRef(pr.Data.ID).Value
 	summary := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: pr.Data.Repository, Hash: prHash}, nil)

@@ -31,8 +31,8 @@ func TestPMEdits_lastWriteIsLatest(t *testing.T) {
 		if !issue.Success || !milestone.Success || !sprint.Success {
 			t.Fatalf("create: %+v %+v %+v", issue.Error, milestone.Error, sprint.Error)
 		}
-		if r := UpdateIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, UpdateIssueOptions{Subject: &first}); !r.Success {
-			t.Fatalf("UpdateIssue: %s", r.Error.Message)
+		if r := EditIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, EditIssueOptions{Subject: &first}); !r.Success {
+			t.Fatalf("EditIssue: %s", r.Error.Message)
 		}
 		issueTimes = append(issueTimes, tip())
 		if r := RetractIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID); !r.Success {
@@ -40,12 +40,12 @@ func TestPMEdits_lastWriteIsLatest(t *testing.T) {
 		}
 		issueTimes = append(issueTimes, tip())
 		for _, title := range []string{first, second} {
-			if r := UpdateMilestone(gitmsg.ReadWorkspace(workdir), milestone.Data.ID, UpdateMilestoneOptions{Subject: &title}); !r.Success {
-				t.Fatalf("UpdateMilestone: %s", r.Error.Message)
+			if r := EditMilestone(gitmsg.ReadWorkspace(workdir), milestone.Data.ID, EditMilestoneOptions{Subject: &title}); !r.Success {
+				t.Fatalf("EditMilestone: %s", r.Error.Message)
 			}
 			milestoneTimes = append(milestoneTimes, tip())
-			if r := UpdateSprint(gitmsg.ReadWorkspace(workdir), sprint.Data.ID, UpdateSprintOptions{Subject: &title}); !r.Success {
-				t.Fatalf("UpdateSprint: %s", r.Error.Message)
+			if r := EditSprint(gitmsg.ReadWorkspace(workdir), sprint.Data.ID, EditSprintOptions{Subject: &title}); !r.Success {
+				t.Fatalf("EditSprint: %s", r.Error.Message)
 			}
 			sprintTimes = append(sprintTimes, tip())
 		}
@@ -77,8 +77,8 @@ func TestPMEdits_noWaitAfterAnEarlierSecond(t *testing.T) {
 	setLatestVersionTime(t, protocol.RefHash(issue.Data.ID), time.Now().Add(-time.Minute))
 	subject := "Edited"
 	before := time.Now()
-	if r := UpdateIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, UpdateIssueOptions{Subject: &subject}); !r.Success {
-		t.Fatalf("UpdateIssue: %s", r.Error.Message)
+	if r := EditIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, EditIssueOptions{Subject: &subject}); !r.Success {
+		t.Fatalf("EditIssue: %s", r.Error.Message)
 	}
 	if took := time.Since(before); took > create+500*time.Millisecond {
 		t.Errorf("the edit took %v and the create %v, want no wait", took, create)
@@ -95,8 +95,8 @@ func TestPMEdits_waitIsBounded(t *testing.T) {
 	setLatestVersionTime(t, protocol.RefHash(issue.Data.ID), time.Now().Add(10*time.Second))
 	subject := "Edited"
 	before := time.Now()
-	if r := UpdateIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, UpdateIssueOptions{Subject: &subject}); !r.Success {
-		t.Fatalf("UpdateIssue: %s", r.Error.Message)
+	if r := EditIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, EditIssueOptions{Subject: &subject}); !r.Success {
+		t.Fatalf("EditIssue: %s", r.Error.Message)
 	}
 	took := time.Since(before)
 	if took < 1900*time.Millisecond || took > 3500*time.Millisecond {

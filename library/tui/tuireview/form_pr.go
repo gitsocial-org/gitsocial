@@ -344,8 +344,8 @@ func (f *prForm) createPRFromForm() tea.Cmd {
 	}
 }
 
-// updatePRFromForm updates an existing pull request from form data.
-func (f *prForm) updatePRFromForm() tea.Cmd {
+// editPRFromForm updates an existing pull request from form data.
+func (f *prForm) editPRFromForm() tea.Cmd {
 	data := f.data
 	workdir := f.workdir
 	prID := f.prID
@@ -361,7 +361,7 @@ func (f *prForm) updatePRFromForm() tea.Cmd {
 		labels := data.Labels
 
 		draft := data.Draft
-		opts := review.UpdatePROptions{
+		opts := review.EditPROptions{
 			Subject:   &subject,
 			Body:      &body,
 			Reviewers: &reviewers,
@@ -377,7 +377,7 @@ func (f *prForm) updatePRFromForm() tea.Cmd {
 		if head != editHead {
 			opts.Head = &head
 		}
-		result := review.UpdatePR(gitmsg.ReadWorkspace(workdir), prID, opts)
+		result := review.EditPR(gitmsg.ReadWorkspace(workdir), prID, opts)
 		if !result.Success {
 			return prUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -527,7 +527,7 @@ func (v *prEditFormView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	}
 	return v.UpdateForm(msg, func() tea.Cmd {
 		if form, ok := v.CurrentForm().(*prForm); ok {
-			return form.updatePRFromForm()
+			return form.editPRFromForm()
 		}
 		return nil
 	})

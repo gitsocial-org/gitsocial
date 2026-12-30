@@ -109,7 +109,7 @@ func TestViews_renderOfLinksAndFiles(t *testing.T) {
 		t.Fatal("seed: issue")
 	}
 	subject := "Issue with a link (edited)"
-	if res := pm.UpdateIssue(ws, linked.Data.ID, pm.UpdateIssueOptions{Subject: &subject}); !res.Success {
+	if res := pm.EditIssue(ws, linked.Data.ID, pm.EditIssueOptions{Subject: &subject}); !res.Success {
 		t.Fatal("seed: edit")
 	}
 	commit, err := git.CommitFiles(f.Workdir, "refs/heads/theme-file", "theme", map[string][]byte{"theme.css": []byte("body {\n  color: black;\n}\n")})

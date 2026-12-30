@@ -219,7 +219,7 @@ func TestPROperations(t *testing.T) {
 		}
 	})
 
-	t.Run("UpdatePR", func(t *testing.T) {
+	t.Run("EditPR", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		created := CreatePR(gitmsg.ReadWorkspace(dir), "Original PR", "Original body", CreatePROptions{Base: "main", Head: "feature"})
@@ -229,29 +229,29 @@ func TestPROperations(t *testing.T) {
 		newSubject := "Updated PR"
 		newBody := "Updated body"
 		newReviewers := []string{"alice@test.com", "bob@test.com"}
-		res := UpdatePR(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdatePROptions{
+		res := EditPR(gitmsg.ReadWorkspace(dir), created.Data.ID, EditPROptions{
 			Subject:   &newSubject,
 			Body:      &newBody,
 			Reviewers: &newReviewers,
 		})
 		if !res.Success {
-			t.Fatalf("UpdatePR() failed: %s", res.Error.Message)
+			t.Fatalf("EditPR() failed: %s", res.Error.Message)
 		}
 	})
 
-	t.Run("UpdatePR_notFound", func(t *testing.T) {
+	t.Run("EditPR_notFound", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		res := UpdatePR(gitmsg.ReadWorkspace(dir), "#commit:nonexistent00@gitmsg/review", UpdatePROptions{})
+		res := EditPR(gitmsg.ReadWorkspace(dir), "#commit:nonexistent00@gitmsg/review", EditPROptions{})
 		if res.Success {
-			t.Error("UpdatePR() should fail for non-existent PR")
+			t.Error("EditPR() should fail for non-existent PR")
 		}
 		if res.Error.Code != "NOT_FOUND" {
 			t.Errorf("Error.Code = %q, want NOT_FOUND", res.Error.Code)
 		}
 	})
 
-	t.Run("UpdatePR_allFields", func(t *testing.T) {
+	t.Run("EditPR_allFields", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
@@ -267,13 +267,13 @@ func TestPROperations(t *testing.T) {
 		body := "New Body"
 		mergeBase := "aaa111"
 		mergeHead := "bbb222"
-		res := UpdatePR(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdatePROptions{
+		res := EditPR(gitmsg.ReadWorkspace(dir), created.Data.ID, EditPROptions{
 			State: &state, Base: &base, Head: &head, Closes: &closes,
 			Reviewers: &reviewers, Subject: &subject, Body: &body,
 			MergeBase: &mergeBase, MergeHead: &mergeHead,
 		})
 		if !res.Success {
-			t.Fatalf("UpdatePR() failed: %s", res.Error.Message)
+			t.Fatalf("EditPR() failed: %s", res.Error.Message)
 		}
 	})
 
@@ -500,7 +500,7 @@ func TestCommitFailedPaths(t *testing.T) {
 		}
 	})
 
-	t.Run("UpdatePR_commitFailed", func(t *testing.T) {
+	t.Run("EditPR_commitFailed", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
@@ -508,7 +508,7 @@ func TestCommitFailedPaths(t *testing.T) {
 			t.Fatalf("CreatePR failed: %s", created.Error.Message)
 		}
 		os.RemoveAll(filepath.Join(dir, ".git", "objects"))
-		res := UpdatePR(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdatePROptions{})
+		res := EditPR(gitmsg.ReadWorkspace(dir), created.Data.ID, EditPROptions{})
 		if res.Success {
 			t.Error("should fail with corrupted git repo")
 		}
@@ -1052,8 +1052,8 @@ func TestMergePR_feedbackWithOtherBranchBlocks(t *testing.T) {
 	}
 }
 
-// TestUpdatePR_mergedKeepsMergeFields checks that an edit of a merged pull request succeeds and carries its merge record.
-func TestUpdatePR_mergedKeepsMergeFields(t *testing.T) {
+// TestEditPR_mergedKeepsMergeFields checks that an edit of a merged pull request succeeds and carries its merge record.
+func TestEditPR_mergedKeepsMergeFields(t *testing.T) {
 	dir, prID := requireReviewPR(t, nil)
 	if res := CreateFeedback(gitmsg.ReadWorkspace(dir), "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
 		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
@@ -1068,9 +1068,9 @@ func TestUpdatePR_mergedKeepsMergeFields(t *testing.T) {
 		t.Fatalf("GetStateChangeInfo() after the merge: %v", err)
 	}
 	labels := []string{"kind/bug"}
-	edited := UpdatePR(gitmsg.ReadWorkspace(dir), prID, UpdatePROptions{Labels: &labels})
+	edited := EditPR(gitmsg.ReadWorkspace(dir), prID, EditPROptions{Labels: &labels})
 	if !edited.Success {
-		t.Fatalf("UpdatePR() of a merged pull request failed: %s", edited.Error.Message)
+		t.Fatalf("EditPR() of a merged pull request failed: %s", edited.Error.Message)
 	}
 	if edited.Data.State != PRStateMerged || len(edited.Data.Labels) != 1 || edited.Data.Labels[0] != "kind/bug" {
 		t.Errorf("after the edit: state %q, labels %v, want merged with kind/bug", edited.Data.State, edited.Data.Labels)

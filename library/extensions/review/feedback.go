@@ -98,13 +98,13 @@ func feedbackItem(ws gitmsg.Workspace, feedbackRef string) (*ReviewItem, error) 
 	return item, nil
 }
 
-type UpdateFeedbackOptions struct {
+type EditFeedbackOptions struct {
 	Content     *string
 	ReviewState *ReviewState
 }
 
-// UpdateFeedback edits a feedback of the workspace repository using core versioning; a feedback of another repository is INVALID_TARGET, because a copy would count its verdict under the email of the owner.
-func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedbackOptions) Result[Feedback] {
+// EditFeedback edits a feedback of the workspace repository using core versioning; a feedback of another repository is INVALID_TARGET, because a copy would count its verdict under the email of the owner.
+func EditFeedback(ws gitmsg.Workspace, feedbackRef string, opts EditFeedbackOptions) Result[Feedback] {
 	repoURL := ws.RepoURL
 	existing, err := feedbackItem(ws, feedbackRef)
 	if err != nil {

@@ -12,8 +12,8 @@ import (
 // localRefAllowed holds each function that empties the repository of a stored reference by hand, with the reason.
 func localRefAllowed() map[string]string {
 	return map[string]string{
-		"library/extensions/social.LocalItemRef":   "the one function",
-		"library/extensions/review.UpdateFeedback": "the pull request of a feedback edit, whose text differs from LocalItemRef for an empty hash or an empty repository",
+		"library/extensions/social.LocalItemRef": "the one function",
+		"library/extensions/review.EditFeedback": "the pull request of a feedback edit, whose text differs from LocalItemRef for an empty hash or an empty repository",
 	}
 }
 

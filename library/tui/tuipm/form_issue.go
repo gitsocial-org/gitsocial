@@ -417,8 +417,8 @@ func (f *issueForm) createIssueFromForm() tea.Cmd {
 	}
 }
 
-// updateIssueFromForm updates an existing issue from form data.
-func (f *issueForm) updateIssueFromForm() tea.Cmd {
+// editIssueFromForm updates an existing issue from form data.
+func (f *issueForm) editIssueFromForm() tea.Cmd {
 	data := f.data
 	workdir := f.workdir
 	issueID := f.issueID
@@ -437,7 +437,7 @@ func (f *issueForm) updateIssueFromForm() tea.Cmd {
 		blockedBy := stripLocalRefs(data.BlockedBy, repoURL)
 		related := stripLocalRefs(data.Related, repoURL)
 
-		opts := pm.UpdateIssueOptions{
+		opts := pm.EditIssueOptions{
 			Subject:   &data.Subject,
 			Body:      &data.Body,
 			State:     &state,
@@ -450,7 +450,7 @@ func (f *issueForm) updateIssueFromForm() tea.Cmd {
 			Related:   &related,
 		}
 
-		result := pm.UpdateIssue(gitmsg.ReadWorkspace(workdir), issueID, opts)
+		result := pm.EditIssue(gitmsg.ReadWorkspace(workdir), issueID, opts)
 		if !result.Success {
 			return issueUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -629,7 +629,7 @@ func (v *issueEditFormView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	}
 	return v.UpdateForm(msg, func() tea.Cmd {
 		if form, ok := v.CurrentForm().(*issueForm); ok {
-			return form.updateIssueFromForm()
+			return form.editIssueFromForm()
 		}
 		return nil
 	})

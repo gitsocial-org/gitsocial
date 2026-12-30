@@ -35,14 +35,14 @@ func headerOfLatest(t *testing.T, workdir string) *protocol.Message {
 	return msg
 }
 
-// TestUpdateIssue_AdoptsForkIssue asserts the first change to a fork's issue writes one copy carrying adopts and the author's GitMsg-Ref.
-func TestUpdateIssue_AdoptsForkIssue(t *testing.T) {
+// TestEditIssue_AdoptsForkIssue asserts the first change to a fork's issue writes one copy carrying adopts and the author's GitMsg-Ref.
+func TestEditIssue_AdoptsForkIssue(t *testing.T) {
 	workdir := initWorkspace(t)
 	original := forkWithIssue(t, workdir)
 	closed := StateClosed
-	res := UpdateIssue(gitmsg.ReadWorkspace(workdir), original.ID, UpdateIssueOptions{State: &closed})
+	res := EditIssue(gitmsg.ReadWorkspace(workdir), original.ID, EditIssueOptions{State: &closed})
 	if !res.Success {
-		t.Fatalf("UpdateIssue: %s", res.Error.Message)
+		t.Fatalf("EditIssue: %s", res.Error.Message)
 	}
 	if res.Data.Repository != gitmsg.ReadWorkspace(workdir).RepoURL || res.Data.State != StateClosed {
 		t.Errorf("result = %s in %s, want the closed copy in the workspace", res.Data.State, res.Data.Repository)
@@ -66,19 +66,19 @@ func TestUpdateIssue_AdoptsForkIssue(t *testing.T) {
 	}
 }
 
-// TestUpdateIssue_EditsAdoptedCopy asserts a second change, by either ref, edits the copy and writes no second copy.
-func TestUpdateIssue_EditsAdoptedCopy(t *testing.T) {
+// TestEditIssue_EditsAdoptedCopy asserts a second change, by either ref, edits the copy and writes no second copy.
+func TestEditIssue_EditsAdoptedCopy(t *testing.T) {
 	workdir := initWorkspace(t)
 	original := forkWithIssue(t, workdir)
 	closed, open := StateClosed, StateOpen
-	first := UpdateIssue(gitmsg.ReadWorkspace(workdir), original.ID, UpdateIssueOptions{State: &closed})
+	first := EditIssue(gitmsg.ReadWorkspace(workdir), original.ID, EditIssueOptions{State: &closed})
 	if !first.Success {
-		t.Fatalf("UpdateIssue: %s", first.Error.Message)
+		t.Fatalf("EditIssue: %s", first.Error.Message)
 	}
 	for _, ref := range []string{original.ID, first.Data.ID} {
-		res := UpdateIssue(gitmsg.ReadWorkspace(workdir), ref, UpdateIssueOptions{State: &open})
+		res := EditIssue(gitmsg.ReadWorkspace(workdir), ref, EditIssueOptions{State: &open})
 		if !res.Success {
-			t.Fatalf("UpdateIssue(%s): %s", ref, res.Error.Message)
+			t.Fatalf("EditIssue(%s): %s", ref, res.Error.Message)
 		}
 		msg := headerOfLatest(t, workdir)
 		if msg.Header.Fields["adopts"] != "" || protocol.ParseRef(msg.Header.Fields["edits"]).Value != protocol.ParseRef(first.Data.ID).Value {
@@ -96,9 +96,9 @@ func TestGetIssuesWithForks_CollapsesAdopted(t *testing.T) {
 	workdir := initWorkspace(t)
 	original := forkWithIssue(t, workdir)
 	closed := StateClosed
-	copied := UpdateIssue(gitmsg.ReadWorkspace(workdir), original.ID, UpdateIssueOptions{State: &closed})
+	copied := EditIssue(gitmsg.ReadWorkspace(workdir), original.ID, EditIssueOptions{State: &closed})
 	if !copied.Success {
-		t.Fatalf("UpdateIssue: %s", copied.Error.Message)
+		t.Fatalf("EditIssue: %s", copied.Error.Message)
 	}
 	list := GetIssuesWithForks(gitmsg.ReadWorkspace(workdir), nil, "", 0)
 	if !list.Success {
@@ -114,14 +114,14 @@ func TestGetIssuesWithForks_CollapsesAdopted(t *testing.T) {
 	}
 }
 
-// TestUpdateIssue_NonForkStaysProposal asserts a change to an unregistered repository's issue stays a cross-repository edit.
-func TestUpdateIssue_NonForkStaysProposal(t *testing.T) {
+// TestEditIssue_NonForkStaysProposal asserts a change to an unregistered repository's issue stays a cross-repository edit.
+func TestEditIssue_NonForkStaysProposal(t *testing.T) {
 	workdir := initWorkspace(t)
 	other := otherAuthorRepo(t, "Other", "other@test.com")
 	issue := newIssue(t, other, "Elsewhere", CreateIssueOptions{})
 	closed := StateClosed
-	if res := UpdateIssue(gitmsg.ReadWorkspace(workdir), issue.ID, UpdateIssueOptions{State: &closed}); !res.Success {
-		t.Fatalf("UpdateIssue: %s", res.Error.Message)
+	if res := EditIssue(gitmsg.ReadWorkspace(workdir), issue.ID, EditIssueOptions{State: &closed}); !res.Success {
+		t.Fatalf("EditIssue: %s", res.Error.Message)
 	}
 	msg := headerOfLatest(t, workdir)
 	if msg.Header.Fields["adopts"] != "" || msg.Header.Fields["edits"] != issue.ID {
@@ -134,9 +134,9 @@ func TestRetractIssue_adoptedForkOriginalIsRefused(t *testing.T) {
 	workdir := initWorkspace(t)
 	original := forkWithIssue(t, workdir)
 	closed := StateClosed
-	copied := UpdateIssue(gitmsg.ReadWorkspace(workdir), original.ID, UpdateIssueOptions{State: &closed})
+	copied := EditIssue(gitmsg.ReadWorkspace(workdir), original.ID, EditIssueOptions{State: &closed})
 	if !copied.Success {
-		t.Fatalf("UpdateIssue: %s", copied.Error.Message)
+		t.Fatalf("EditIssue: %s", copied.Error.Message)
 	}
 	tip, _ := git.ReadRef(workdir, PMBranch)
 	if res := RetractIssue(gitmsg.ReadWorkspace(workdir), original.ID); res.Success || res.Error.Code != "INVALID_TARGET" {

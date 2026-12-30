@@ -36,8 +36,8 @@ func TestReviewUpdate_writesNoOrigin(t *testing.T) {
 	}
 	for n, label := range []string{"kind/bug", "kind/feature"} {
 		labels := []string{label}
-		if r := UpdatePR(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdatePROptions{Labels: &labels}); !r.Success {
-			t.Fatalf("UpdatePR %d: %s", n+1, r.Error.Message)
+		if r := EditPR(gitmsg.ReadWorkspace(dir), created.Data.ID, EditPROptions{Labels: &labels}); !r.Success {
+			t.Fatalf("EditPR %d: %s", n+1, r.Error.Message)
 		}
 		if got := tipOrigin(t, dir, ReviewBranch); got != nil {
 			t.Errorf("edit %d wrote the origin fields %+v, want none", n+1, got)

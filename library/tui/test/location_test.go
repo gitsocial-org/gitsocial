@@ -87,7 +87,7 @@ func TestViews_secondLocationEqualsAFirst(t *testing.T) {
 	issueB := pm.CreateIssue(ws(), "Second issue of the location test", "Body of B", pm.CreateIssueOptions{})
 	must(issueB.Success, "issue")
 	subject := "Second issue of the location test, edited"
-	must(pm.UpdateIssue(ws(), issueB.Data.ID, pm.UpdateIssueOptions{Subject: &subject}).Success, "issue edit")
+	must(pm.EditIssue(ws(), issueB.Data.ID, pm.EditIssueOptions{Subject: &subject}).Success, "issue edit")
 	milestoneB := pm.CreateMilestone(ws(), "Second milestone of the location test", "", pm.CreateMilestoneOptions{})
 	must(milestoneB.Success, "milestone")
 	sprintB := pm.CreateSprint(ws(), "Second sprint of the location test", "", pm.CreateSprintOptions{State: pm.SprintStatePlanned})

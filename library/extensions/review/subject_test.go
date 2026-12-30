@@ -28,7 +28,7 @@ func TestPRWriters_refuseAnEmptySubject(t *testing.T) {
 			write func() *result.Error
 		}{
 			{"create", func() *result.Error { return CreatePR(ws, blank, "", ends).Error }},
-			{"update", func() *result.Error { return UpdatePR(ws, pr.Data.ID, UpdatePROptions{Subject: &blank}).Error }},
+			{"update", func() *result.Error { return EditPR(ws, pr.Data.ID, EditPROptions{Subject: &blank}).Error }},
 		}
 		for _, w := range writes {
 			before, _ := git.ReadRef(ws.Dir, ReviewBranch)

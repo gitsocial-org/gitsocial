@@ -38,8 +38,8 @@ func TestDetailViews_listCanceledMember(t *testing.T) {
 		t.Fatalf("CreateIssue() failed: %s", issue.Error.Message)
 	}
 	canceled := pm.StateCancelled
-	if updated := pm.UpdateIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, pm.UpdateIssueOptions{State: &canceled}); !updated.Success {
-		t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
+	if updated := pm.EditIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, pm.EditIssueOptions{State: &canceled}); !updated.Success {
+		t.Fatalf("EditIssue() failed: %s", updated.Error.Message)
 	}
 	mv := newMilestoneDetailView(workdir)
 	mv.milestoneID = milestone.Data.ID

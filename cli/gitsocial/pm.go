@@ -475,7 +475,7 @@ func newPMIssueEditCmd() *cobra.Command {
 				PrintError(cmd, "issue subject cannot be empty")
 				return exit(ExitInvalidArgs)
 			}
-			opts := pm.UpdateIssueOptions{}
+			opts := pm.EditIssueOptions{}
 			if cmd.Flags().Changed("subject") {
 				opts.Subject = &subject
 			}
@@ -541,7 +541,7 @@ func newPMIssueEditCmd() *cobra.Command {
 				opts.Related = &r
 			}
 
-			result := pm.UpdateIssue(ws, args[0], opts)
+			result := pm.EditIssue(ws, args[0], opts)
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}
@@ -929,7 +929,7 @@ func newPMMilestoneEditCmd() *cobra.Command {
 				PrintError(cmd, "milestone title cannot be empty")
 				return exit(ExitInvalidArgs)
 			}
-			opts := pm.UpdateMilestoneOptions{}
+			opts := pm.EditMilestoneOptions{}
 			if cmd.Flags().Changed("title") {
 				opts.Subject = &title
 			}
@@ -956,7 +956,7 @@ func newPMMilestoneEditCmd() *cobra.Command {
 				opts.Labels = &l
 			}
 
-			result := pm.UpdateMilestone(ws, args[0], opts)
+			result := pm.EditMilestone(ws, args[0], opts)
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}
@@ -1297,7 +1297,7 @@ func newPMSprintEditCmd() *cobra.Command {
 				PrintError(cmd, "sprint title cannot be empty")
 				return exit(ExitInvalidArgs)
 			}
-			opts := pm.UpdateSprintOptions{}
+			opts := pm.EditSprintOptions{}
 			if cmd.Flags().Changed("title") {
 				opts.Subject = &title
 			}
@@ -1327,7 +1327,7 @@ func newPMSprintEditCmd() *cobra.Command {
 				opts.Labels = &l
 			}
 
-			result := pm.UpdateSprint(ws, args[0], opts)
+			result := pm.EditSprint(ws, args[0], opts)
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}

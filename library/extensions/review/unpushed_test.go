@@ -56,8 +56,8 @@ func TestUnpushed_eachReaderAndWriter(t *testing.T) {
 			return pullRequestMarks(prs...)
 		}},
 		{"CreatePR", func() map[string]bool { return pullRequestMarks(create("Made by the row", nil)) }},
-		{"UpdatePR", func() map[string]bool {
-			return pullRequestMarks(UpdatePR(ws, fresh.ID, UpdatePROptions{Body: &body}).Data)
+		{"EditPR", func() map[string]bool {
+			return pullRequestMarks(EditPR(ws, fresh.ID, EditPROptions{Body: &body}).Data)
 		}},
 		{"UpdatePRTips with no new tip", func() map[string]bool { return pullRequestMarks(UpdatePRTips(ws, fresh.ID).Data) }},
 		{"ConvertToDraft", func() map[string]bool { return pullRequestMarks(ConvertToDraft(ws, fresh.ID).Data) }},
@@ -94,10 +94,10 @@ func TestUnpushed_importWriteReadsNoSet(t *testing.T) {
 	body := "The body of the forge"
 	var edited Result[PullRequest]
 	reads := testutil.UnpushedReads(func() {
-		edited = UpdatePR(ws, created.Data.ID, UpdatePROptions{Body: &body, Imported: true})
+		edited = EditPR(ws, created.Data.ID, EditPROptions{Body: &body, Imported: true})
 	})
 	if !edited.Success {
-		t.Fatalf("UpdatePR: %s", edited.Error.Message)
+		t.Fatalf("EditPR: %s", edited.Error.Message)
 	}
 	if reads != 0 || edited.Data.IsUnpushed {
 		t.Errorf("an edit of the import reads git %d times, with the mark %v, want no read and no mark", reads, edited.Data.IsUnpushed)

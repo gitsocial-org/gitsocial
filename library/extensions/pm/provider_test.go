@@ -58,8 +58,8 @@ func TestGetNotifications_everySource(t *testing.T) {
 	}
 	assigned := newIssue(t, other, "Assigned to me", CreateIssueOptions{Assignees: []string{me}})
 	closed := StateClosed
-	if res := UpdateIssue(gitmsg.ReadWorkspace(other), assigned.ID, UpdateIssueOptions{State: &closed}); !res.Success {
-		t.Fatalf("UpdateIssue() failed: %s", res.Error.Message)
+	if res := EditIssue(gitmsg.ReadWorkspace(other), assigned.ID, EditIssueOptions{State: &closed}); !res.Success {
+		t.Fatalf("EditIssue() failed: %s", res.Error.Message)
 	}
 
 	provider := &pmNotificationProvider{}
@@ -259,8 +259,8 @@ func TestGetNotifications_assignActionAddsNothing(t *testing.T) {
 	other := otherAuthorRepo(t, "Other", "other@test.com")
 	issue := newIssue(t, other, "Assigned later", CreateIssueOptions{})
 	assignees := []string{me}
-	if res := UpdateIssue(gitmsg.ReadWorkspace(other), issue.ID, UpdateIssueOptions{Assignees: &assignees}); !res.Success {
-		t.Fatalf("UpdateIssue() failed: %s", res.Error.Message)
+	if res := EditIssue(gitmsg.ReadWorkspace(other), issue.ID, EditIssueOptions{Assignees: &assignees}); !res.Success {
+		t.Fatalf("EditIssue() failed: %s", res.Error.Message)
 	}
 	actions, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
 		var n int
@@ -297,8 +297,8 @@ func TestNotificationText_fields(t *testing.T) {
 	newIssue(t, other, "Still open", CreateIssueOptions{Assignees: []string{me}})
 	for subject, state := range map[string]State{"Closed for me": StateClosed, "Canceled for me": StateCancelled} {
 		issue := newIssue(t, other, subject, CreateIssueOptions{Assignees: []string{me}})
-		if res := UpdateIssue(gitmsg.ReadWorkspace(other), issue.ID, UpdateIssueOptions{State: &state}); !res.Success {
-			t.Fatalf("UpdateIssue() failed: %s", res.Error.Message)
+		if res := EditIssue(gitmsg.ReadWorkspace(other), issue.ID, EditIssueOptions{State: &state}); !res.Success {
+			t.Fatalf("EditIssue() failed: %s", res.Error.Message)
 		}
 	}
 	notifs, err := (&pmNotificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})

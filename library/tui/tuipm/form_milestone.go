@@ -208,8 +208,8 @@ func (v *milestoneFormView) Title() string {
 	return protocol.TypeGlyph("milestone", "") + "  New Milestone"
 }
 
-// updateMilestoneFromForm updates an existing milestone from form data.
-func (f *milestoneForm) updateMilestoneFromForm() tea.Cmd {
+// editMilestoneFromForm updates an existing milestone from form data.
+func (f *milestoneForm) editMilestoneFromForm() tea.Cmd {
 	data := f.data
 	workdir := f.workdir
 	milestoneID := f.milestoneID
@@ -220,7 +220,7 @@ func (f *milestoneForm) updateMilestoneFromForm() tea.Cmd {
 		}
 		state := pm.State(data.State)
 		labels := data.Labels
-		opts := pm.UpdateMilestoneOptions{
+		opts := pm.EditMilestoneOptions{
 			Subject: &data.Title,
 			Body:    &data.Body,
 			State:   &state,
@@ -230,7 +230,7 @@ func (f *milestoneForm) updateMilestoneFromForm() tea.Cmd {
 			t, _ := time.Parse(time.DateOnly, data.Due)
 			opts.Due = &t
 		}
-		result := pm.UpdateMilestone(gitmsg.ReadWorkspace(workdir), milestoneID, opts)
+		result := pm.EditMilestone(gitmsg.ReadWorkspace(workdir), milestoneID, opts)
 		if !result.Success {
 			return milestoneUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -312,7 +312,7 @@ func (v *milestoneEditFormView) Update(msg tea.Msg, state *tuicore.State) tea.Cm
 	}
 	return v.UpdateForm(msg, func() tea.Cmd {
 		if form, ok := v.CurrentForm().(*milestoneForm); ok {
-			return form.updateMilestoneFromForm()
+			return form.editMilestoneFromForm()
 		}
 		return nil
 	})

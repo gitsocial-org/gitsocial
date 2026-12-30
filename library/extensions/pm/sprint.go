@@ -69,7 +69,7 @@ func GetSprint(ws gitmsg.Workspace, sprintRef string) Result[Sprint] {
 	return result.Ok(markSprints(ws, []Sprint{sprint})[0])
 }
 
-type UpdateSprintOptions struct {
+type EditSprintOptions struct {
 	State   *SprintState
 	Start   *time.Time
 	End     *time.Time
@@ -82,8 +82,8 @@ type UpdateSprintOptions struct {
 	Attribution *protocol.Ref
 }
 
-// UpdateSprint edits an existing sprint using core versioning.
-func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOptions) Result[Sprint] {
+// EditSprint edits an existing sprint using core versioning.
+func EditSprint(ws gitmsg.Workspace, sprintRef string, opts EditSprintOptions) Result[Sprint] {
 	if opts.Subject != nil && strings.TrimSpace(*opts.Subject) == "" {
 		return result.Err[Sprint](result.InvalidArgument, "sprint title cannot be empty")
 	}
@@ -161,19 +161,19 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 // ActivateSprint sets a sprint to active state.
 func ActivateSprint(ws gitmsg.Workspace, sprintRef string) Result[Sprint] {
 	active := SprintStateActive
-	return UpdateSprint(ws, sprintRef, UpdateSprintOptions{State: &active})
+	return EditSprint(ws, sprintRef, EditSprintOptions{State: &active})
 }
 
 // CompleteSprint sets a sprint to completed state.
 func CompleteSprint(ws gitmsg.Workspace, sprintRef string) Result[Sprint] {
 	completed := SprintStateCompleted
-	return UpdateSprint(ws, sprintRef, UpdateSprintOptions{State: &completed})
+	return EditSprint(ws, sprintRef, EditSprintOptions{State: &completed})
 }
 
 // CancelSprint sets a sprint to canceled state.
 func CancelSprint(ws gitmsg.Workspace, sprintRef string) Result[Sprint] {
 	canceled := SprintStateCancelled
-	return UpdateSprint(ws, sprintRef, UpdateSprintOptions{State: &canceled})
+	return EditSprint(ws, sprintRef, EditSprintOptions{State: &canceled})
 }
 
 // RetractSprint marks a sprint of the workspace repository as retracted, and refuses a sprint of another repository with INVALID_TARGET.

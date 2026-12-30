@@ -261,7 +261,7 @@ func (v *boardView) moveIssue(destCol int) tea.Cmd {
 	workdir := v.workdir
 	issueID := issue.ID
 	return func() tea.Msg {
-		res := pm.UpdateIssue(gitmsg.ReadWorkspace(workdir), issueID, opts)
+		res := pm.EditIssue(gitmsg.ReadWorkspace(workdir), issueID, opts)
 		if !res.Success {
 			return columnMoveResultMsg{destCol: destCol, err: fmt.Errorf("%s", res.Error.Text())}
 		}
@@ -289,19 +289,19 @@ func parseColumnFilter(filter string) (field, value string, ok bool) {
 	return field, value, true
 }
 
-// buildColumnMoveOpts derives the UpdateIssueOptions needed to make `issue`
+// buildColumnMoveOpts derives the EditIssueOptions needed to make `issue`
 // match destFilter and stop matching sourceFilter. State-filter columns set
 // State; label-filter columns add the label. The source's matching label is
 // removed when it was label-based, otherwise the issue stays put because
 // resolve.BoardColumn prefers label matches over state matches.
-func buildColumnMoveOpts(issue pm.Issue, sourceFilter, destFilter string) (pm.UpdateIssueOptions, error) {
+func buildColumnMoveOpts(issue pm.Issue, sourceFilter, destFilter string) (pm.EditIssueOptions, error) {
 	destField, destValue, ok := parseColumnFilter(destFilter)
 	if !ok {
-		return pm.UpdateIssueOptions{}, fmt.Errorf("destination column filter must be field:value")
+		return pm.EditIssueOptions{}, fmt.Errorf("destination column filter must be field:value")
 	}
 	sourceField, sourceValue, sourceOK := parseColumnFilter(sourceFilter)
 
-	var opts pm.UpdateIssueOptions
+	var opts pm.EditIssueOptions
 	labelsTouched := false
 	newLabels := issue.Labels
 

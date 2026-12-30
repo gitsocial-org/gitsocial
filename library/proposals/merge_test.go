@@ -138,12 +138,12 @@ func TestAccept_baselineAtTheTimeOfTheProposal(t *testing.T) {
 	ref := mustOK(t, "CreateIssue", pm.CreateIssue(gitmsg.ReadWorkspace(bob), "A", "", pm.CreateIssueOptions{})).ID
 	b, c := "B", "C"
 	tick()
-	mustOK(t, "edit B", pm.UpdateIssue(gitmsg.ReadWorkspace(bob), ref, pm.UpdateIssueOptions{Subject: &b}))
+	mustOK(t, "edit B", pm.EditIssue(gitmsg.ReadWorkspace(bob), ref, pm.EditIssueOptions{Subject: &b}))
 	tick()
 	mustOK(t, "proposal", pm.CloseIssue(gitmsg.ReadWorkspace(alice), ref))
 	proposal := crossRepoProposal(t, ref)
 	tick()
-	mustOK(t, "edit C", pm.UpdateIssue(gitmsg.ReadWorkspace(bob), ref, pm.UpdateIssueOptions{Subject: &c}))
+	mustOK(t, "edit C", pm.EditIssue(gitmsg.ReadWorkspace(bob), ref, pm.EditIssueOptions{Subject: &c}))
 	tick()
 	mustOK(t, "Accept", Accept(gitmsg.ReadWorkspace(bob), proposal))
 	got := mustOK(t, "GetIssue", pm.GetIssue(gitmsg.Workspace{}, ref))
@@ -160,10 +160,10 @@ func TestAccept_versionInTheSecondOfTheProposal(t *testing.T) {
 	b, c := "B", "C"
 	for run := range 3 {
 		ref := mustOK(t, "CreateIssue", pm.CreateIssue(gitmsg.ReadWorkspace(bob), "A", "", pm.CreateIssueOptions{})).ID
-		mustOK(t, "edit B", pm.UpdateIssue(gitmsg.ReadWorkspace(bob), ref, pm.UpdateIssueOptions{Subject: &b}))
+		mustOK(t, "edit B", pm.EditIssue(gitmsg.ReadWorkspace(bob), ref, pm.EditIssueOptions{Subject: &b}))
 		mustOK(t, "proposal", pm.CloseIssue(gitmsg.ReadWorkspace(alice), ref))
 		proposal := crossRepoProposal(t, ref)
-		mustOK(t, "edit C", pm.UpdateIssue(gitmsg.ReadWorkspace(bob), ref, pm.UpdateIssueOptions{Subject: &c}))
+		mustOK(t, "edit C", pm.EditIssue(gitmsg.ReadWorkspace(bob), ref, pm.EditIssueOptions{Subject: &c}))
 		if res := Accept(gitmsg.ReadWorkspace(bob), proposal); !res.Success {
 			t.Errorf("run %d: Accept = %s (%s), want the close applied", run, res.Error.Message, res.Error.Code)
 			continue
@@ -184,13 +184,13 @@ func TestAccept_keepsALaterEditOfTheOwner(t *testing.T) {
 	ref := mustOK(t, "CreateIssue", pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Crash", "", pm.CreateIssueOptions{Labels: []string{"kind/bug"}})).ID
 	first, second := day("2026-02-01"), day("2026-03-01")
 	tick()
-	mustOK(t, "due", pm.UpdateIssue(gitmsg.ReadWorkspace(bob), ref, pm.UpdateIssueOptions{Due: &first}))
+	mustOK(t, "due", pm.EditIssue(gitmsg.ReadWorkspace(bob), ref, pm.EditIssueOptions{Due: &first}))
 	tick()
 	mustOK(t, "proposal", pm.CloseIssue(gitmsg.ReadWorkspace(alice), ref))
 	proposal := crossRepoProposal(t, ref)
 	labels := []string{"kind/feature"}
 	tick()
-	mustOK(t, "later edit", pm.UpdateIssue(gitmsg.ReadWorkspace(bob), ref, pm.UpdateIssueOptions{Due: &second, Labels: &labels}))
+	mustOK(t, "later edit", pm.EditIssue(gitmsg.ReadWorkspace(bob), ref, pm.EditIssueOptions{Due: &second, Labels: &labels}))
 	tick()
 	mustOK(t, "Accept", Accept(gitmsg.ReadWorkspace(bob), proposal))
 	got := mustOK(t, "GetIssue", pm.GetIssue(gitmsg.Workspace{}, ref))
@@ -209,10 +209,10 @@ func TestAccept_conflictOnOneField(t *testing.T) {
 		tick()
 		ref := mustOK(t, "CreateIssue", pm.CreateIssue(gitmsg.ReadWorkspace(bob), "A", "", pm.CreateIssueOptions{})).ID
 		tick()
-		mustOK(t, "proposal", pm.UpdateIssue(gitmsg.ReadWorkspace(alice), ref, pm.UpdateIssueOptions{Subject: &proposed}))
+		mustOK(t, "proposal", pm.EditIssue(gitmsg.ReadWorkspace(alice), ref, pm.EditIssueOptions{Subject: &proposed}))
 		proposal := crossRepoProposal(t, ref)
 		tick()
-		mustOK(t, "owner edit", pm.UpdateIssue(gitmsg.ReadWorkspace(bob), ref, pm.UpdateIssueOptions{Subject: &owner}))
+		mustOK(t, "owner edit", pm.EditIssue(gitmsg.ReadWorkspace(bob), ref, pm.EditIssueOptions{Subject: &owner}))
 		tick()
 		return ref, proposal
 	}
@@ -295,20 +295,20 @@ func TestAccept_eachField(t *testing.T) {
 		return mustOK(t, "GetSingleRelease", release.GetSingleRelease(gitmsg.Workspace{}, ref))
 	}
 	getPR := func(ref string) review.PullRequest { return mustOK(t, "GetPR", review.GetPR(gitmsg.Workspace{}, ref)) }
-	issueEdit := func(opts pm.UpdateIssueOptions) func(gitmsg.Workspace, string) bool {
-		return func(ws gitmsg.Workspace, ref string) bool { return pm.UpdateIssue(ws, ref, opts).Success }
+	issueEdit := func(opts pm.EditIssueOptions) func(gitmsg.Workspace, string) bool {
+		return func(ws gitmsg.Workspace, ref string) bool { return pm.EditIssue(ws, ref, opts).Success }
 	}
-	milestoneEdit := func(opts pm.UpdateMilestoneOptions) func(gitmsg.Workspace, string) bool {
-		return func(ws gitmsg.Workspace, ref string) bool { return pm.UpdateMilestone(ws, ref, opts).Success }
+	milestoneEdit := func(opts pm.EditMilestoneOptions) func(gitmsg.Workspace, string) bool {
+		return func(ws gitmsg.Workspace, ref string) bool { return pm.EditMilestone(ws, ref, opts).Success }
 	}
-	sprintEdit := func(opts pm.UpdateSprintOptions) func(gitmsg.Workspace, string) bool {
-		return func(ws gitmsg.Workspace, ref string) bool { return pm.UpdateSprint(ws, ref, opts).Success }
+	sprintEdit := func(opts pm.EditSprintOptions) func(gitmsg.Workspace, string) bool {
+		return func(ws gitmsg.Workspace, ref string) bool { return pm.EditSprint(ws, ref, opts).Success }
 	}
 	releaseEdit := func(opts release.EditReleaseOptions) func(gitmsg.Workspace, string) bool {
 		return func(ws gitmsg.Workspace, ref string) bool { return release.EditRelease(ws, ref, opts).Success }
 	}
-	prEdit := func(opts review.UpdatePROptions) func(gitmsg.Workspace, string) bool {
-		return func(ws gitmsg.Workspace, ref string) bool { return review.UpdatePR(ws, ref, opts).Success }
+	prEdit := func(opts review.EditPROptions) func(gitmsg.Workspace, string) bool {
+		return func(ws gitmsg.Workspace, ref string) bool { return review.EditPR(ws, ref, opts).Success }
 	}
 	withField := func(ext, name string) func(gitmsg.Workspace, string) bool {
 		return func(_ gitmsg.Workspace, ref string) bool {
@@ -331,45 +331,45 @@ func TestAccept_eachField(t *testing.T) {
 		holds   func(string) bool
 		code    string
 	}{
-		{"issue subject", issue, issueEdit(pm.UpdateIssueOptions{Subject: text("New")}), func(r string) bool { return getIssue(r).Subject == "New" }, ""},
-		{"issue body", issue, issueEdit(pm.UpdateIssueOptions{Body: text("new body")}), func(r string) bool { return getIssue(r).Body == "new body" }, ""},
-		{"issue state", issue, issueEdit(pm.UpdateIssueOptions{State: &closed}), func(r string) bool { return getIssue(r).State == closed }, ""},
-		{"issue assignees", issue, issueEdit(pm.UpdateIssueOptions{Assignees: strs("carol@test.com")}), func(r string) bool { return slices.Equal(getIssue(r).Assignees, []string{"carol@test.com"}) }, ""},
-		{"issue due", issue, issueEdit(pm.UpdateIssueOptions{Due: &due}), func(r string) bool { return dueText(getIssue(r).Due) == "2026-04-01" }, ""},
-		{"issue milestone", issue, issueEdit(pm.UpdateIssueOptions{Milestone: &milestone}), func(r string) bool {
+		{"issue subject", issue, issueEdit(pm.EditIssueOptions{Subject: text("New")}), func(r string) bool { return getIssue(r).Subject == "New" }, ""},
+		{"issue body", issue, issueEdit(pm.EditIssueOptions{Body: text("new body")}), func(r string) bool { return getIssue(r).Body == "new body" }, ""},
+		{"issue state", issue, issueEdit(pm.EditIssueOptions{State: &closed}), func(r string) bool { return getIssue(r).State == closed }, ""},
+		{"issue assignees", issue, issueEdit(pm.EditIssueOptions{Assignees: strs("carol@test.com")}), func(r string) bool { return slices.Equal(getIssue(r).Assignees, []string{"carol@test.com"}) }, ""},
+		{"issue due", issue, issueEdit(pm.EditIssueOptions{Due: &due}), func(r string) bool { return dueText(getIssue(r).Due) == "2026-04-01" }, ""},
+		{"issue milestone", issue, issueEdit(pm.EditIssueOptions{Milestone: &milestone}), func(r string) bool {
 			m := getIssue(r).Milestone
 			return m != nil && m.Hash == hashOf(milestone)
 		}, ""},
-		{"issue sprint", issue, issueEdit(pm.UpdateIssueOptions{Sprint: &sprint}), func(r string) bool {
+		{"issue sprint", issue, issueEdit(pm.EditIssueOptions{Sprint: &sprint}), func(r string) bool {
 			s := getIssue(r).Sprint
 			return s != nil && s.Hash == hashOf(sprint)
 		}, ""},
-		{"issue root", issue, issueEdit(pm.UpdateIssueOptions{Parent: &top}), func(r string) bool {
+		{"issue root", issue, issueEdit(pm.EditIssueOptions{Parent: &top}), func(r string) bool {
 			got := getIssue(r)
 			return got.Root != nil && got.Root.Hash == hashOf(top) && got.Parent == nil
 		}, ""},
-		{"issue parent", issue, issueEdit(pm.UpdateIssueOptions{Parent: &child}), func(r string) bool {
+		{"issue parent", issue, issueEdit(pm.EditIssueOptions{Parent: &child}), func(r string) bool {
 			got := getIssue(r)
 			return got.Parent != nil && got.Parent.Hash == hashOf(child) && got.Root != nil && got.Root.Hash == hashOf(top)
 		}, ""},
-		{"issue blocks", issue, issueEdit(pm.UpdateIssueOptions{Blocks: strs(top)}), func(r string) bool { return slices.Contains(resolvedHashes(getIssue(r).Blocks), hashOf(top)) }, ""},
-		{"issue blocked-by", issue, issueEdit(pm.UpdateIssueOptions{BlockedBy: strs(top)}), func(r string) bool { return slices.Contains(resolvedHashes(getIssue(r).BlockedBy), hashOf(top)) }, ""},
-		{"issue related", issue, issueEdit(pm.UpdateIssueOptions{Related: strs(top)}), func(r string) bool { return slices.Contains(resolvedHashes(getIssue(r).Related), hashOf(top)) }, ""},
-		{"issue labels", issue, issueEdit(pm.UpdateIssueOptions{Labels: &[]string{"kind/bug"}}), func(r string) bool {
+		{"issue blocks", issue, issueEdit(pm.EditIssueOptions{Blocks: strs(top)}), func(r string) bool { return slices.Contains(resolvedHashes(getIssue(r).Blocks), hashOf(top)) }, ""},
+		{"issue blocked-by", issue, issueEdit(pm.EditIssueOptions{BlockedBy: strs(top)}), func(r string) bool { return slices.Contains(resolvedHashes(getIssue(r).BlockedBy), hashOf(top)) }, ""},
+		{"issue related", issue, issueEdit(pm.EditIssueOptions{Related: strs(top)}), func(r string) bool { return slices.Contains(resolvedHashes(getIssue(r).Related), hashOf(top)) }, ""},
+		{"issue labels", issue, issueEdit(pm.EditIssueOptions{Labels: &[]string{"kind/bug"}}), func(r string) bool {
 			l := getIssue(r).Labels
 			return len(l) == 1 && l[0] == "kind/bug"
 		}, ""},
-		{"milestone title", ms, milestoneEdit(pm.UpdateMilestoneOptions{Subject: text("New")}), func(r string) bool { return getMilestone(r).Subject == "New" }, ""},
-		{"milestone body", ms, milestoneEdit(pm.UpdateMilestoneOptions{Body: text("new body")}), func(r string) bool { return getMilestone(r).Body == "new body" }, ""},
-		{"milestone state", ms, milestoneEdit(pm.UpdateMilestoneOptions{State: &closed}), func(r string) bool { return getMilestone(r).State == closed }, ""},
-		{"milestone due", ms, milestoneEdit(pm.UpdateMilestoneOptions{Due: &due}), func(r string) bool { return dueText(getMilestone(r).Due) == "2026-04-01" }, ""},
-		{"milestone labels", ms, milestoneEdit(pm.UpdateMilestoneOptions{Labels: strs("q1")}), func(r string) bool { return slices.Equal(getMilestone(r).Labels, []string{"q1"}) }, ""},
-		{"sprint title", sp, sprintEdit(pm.UpdateSprintOptions{Subject: text("New")}), func(r string) bool { return getSprint(r).Subject == "New" }, ""},
-		{"sprint body", sp, sprintEdit(pm.UpdateSprintOptions{Body: text("new body")}), func(r string) bool { return getSprint(r).Body == "new body" }, ""},
-		{"sprint state", sp, sprintEdit(pm.UpdateSprintOptions{State: &active}), func(r string) bool { return getSprint(r).State == active }, ""},
-		{"sprint start", sp, sprintEdit(pm.UpdateSprintOptions{Start: &start}), func(r string) bool { return getSprint(r).Start.Equal(start) }, ""},
-		{"sprint end", sp, sprintEdit(pm.UpdateSprintOptions{End: &end}), func(r string) bool { return getSprint(r).End.Equal(end) }, ""},
-		{"sprint labels", sp, sprintEdit(pm.UpdateSprintOptions{Labels: strs("team")}), func(r string) bool { return slices.Equal(getSprint(r).Labels, []string{"team"}) }, ""},
+		{"milestone title", ms, milestoneEdit(pm.EditMilestoneOptions{Subject: text("New")}), func(r string) bool { return getMilestone(r).Subject == "New" }, ""},
+		{"milestone body", ms, milestoneEdit(pm.EditMilestoneOptions{Body: text("new body")}), func(r string) bool { return getMilestone(r).Body == "new body" }, ""},
+		{"milestone state", ms, milestoneEdit(pm.EditMilestoneOptions{State: &closed}), func(r string) bool { return getMilestone(r).State == closed }, ""},
+		{"milestone due", ms, milestoneEdit(pm.EditMilestoneOptions{Due: &due}), func(r string) bool { return dueText(getMilestone(r).Due) == "2026-04-01" }, ""},
+		{"milestone labels", ms, milestoneEdit(pm.EditMilestoneOptions{Labels: strs("q1")}), func(r string) bool { return slices.Equal(getMilestone(r).Labels, []string{"q1"}) }, ""},
+		{"sprint title", sp, sprintEdit(pm.EditSprintOptions{Subject: text("New")}), func(r string) bool { return getSprint(r).Subject == "New" }, ""},
+		{"sprint body", sp, sprintEdit(pm.EditSprintOptions{Body: text("new body")}), func(r string) bool { return getSprint(r).Body == "new body" }, ""},
+		{"sprint state", sp, sprintEdit(pm.EditSprintOptions{State: &active}), func(r string) bool { return getSprint(r).State == active }, ""},
+		{"sprint start", sp, sprintEdit(pm.EditSprintOptions{Start: &start}), func(r string) bool { return getSprint(r).Start.Equal(start) }, ""},
+		{"sprint end", sp, sprintEdit(pm.EditSprintOptions{End: &end}), func(r string) bool { return getSprint(r).End.Equal(end) }, ""},
+		{"sprint labels", sp, sprintEdit(pm.EditSprintOptions{Labels: strs("team")}), func(r string) bool { return slices.Equal(getSprint(r).Labels, []string{"team"}) }, ""},
 		{"release subject", rel, releaseEdit(release.EditReleaseOptions{Subject: text("New")}), func(r string) bool { return getRelease(r).Subject == "New" }, ""},
 		{"release body", rel, releaseEdit(release.EditReleaseOptions{Body: text("new body")}), func(r string) bool { return getRelease(r).Body == "new body" }, ""},
 		{"release tag", rel, releaseEdit(release.EditReleaseOptions{Tag: text("v90.0.0")}), func(r string) bool { return getRelease(r).Tag == "v90.0.0" }, ""},
@@ -383,22 +383,22 @@ func TestAccept_eachField(t *testing.T) {
 		{"release signed-by", rel, releaseEdit(release.EditReleaseOptions{SignedBy: text("key1")}), func(r string) bool { return getRelease(r).SignedBy == "key1" }, ""},
 		{"release sbom", rel, releaseEdit(release.EditReleaseOptions{SBOM: text("sbom.json")}), func(r string) bool { return getRelease(r).SBOM == "sbom.json" }, ""},
 		{"release labels", rel, releaseEdit(release.EditReleaseOptions{Labels: strs("lts")}), func(r string) bool { return slices.Equal(getRelease(r).Labels, []string{"lts"}) }, ""},
-		{"pull request subject", pr, prEdit(review.UpdatePROptions{Subject: text("New")}), func(r string) bool { return getPR(r).Subject == "New" }, ""},
-		{"pull request body", pr, prEdit(review.UpdatePROptions{Body: text("new body")}), func(r string) bool { return getPR(r).Body == "new body" }, ""},
-		{"pull request base", pr, prEdit(review.UpdatePROptions{Base: text(string(bobURL) + "#branch:release"), BaseTip: text("")}), func(r string) bool { return getPR(r).Base == "#branch:release" }, ""},
-		{"pull request head", pr, prEdit(review.UpdatePROptions{Head: text(string(bobURL) + "#branch:topic"), HeadTip: text("")}), func(r string) bool { return getPR(r).Head == "#branch:topic" }, ""},
-		{"pull request base-tip", pr, prEdit(review.UpdatePROptions{BaseTip: text("abcdef123456")}), func(r string) bool { return getPR(r).BaseTip == "abcdef123456" }, ""},
-		{"pull request head-tip", pr, prEdit(review.UpdatePROptions{HeadTip: text("123456abcdef")}), func(r string) bool { return getPR(r).HeadTip == "123456abcdef" }, ""},
-		{"pull request depends-on", pr, prEdit(review.UpdatePROptions{DependsOn: strs(other)}), func(r string) bool {
+		{"pull request subject", pr, prEdit(review.EditPROptions{Subject: text("New")}), func(r string) bool { return getPR(r).Subject == "New" }, ""},
+		{"pull request body", pr, prEdit(review.EditPROptions{Body: text("new body")}), func(r string) bool { return getPR(r).Body == "new body" }, ""},
+		{"pull request base", pr, prEdit(review.EditPROptions{Base: text(string(bobURL) + "#branch:release"), BaseTip: text("")}), func(r string) bool { return getPR(r).Base == "#branch:release" }, ""},
+		{"pull request head", pr, prEdit(review.EditPROptions{Head: text(string(bobURL) + "#branch:topic"), HeadTip: text("")}), func(r string) bool { return getPR(r).Head == "#branch:topic" }, ""},
+		{"pull request base-tip", pr, prEdit(review.EditPROptions{BaseTip: text("abcdef123456")}), func(r string) bool { return getPR(r).BaseTip == "abcdef123456" }, ""},
+		{"pull request head-tip", pr, prEdit(review.EditPROptions{HeadTip: text("123456abcdef")}), func(r string) bool { return getPR(r).HeadTip == "123456abcdef" }, ""},
+		{"pull request depends-on", pr, prEdit(review.EditPROptions{DependsOn: strs(other)}), func(r string) bool {
 			return slices.Equal(refHashes(getPR(r).DependsOn, bobURL), []string{hashOf(other)})
 		}, ""},
-		{"pull request closes", pr, prEdit(review.UpdatePROptions{Closes: strs(top)}), func(r string) bool { return slices.Equal(refHashes(getPR(r).Closes, bobURL), []string{hashOf(top)}) }, ""},
-		{"pull request reviewers", pr, prEdit(review.UpdatePROptions{Reviewers: strs("carol@test.com")}), func(r string) bool { return slices.Equal(getPR(r).Reviewers, []string{"carol@test.com"}) }, ""},
-		{"pull request labels", pr, prEdit(review.UpdatePROptions{Labels: strs("ready")}), func(r string) bool { return slices.Equal(getPR(r).Labels, []string{"ready"}) }, ""},
-		{"state", pr, prEdit(review.UpdatePROptions{State: &closedPR}), nil, "UNSUPPORTED_FIELD"},
-		{"draft", pr, prEdit(review.UpdatePROptions{Draft: &yes}), nil, "UNSUPPORTED_FIELD"},
-		{"merge-base", pr, prEdit(review.UpdatePROptions{MergeBase: text("abcdef123456")}), nil, "UNSUPPORTED_FIELD"},
-		{"merge-head", pr, prEdit(review.UpdatePROptions{MergeHead: text("123456abcdef")}), nil, "UNSUPPORTED_FIELD"},
+		{"pull request closes", pr, prEdit(review.EditPROptions{Closes: strs(top)}), func(r string) bool { return slices.Equal(refHashes(getPR(r).Closes, bobURL), []string{hashOf(top)}) }, ""},
+		{"pull request reviewers", pr, prEdit(review.EditPROptions{Reviewers: strs("carol@test.com")}), func(r string) bool { return slices.Equal(getPR(r).Reviewers, []string{"carol@test.com"}) }, ""},
+		{"pull request labels", pr, prEdit(review.EditPROptions{Labels: strs("ready")}), func(r string) bool { return slices.Equal(getPR(r).Labels, []string{"ready"}) }, ""},
+		{"state", pr, prEdit(review.EditPROptions{State: &closedPR}), nil, "UNSUPPORTED_FIELD"},
+		{"draft", pr, prEdit(review.EditPROptions{Draft: &yes}), nil, "UNSUPPORTED_FIELD"},
+		{"merge-base", pr, prEdit(review.EditPROptions{MergeBase: text("abcdef123456")}), nil, "UNSUPPORTED_FIELD"},
+		{"merge-head", pr, prEdit(review.EditPROptions{MergeHead: text("123456abcdef")}), nil, "UNSUPPORTED_FIELD"},
 		{"retracted", issue, func(_ gitmsg.Workspace, ref string) bool {
 			rawProposal(t, alice, "pm", ref, "", map[string]string{"retracted": "true"})
 			return true
@@ -486,14 +486,14 @@ func TestAccept_clearedField(t *testing.T) {
 		Labels: []string{"kind/bug"},
 	})).ID
 	none, noLabels, empty := []string{}, []string{}, ""
-	mustOK(t, "issue proposal", pm.UpdateIssue(proposer(), issue, pm.UpdateIssueOptions{
+	mustOK(t, "issue proposal", pm.EditIssue(proposer(), issue, pm.EditIssueOptions{
 		Assignees: &none, Due: &time.Time{}, Milestone: &empty, Related: &none, Labels: &noLabels,
 	}))
 	accept(issue)
 	if got := mustOK(t, "GetIssue", pm.GetIssue(gitmsg.Workspace{}, issue)); len(got.Assignees)+len(got.Related)+len(got.Labels) != 0 || got.Due != nil || got.Milestone != nil {
 		t.Errorf("issue after the accept = assignees %v due %v milestone %v related %v labels %v, want none", got.Assignees, got.Due, got.Milestone, got.Related, got.Labels)
 	}
-	mustOK(t, "milestone proposal", pm.UpdateMilestone(proposer(), milestone, pm.UpdateMilestoneOptions{Due: &time.Time{}}))
+	mustOK(t, "milestone proposal", pm.EditMilestone(proposer(), milestone, pm.EditMilestoneOptions{Due: &time.Time{}}))
 	accept(milestone)
 	if got := mustOK(t, "GetMilestone", pm.GetMilestone(gitmsg.Workspace{}, milestone)); got.Due != nil {
 		t.Errorf("milestone due after the accept = %v, want none", got.Due)
@@ -509,7 +509,7 @@ func TestAccept_clearedField(t *testing.T) {
 		t.Errorf("release after the accept = %+v, want no artifacts, checksums, signer, sbom, url or labels", got)
 	}
 	pr := mustOK(t, "pull request", review.CreatePR(owner(), "PR", "", review.CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true, Reviewers: []string{"carol@test.com"}, Labels: []string{"ready"}})).ID
-	mustOK(t, "pull request proposal", review.UpdatePR(proposer(), pr, review.UpdatePROptions{Reviewers: &none, Labels: &none}))
+	mustOK(t, "pull request proposal", review.EditPR(proposer(), pr, review.EditPROptions{Reviewers: &none, Labels: &none}))
 	accept(pr)
 	if got := mustOK(t, "GetPR", review.GetPR(gitmsg.Workspace{}, pr)); len(got.Reviewers)+len(got.Labels) != 0 {
 		t.Errorf("pull request after the accept = reviewers %v labels %v, want none", got.Reviewers, got.Labels)
@@ -552,7 +552,7 @@ func TestAccept_inheritedReferences(t *testing.T) {
 	before := mustOK(t, "GetPR", review.GetPR(gitmsg.Workspace{}, pr))
 	title := "New"
 	tick()
-	mustOK(t, "proposal", review.UpdatePR(gitmsg.ReadWorkspace(alice), pr, review.UpdatePROptions{Subject: &title}))
+	mustOK(t, "proposal", review.EditPR(gitmsg.ReadWorkspace(alice), pr, review.EditPROptions{Subject: &title}))
 	accept(pr)
 	got := mustOK(t, "GetPR", review.GetPR(gitmsg.Workspace{}, pr))
 	if got.Subject != "New" || !slices.Equal(got.Closes, before.Closes) || !slices.Equal(got.DependsOn, before.DependsOn) {
@@ -587,7 +587,7 @@ func TestAccept_writesOnlyWhatIsLeft(t *testing.T) {
 	pr := mustOK(t, "pull request", review.CreatePR(gitmsg.ReadWorkspace(bob), "PR", "", review.CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true})).ID
 	closed, title := review.PRStateClosed, "New"
 	tick()
-	mustOK(t, "proposal", review.UpdatePR(gitmsg.ReadWorkspace(alice), pr, review.UpdatePROptions{State: &closed, Subject: &title}))
+	mustOK(t, "proposal", review.EditPR(gitmsg.ReadWorkspace(alice), pr, review.EditPROptions{State: &closed, Subject: &title}))
 	proposal := crossRepoProposal(t, pr)
 	tick()
 	mustOK(t, "ClosePR", review.ClosePR(gitmsg.ReadWorkspace(bob), pr))

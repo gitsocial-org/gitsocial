@@ -12,8 +12,8 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
-// TestUpdateFeedback_keepsTheStoredHint checks that an edit of a feedback carries its pull-request reference with the stored hint, and with no hint for a stored hint out of the grammar of the spec, which protocol.ParseRef does not read.
-func TestUpdateFeedback_keepsTheStoredHint(t *testing.T) {
+// TestEditFeedback_keepsTheStoredHint checks that an edit of a feedback carries its pull-request reference with the stored hint, and with no hint for a stored hint out of the grammar of the spec, which protocol.ParseRef does not read.
+func TestEditFeedback_keepsTheStoredHint(t *testing.T) {
 	for hint, want := range map[string]string{"feature/x": "@feature/x\"", "feature+x": "\""} {
 		dir := initTestRepo(t)
 		pr := CreatePR(gitmsg.ReadWorkspace(dir), "A pull request", "", CreatePROptions{Base: "main", Head: "feature"})
@@ -31,8 +31,8 @@ func TestUpdateFeedback_keepsTheStoredHint(t *testing.T) {
 			t.Fatalf("set the hint: %v", err)
 		}
 		content := "An edited remark"
-		if res := UpdateFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdateFeedbackOptions{Content: &content}); !res.Success {
-			t.Fatalf("UpdateFeedback() failed: %s", res.Error.Message)
+		if res := EditFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID, EditFeedbackOptions{Content: &content}); !res.Success {
+			t.Fatalf("EditFeedback() failed: %s", res.Error.Message)
 		}
 		res, err := git.ExecGit(dir, []string{"log", "-1", "--format=%B", "gitmsg/review"})
 		if err != nil {
@@ -44,8 +44,8 @@ func TestUpdateFeedback_keepsTheStoredHint(t *testing.T) {
 	}
 }
 
-// TestUpdatePR_carriesStoredReferences checks that an edit of a pull request carries its depends-on and closes as the message writes them, with no lookup, also for a target that is not in the cache.
-func TestUpdatePR_carriesStoredReferences(t *testing.T) {
+// TestEditPR_carriesStoredReferences checks that an edit of a pull request carries its depends-on and closes as the message writes them, with no lookup, also for a target that is not in the cache.
+func TestEditPR_carriesStoredReferences(t *testing.T) {
 	dir := initTestRepo(t)
 	pr := CreatePR(gitmsg.ReadWorkspace(dir), "A pull request", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !pr.Success {
@@ -59,8 +59,8 @@ func TestUpdatePR_carriesStoredReferences(t *testing.T) {
 		t.Fatalf("set the references: %v", err)
 	}
 	subject := "A renamed pull request"
-	if res := UpdatePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, UpdatePROptions{Subject: &subject}); !res.Success {
-		t.Fatalf("UpdatePR() failed: %s", res.Error.Message)
+	if res := EditPR(gitmsg.ReadWorkspace(dir), pr.Data.ID, EditPROptions{Subject: &subject}); !res.Success {
+		t.Fatalf("EditPR() failed: %s", res.Error.Message)
 	}
 	res, err := git.ExecGit(dir, []string{"log", "-1", "--format=%B", "gitmsg/review"})
 	if err != nil {

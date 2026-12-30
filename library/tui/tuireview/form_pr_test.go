@@ -65,9 +65,9 @@ func TestPREditForm_adoptingEditKeepsHead(t *testing.T) {
 	}
 	form := newPREditForm(workspace, created.Data, prFormDataMsg{})
 	form.data.Subject = "Fork work, edited"
-	msg, ok := form.updatePRFromForm()().(prUpdatedMsg)
+	msg, ok := form.editPRFromForm()().(prUpdatedMsg)
 	if !ok || msg.Err != nil {
-		t.Fatalf("updatePRFromForm = %+v, want a pull request", msg)
+		t.Fatalf("editPRFromForm = %+v, want a pull request", msg)
 	}
 	if want := forkURL + "#branch:feature"; protocol.RepoID(msg.PR.Head) != want || msg.PR.Repository != gitmsg.ReadWorkspace(workspace).RepoURL {
 		t.Errorf("the copy has head %q in %s, want %q in the workspace", msg.PR.Head, msg.PR.Repository, want)

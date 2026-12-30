@@ -192,10 +192,10 @@ func TestCreateIssueKeepsExplicitRoot(t *testing.T) {
 	}
 }
 
-// TestUpdateIssueRederivesHierarchy covers a move: naming a new parent without
+// TestEditIssueRederivesHierarchy covers a move: naming a new parent without
 // a root must re-derive the root rather than strand the one already on the
 // issue, and clearing the parent must clear the root with it.
-func TestUpdateIssueRederivesHierarchy(t *testing.T) {
+func TestEditIssueRederivesHierarchy(t *testing.T) {
 	setupTestDB(t)
 	workdir := cloneFixture(t)
 
@@ -203,12 +203,12 @@ func TestUpdateIssueRederivesHierarchy(t *testing.T) {
 	topB := newIssue(t, workdir, "Top B", CreateIssueOptions{})
 	child := newIssue(t, workdir, "Child", CreateIssueOptions{Parent: topA.ID})
 
-	// UpdateIssue returns the canonical issue, so the edit's own header is on
+	// EditIssue returns the canonical issue, so the edit's own header is on
 	// the branch tip rather than on the returned ID.
 	moved := topB.ID
-	res := UpdateIssue(gitmsg.ReadWorkspace(workdir), child.ID, UpdateIssueOptions{Parent: &moved})
+	res := EditIssue(gitmsg.ReadWorkspace(workdir), child.ID, EditIssueOptions{Parent: &moved})
 	if !res.Success {
-		t.Fatalf("UpdateIssue(move) failed: %s", res.Error.Message)
+		t.Fatalf("EditIssue(move) failed: %s", res.Error.Message)
 	}
 	header := branchTipHeader(t, workdir)
 	if !strings.Contains(header, "root=\"#commit:"+refHash(t, topB.ID)) {
@@ -219,9 +219,9 @@ func TestUpdateIssueRederivesHierarchy(t *testing.T) {
 	}
 
 	cleared := ""
-	res = UpdateIssue(gitmsg.ReadWorkspace(workdir), res.Data.ID, UpdateIssueOptions{Parent: &cleared})
+	res = EditIssue(gitmsg.ReadWorkspace(workdir), res.Data.ID, EditIssueOptions{Parent: &cleared})
 	if !res.Success {
-		t.Fatalf("UpdateIssue(clear) failed: %s", res.Error.Message)
+		t.Fatalf("EditIssue(clear) failed: %s", res.Error.Message)
 	}
 	header = branchTipHeader(t, workdir)
 	if strings.Contains(header, "root=") || strings.Contains(header, "parent=") {
@@ -275,9 +275,9 @@ func TestRelated_editedSourceOnce(t *testing.T) {
 	source := newIssue(t, workdir, "Source", CreateIssueOptions{Related: []string{target.ID}})
 	labels := []string{"priority/high"}
 	assignees := []string{"alice@test.com"}
-	for _, opts := range []UpdateIssueOptions{{Labels: &labels}, {Assignees: &assignees}} {
-		if res := UpdateIssue(gitmsg.ReadWorkspace(workdir), source.ID, opts); !res.Success {
-			t.Fatalf("UpdateIssue() failed: %s", res.Error.Message)
+	for _, opts := range []EditIssueOptions{{Labels: &labels}, {Assignees: &assignees}} {
+		if res := EditIssue(gitmsg.ReadWorkspace(workdir), source.ID, opts); !res.Success {
+			t.Fatalf("EditIssue() failed: %s", res.Error.Message)
 		}
 	}
 
@@ -298,8 +298,8 @@ func TestGetLinks_editWithoutLinksClearsThem(t *testing.T) {
 		t.Fatalf("GetIssue(gitmsg.Workspace{}, target) before the edit = %+v, want one related issue and one blocker", res.Data)
 	}
 	none := []string{}
-	if res := UpdateIssue(gitmsg.ReadWorkspace(workdir), source.ID, UpdateIssueOptions{Related: &none, Blocks: &none}); !res.Success {
-		t.Fatalf("UpdateIssue() failed: %s", res.Error.Message)
+	if res := EditIssue(gitmsg.ReadWorkspace(workdir), source.ID, EditIssueOptions{Related: &none, Blocks: &none}); !res.Success {
+		t.Fatalf("EditIssue() failed: %s", res.Error.Message)
 	}
 
 	if res := GetIssue(gitmsg.Workspace{}, source.ID); !res.Success || len(res.Data.Related) != 0 || len(res.Data.Blocks) != 0 {
@@ -359,8 +359,8 @@ func TestCloseIssue_retractedByAnotherBranchText(t *testing.T) {
 	}
 }
 
-// TestUpdateIssue_cycleWithAGivenRoot refuses an edit whose parent makes a hierarchy cycle also when it gives the root, with the code of the edit that gives only the parent, and writes nothing.
-func TestUpdateIssue_cycleWithAGivenRoot(t *testing.T) {
+// TestEditIssue_cycleWithAGivenRoot refuses an edit whose parent makes a hierarchy cycle also when it gives the root, with the code of the edit that gives only the parent, and writes nothing.
+func TestEditIssue_cycleWithAGivenRoot(t *testing.T) {
 	workdir := initWorkspace(t)
 	top := CreateIssue(gitmsg.ReadWorkspace(workdir), "Top", "", CreateIssueOptions{})
 	if !top.Success {
@@ -372,21 +372,21 @@ func TestUpdateIssue_cycleWithAGivenRoot(t *testing.T) {
 	}
 	branch := PMBranch
 	tip, _ := git.ReadRef(workdir, branch)
-	parentOnly := UpdateIssue(gitmsg.ReadWorkspace(workdir), top.Data.ID, UpdateIssueOptions{Parent: &child.Data.ID})
+	parentOnly := EditIssue(gitmsg.ReadWorkspace(workdir), top.Data.ID, EditIssueOptions{Parent: &child.Data.ID})
 	if parentOnly.Success {
-		t.Fatalf("UpdateIssue with a parent that makes a cycle succeeded")
+		t.Fatalf("EditIssue with a parent that makes a cycle succeeded")
 	}
-	withRoot := UpdateIssue(gitmsg.ReadWorkspace(workdir), top.Data.ID, UpdateIssueOptions{Parent: &child.Data.ID, Root: &child.Data.ID})
+	withRoot := EditIssue(gitmsg.ReadWorkspace(workdir), top.Data.ID, EditIssueOptions{Parent: &child.Data.ID, Root: &child.Data.ID})
 	if withRoot.Success || withRoot.Error.Code != parentOnly.Error.Code {
-		t.Errorf("UpdateIssue with a parent and a root that make a cycle = %+v, want %s", withRoot, parentOnly.Error.Code)
+		t.Errorf("EditIssue with a parent and a root that make a cycle = %+v, want %s", withRoot, parentOnly.Error.Code)
 	}
 	if now, _ := git.ReadRef(workdir, branch); now != tip {
 		t.Error("a refused edit wrote a commit")
 	}
 }
 
-// TestUpdateIssue_cycleWithARootAlone refuses an edit that gives only a root that makes a hierarchy cycle or names the issue itself, with INVALID_PARENT, and writes nothing.
-func TestUpdateIssue_cycleWithARootAlone(t *testing.T) {
+// TestEditIssue_cycleWithARootAlone refuses an edit that gives only a root that makes a hierarchy cycle or names the issue itself, with INVALID_PARENT, and writes nothing.
+func TestEditIssue_cycleWithARootAlone(t *testing.T) {
 	workdir := initWorkspace(t)
 	top := CreateIssue(gitmsg.ReadWorkspace(workdir), "Top", "", CreateIssueOptions{})
 	if !top.Success {
@@ -399,8 +399,8 @@ func TestUpdateIssue_cycleWithARootAlone(t *testing.T) {
 	branch := PMBranch
 	tip, _ := git.ReadRef(workdir, branch)
 	for _, root := range []string{child.Data.ID, top.Data.ID} {
-		if r := UpdateIssue(gitmsg.ReadWorkspace(workdir), top.Data.ID, UpdateIssueOptions{Root: &root}); r.Success || r.Error.Code != "INVALID_PARENT" {
-			t.Errorf("UpdateIssue of the top issue with the root %s = %+v, want INVALID_PARENT", root, r)
+		if r := EditIssue(gitmsg.ReadWorkspace(workdir), top.Data.ID, EditIssueOptions{Root: &root}); r.Success || r.Error.Code != "INVALID_PARENT" {
+			t.Errorf("EditIssue of the top issue with the root %s = %+v, want INVALID_PARENT", root, r)
 		}
 	}
 	if now, _ := git.ReadRef(workdir, branch); now != tip {

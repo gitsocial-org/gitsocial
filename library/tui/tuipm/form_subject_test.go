@@ -31,7 +31,7 @@ func TestPMForms_spaceSubjectGetsTheLibraryRefusal(t *testing.T) {
 		{"edit issue", "issue subject cannot be empty", func() error {
 			f := newIssueEditForm(workdir, issue.Data)
 			f.data.Subject = " "
-			return f.updateIssueFromForm()().(issueUpdatedMsg).Err
+			return f.editIssueFromForm()().(issueUpdatedMsg).Err
 		}},
 		{"create milestone", "milestone title cannot be empty", func() error {
 			f := newMilestoneForm(workdir)
@@ -41,7 +41,7 @@ func TestPMForms_spaceSubjectGetsTheLibraryRefusal(t *testing.T) {
 		{"edit milestone", "milestone title cannot be empty", func() error {
 			f := newMilestoneEditForm(workdir, milestone.Data)
 			f.data.Title = "  "
-			return f.updateMilestoneFromForm()().(milestoneUpdatedMsg).Err
+			return f.editMilestoneFromForm()().(milestoneUpdatedMsg).Err
 		}},
 		{"create sprint", "sprint title cannot be empty", func() error {
 			f := newSprintForm(workdir)
@@ -51,7 +51,7 @@ func TestPMForms_spaceSubjectGetsTheLibraryRefusal(t *testing.T) {
 		{"edit sprint", "sprint title cannot be empty", func() error {
 			f := newSprintEditForm(workdir, sprint.Data)
 			f.data.Title = " "
-			return f.updateSprintFromForm()().(sprintUpdatedMsg).Err
+			return f.editSprintFromForm()().(sprintUpdatedMsg).Err
 		}},
 	}
 	for _, w := range writes {

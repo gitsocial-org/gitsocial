@@ -436,7 +436,7 @@ func newReviewPREditCmd() *cobra.Command {
 				return exit(ExitInvalidArgs)
 			}
 			ws := cfg.Workspace
-			opts := review.UpdatePROptions{}
+			opts := review.EditPROptions{}
 			if cmd.Flags().Changed("title") {
 				opts.Subject = &title
 			}
@@ -466,7 +466,7 @@ func newReviewPREditCmd() *cobra.Command {
 				opts.Labels = &l
 			}
 
-			result := review.UpdatePR(ws, args[0], opts)
+			result := review.EditPR(ws, args[0], opts)
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}
@@ -1066,7 +1066,7 @@ keeps its value, and the pull request and the code location stay.`,
 			if _, err := editStateFlag(cmd, state, string(review.ReviewStateApproved), string(review.ReviewStateChangesRequested)); err != nil {
 				return err
 			}
-			opts := review.UpdateFeedbackOptions{}
+			opts := review.EditFeedbackOptions{}
 			if cmd.Flags().Changed("message") {
 				if message == "-" {
 					var err error
@@ -1092,7 +1092,7 @@ keeps its value, and the pull request and the code location stay.`,
 
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			result := review.UpdateFeedback(ws, args[0], opts)
+			result := review.EditFeedback(ws, args[0], opts)
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}

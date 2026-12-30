@@ -220,8 +220,8 @@ func TestRetractFeedback_authorOnly(t *testing.T) {
 	}
 }
 
-// TestUpdateFeedback_authorOnly checks that UpdateFeedback refuses a feedback of a registered fork with INVALID_TARGET and writes no commit, and edits the own feedback.
-func TestUpdateFeedback_authorOnly(t *testing.T) {
+// TestEditFeedback_authorOnly checks that EditFeedback refuses a feedback of a registered fork with INVALID_TARGET and writes no commit, and edits the own feedback.
+func TestEditFeedback_authorOnly(t *testing.T) {
 	setupTestDB(t)
 	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
@@ -238,15 +238,15 @@ func TestUpdateFeedback_authorOnly(t *testing.T) {
 	}
 	text := "New text"
 	tip, _ := git.ReadRef(alice, ReviewBranch)
-	res := UpdateFeedback(gitmsg.ReadWorkspace(alice), bobs.Data.ID, UpdateFeedbackOptions{Content: &text})
+	res := EditFeedback(gitmsg.ReadWorkspace(alice), bobs.Data.ID, EditFeedbackOptions{Content: &text})
 	if res.Success || res.Error.Code != "INVALID_TARGET" || res.Error.Message != "cannot edit a feedback owned by another repository" {
-		t.Errorf("UpdateFeedback of a fork feedback = success %v, error %+v, want INVALID_TARGET", res.Success, res.Error)
+		t.Errorf("EditFeedback of a fork feedback = success %v, error %+v, want INVALID_TARGET", res.Success, res.Error)
 	}
 	if now, _ := git.ReadRef(alice, ReviewBranch); now != tip {
 		t.Errorf("a refused edit wrote a commit on %s", ReviewBranch)
 	}
-	if res := UpdateFeedback(gitmsg.ReadWorkspace(alice), own.Data.ID, UpdateFeedbackOptions{Content: &text}); !res.Success || strings.TrimSpace(res.Data.Content) != text {
-		t.Errorf("UpdateFeedback of the own feedback = %+v, want the new text", res)
+	if res := EditFeedback(gitmsg.ReadWorkspace(alice), own.Data.ID, EditFeedbackOptions{Content: &text}); !res.Success || strings.TrimSpace(res.Data.Content) != text {
+		t.Errorf("EditFeedback of the own feedback = %+v, want the new text", res)
 	}
 }
 

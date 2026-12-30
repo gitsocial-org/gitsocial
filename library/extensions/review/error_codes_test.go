@@ -105,9 +105,9 @@ func TestMergePR_incompleteMergeRecord(t *testing.T) {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
 		merged := PRStateMerged
-		res := UpdatePR(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdatePROptions{State: &merged})
+		res := EditPR(gitmsg.ReadWorkspace(dir), created.Data.ID, EditPROptions{State: &merged})
 		if res.Success || res.Error.Code != "MERGE_INCOMPLETE" {
-			t.Errorf("UpdatePR() to merged without merge-base = %+v, want MERGE_INCOMPLETE", res)
+			t.Errorf("EditPR() to merged without merge-base = %+v, want MERGE_INCOMPLETE", res)
 		}
 	})
 }
@@ -467,8 +467,8 @@ func TestPRWriters_refuseFeedback(t *testing.T) {
 		name  string
 		write func() (bool, string)
 	}{
-		{"UpdatePR", func() (bool, string) {
-			r := UpdatePR(gitmsg.ReadWorkspace(dir), fb.Data.ID, UpdatePROptions{Subject: &title})
+		{"EditPR", func() (bool, string) {
+			r := EditPR(gitmsg.ReadWorkspace(dir), fb.Data.ID, EditPROptions{Subject: &title})
 			return r.Success, errCode(r.Error)
 		}},
 		{"MergePR", func() (bool, string) {
@@ -525,8 +525,8 @@ func TestFeedbackWriters_refusePullRequest(t *testing.T) {
 	}
 	tip, _ := git.ReadRef(dir, ReviewBranch)
 	text := "Not a feedback"
-	if r := UpdateFeedback(gitmsg.ReadWorkspace(dir), pr.Data.ID, UpdateFeedbackOptions{Content: &text}); r.Success || errCode(r.Error) != "NOT_FOUND" {
-		t.Errorf("UpdateFeedback(pull request) = success %v, code %q, want NOT_FOUND", r.Success, errCode(r.Error))
+	if r := EditFeedback(gitmsg.ReadWorkspace(dir), pr.Data.ID, EditFeedbackOptions{Content: &text}); r.Success || errCode(r.Error) != "NOT_FOUND" {
+		t.Errorf("EditFeedback(pull request) = success %v, code %q, want NOT_FOUND", r.Success, errCode(r.Error))
 	}
 	if r := RetractFeedback(gitmsg.ReadWorkspace(dir), pr.Data.ID); r.Success || errCode(r.Error) != "NOT_FOUND" {
 		t.Errorf("RetractFeedback(pull request) = success %v, code %q, want NOT_FOUND", r.Success, errCode(r.Error))
@@ -555,8 +555,8 @@ func TestCreatePR_needsBaseAndHead(t *testing.T) {
 	}
 	older := writeRawPR(t, dir, "Older data", CreatePROptions{})
 	subject := "Older data, edited"
-	if r := UpdatePR(gitmsg.ReadWorkspace(dir), older, UpdatePROptions{Subject: &subject}); !r.Success {
-		t.Errorf("UpdatePR of a pull request with no base or head = %+v, want the edit", r.Error)
+	if r := EditPR(gitmsg.ReadWorkspace(dir), older, EditPROptions{Subject: &subject}); !r.Success {
+		t.Errorf("EditPR of a pull request with no base or head = %+v, want the edit", r.Error)
 	}
 	if r := ClosePR(gitmsg.ReadWorkspace(dir), older); !r.Success {
 		t.Errorf("ClosePR of a pull request with no base or head = %+v, want the close", r.Error)
@@ -576,7 +576,7 @@ func TestPRWriters_refuseALineBreakInABranch(t *testing.T) {
 	for _, bad := range []string{"main\nx", "ma\tin", "ma in", "https://example.com/o/r#branch:ma\nin", "issue#12", "#branch:", "https://example.com/o/r#branch:issue#12"} {
 		for _, field := range []string{"base", "head"} {
 			opts := CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true}
-			update := UpdatePROptions{}
+			update := EditPROptions{}
 			if field == "base" {
 				opts.Base, update.Base = bad, &bad
 			} else {
@@ -585,15 +585,15 @@ func TestPRWriters_refuseALineBreakInABranch(t *testing.T) {
 			if r := CreatePR(gitmsg.ReadWorkspace(dir), "Bad branch", "", opts); r.Success || r.Error.Code != "INVALID_ARGUMENT" || !strings.Contains(r.Error.Message, "field "+field) {
 				t.Errorf("CreatePR with %s %q = %+v, want INVALID_ARGUMENT that names %s", field, bad, r, field)
 			}
-			if r := UpdatePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, update); r.Success || r.Error.Code != "INVALID_ARGUMENT" || !strings.Contains(r.Error.Message, "field "+field) {
-				t.Errorf("UpdatePR with %s %q = %+v, want INVALID_ARGUMENT that names %s", field, bad, r, field)
+			if r := EditPR(gitmsg.ReadWorkspace(dir), pr.Data.ID, update); r.Success || r.Error.Code != "INVALID_ARGUMENT" || !strings.Contains(r.Error.Message, "field "+field) {
+				t.Errorf("EditPR with %s %q = %+v, want INVALID_ARGUMENT that names %s", field, bad, r, field)
 			}
 		}
 	}
 	badBase, badHead := "issue#12", "ma in"
 	for range 5 {
-		if r := UpdatePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, UpdatePROptions{Base: &badBase, Head: &badHead}); r.Success || !strings.Contains(r.Error.Message, "field base") {
-			t.Fatalf("UpdatePR with a wrong base and head = %+v, want the error of base", r)
+		if r := EditPR(gitmsg.ReadWorkspace(dir), pr.Data.ID, EditPROptions{Base: &badBase, Head: &badHead}); r.Success || !strings.Contains(r.Error.Message, "field base") {
+			t.Fatalf("EditPR with a wrong base and head = %+v, want the error of base", r)
 		}
 	}
 	if after, _ := git.ReadRef(dir, branch); after != tip {
@@ -631,7 +631,7 @@ func TestPRWriters_refuseReferenceOfAnotherType(t *testing.T) {
 	}{{"closes", []string{milestone.Data.ID, pr.Data.ID}}, {"depends-on", []string{issue.Data.ID, milestone.Data.ID}}} {
 		for _, id := range tc.ids {
 			for _, ref := range []string{id, protocol.RefHash(id)} {
-				create, edit := CreatePROptions{Base: "main", Head: "feature"}, UpdatePROptions{}
+				create, edit := CreatePROptions{Base: "main", Head: "feature"}, EditPROptions{}
 				if tc.field == "closes" {
 					create.Closes, edit.Closes = []string{ref}, &[]string{ref}
 				} else {
@@ -640,8 +640,8 @@ func TestPRWriters_refuseReferenceOfAnotherType(t *testing.T) {
 				if r := CreatePR(gitmsg.ReadWorkspace(dir), "Another", "", create); r.Success || r.Error.Code != "NOT_FOUND" || !strings.Contains(r.Error.Message, tc.field) {
 					t.Errorf("CreatePR with %s %s = %+v, want NOT_FOUND that names the field", tc.field, ref, r)
 				}
-				if r := UpdatePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, edit); r.Success || r.Error.Code != "NOT_FOUND" {
-					t.Errorf("UpdatePR with %s %s = %+v, want NOT_FOUND", tc.field, ref, r)
+				if r := EditPR(gitmsg.ReadWorkspace(dir), pr.Data.ID, edit); r.Success || r.Error.Code != "NOT_FOUND" {
+					t.Errorf("EditPR with %s %s = %+v, want NOT_FOUND", tc.field, ref, r)
 				}
 			}
 		}
@@ -651,8 +651,8 @@ func TestPRWriters_refuseReferenceOfAnotherType(t *testing.T) {
 	}
 }
 
-// TestUpdatePR_carriesAStoredReferenceOfAnotherType carries a stored closes that names a milestone and a stored depends-on that names an issue, from older data, when an edit gives them again, as the TUI form does; a new one of another type is still refused.
-func TestUpdatePR_carriesAStoredReferenceOfAnotherType(t *testing.T) {
+// TestEditPR_carriesAStoredReferenceOfAnotherType carries a stored closes that names a milestone and a stored depends-on that names an issue, from older data, when an edit gives them again, as the TUI form does; a new one of another type is still refused.
+func TestEditPR_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 	ws := gitmsg.ReadWorkspace(dir)
@@ -674,8 +674,8 @@ func TestUpdatePR_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 	subject := "Renamed"
 	given := []string{milestone.Data.ID}
 	givenDeps := []string{issue.Data.ID}
-	if r := UpdatePR(gitmsg.ReadWorkspace(dir), hash, UpdatePROptions{Subject: &subject, Closes: &given, DependsOn: &givenDeps}); !r.Success {
-		t.Fatalf("UpdatePR that gives the stored closes and depends-on again = %+v, want the edit", r.Error)
+	if r := EditPR(gitmsg.ReadWorkspace(dir), hash, EditPROptions{Subject: &subject, Closes: &given, DependsOn: &givenDeps}); !r.Success {
+		t.Fatalf("EditPR that gives the stored closes and depends-on again = %+v, want the edit", r.Error)
 	}
 	out, _ := git.ExecGit(dir, []string{"log", "-1", "--format=%B", branch})
 	if !strings.Contains(out.Stdout, `closes="`+closes+`"`) || !strings.Contains(out.Stdout, `depends-on="`+dependsOn+`"`) {
@@ -683,8 +683,8 @@ func TestUpdatePR_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 	}
 	other := pm.CreateMilestone(gitmsg.ReadWorkspace(dir), "Another milestone", "", pm.CreateMilestoneOptions{AllowDuplicate: true})
 	changed := []string{other.Data.ID}
-	if r := UpdatePR(gitmsg.ReadWorkspace(dir), hash, UpdatePROptions{Closes: &changed}); r.Success || r.Error.Code != "NOT_FOUND" {
-		t.Errorf("UpdatePR with a new closes that names a milestone = %+v, want NOT_FOUND", r)
+	if r := EditPR(gitmsg.ReadWorkspace(dir), hash, EditPROptions{Closes: &changed}); r.Success || r.Error.Code != "NOT_FOUND" {
+		t.Errorf("EditPR with a new closes that names a milestone = %+v, want NOT_FOUND", r)
 	}
 }
 
@@ -706,14 +706,14 @@ func TestWriters_refuseAQuoteInAValue(t *testing.T) {
 		"CreatePR": func() *result.Error {
 			return CreatePR(gitmsg.ReadWorkspace(dir), "Another", "", CreatePROptions{Base: "main", Head: "feature", Labels: labels}).Error
 		},
-		"UpdatePR": func() *result.Error {
-			return UpdatePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, UpdatePROptions{Labels: &labels}).Error
+		"EditPR": func() *result.Error {
+			return EditPR(gitmsg.ReadWorkspace(dir), pr.Data.ID, EditPROptions{Labels: &labels}).Error
 		},
 		"CreateFeedback": func() *result.Error {
 			return CreateFeedback(gitmsg.ReadWorkspace(dir), "Fix", CreateFeedbackOptions{PullRequest: pr.Data.ID, Commit: "abc123456789", File: `a"b.go`, NewLine: 1}).Error
 		},
-		"UpdateFeedback": func() *result.Error {
-			return UpdateFeedback(gitmsg.ReadWorkspace(dir), fb.Data.ID, UpdateFeedbackOptions{ReviewState: &state}).Error
+		"EditFeedback": func() *result.Error {
+			return EditFeedback(gitmsg.ReadWorkspace(dir), fb.Data.ID, EditFeedbackOptions{ReviewState: &state}).Error
 		},
 	}
 	branch := ReviewBranch
@@ -746,14 +746,14 @@ func TestWriters_refuseAHeaderLine(t *testing.T) {
 		"CreatePR": func() *result.Error {
 			return CreatePR(gitmsg.ReadWorkspace(dir), "Another", body, CreatePROptions{Base: "main", Head: "feature"}).Error
 		},
-		"UpdatePR": func() *result.Error {
-			return UpdatePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, UpdatePROptions{Body: &body}).Error
+		"EditPR": func() *result.Error {
+			return EditPR(gitmsg.ReadWorkspace(dir), pr.Data.ID, EditPROptions{Body: &body}).Error
 		},
 		"CreateFeedback": func() *result.Error {
 			return CreateFeedback(gitmsg.ReadWorkspace(dir), body, CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateApproved}).Error
 		},
-		"UpdateFeedback": func() *result.Error {
-			return UpdateFeedback(gitmsg.ReadWorkspace(dir), fb.Data.ID, UpdateFeedbackOptions{Content: &body}).Error
+		"EditFeedback": func() *result.Error {
+			return EditFeedback(gitmsg.ReadWorkspace(dir), fb.Data.ID, EditFeedbackOptions{Content: &body}).Error
 		},
 	}
 	tip, _ := git.ReadRef(dir, ReviewBranch)
@@ -785,13 +785,13 @@ func TestWriters_refuseAnItemThatLeftItsBranch(t *testing.T) {
 	testutil.MarkStale(t, fb.Data.ID)
 	subject, content := "New", "Edited"
 	writers := map[string]func() *result.Error{
-		"UpdatePR":       func() *result.Error { return UpdatePR(ws, pr.Data.ID, UpdatePROptions{Subject: &subject}).Error },
+		"EditPR":         func() *result.Error { return EditPR(ws, pr.Data.ID, EditPROptions{Subject: &subject}).Error },
 		"ClosePR":        func() *result.Error { return ClosePR(ws, pr.Data.ID).Error },
 		"ConvertToDraft": func() *result.Error { return ConvertToDraft(ws, pr.Data.ID).Error },
 		"MergePR":        func() *result.Error { return MergePR(ws, pr.Data.ID, MergeStrategyFF).Error },
 		"SyncPRBranch":   func() *result.Error { return SyncPRBranch(ws, pr.Data.ID, "merge").Error },
-		"UpdateFeedback": func() *result.Error {
-			return UpdateFeedback(ws, fb.Data.ID, UpdateFeedbackOptions{Content: &content}).Error
+		"EditFeedback": func() *result.Error {
+			return EditFeedback(ws, fb.Data.ID, EditFeedbackOptions{Content: &content}).Error
 		},
 	}
 	tip, _ := git.ReadRef(dir, ReviewBranch)

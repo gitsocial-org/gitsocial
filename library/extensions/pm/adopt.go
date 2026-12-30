@@ -27,7 +27,7 @@ func AdoptIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 	if !gitmsg.IsWorkspaceOrFork(ws, existing.RepoURL) {
 		return result.Err[Issue]("NOT_A_FORK", "only a registered fork's issue can be adopted: add the fork with gitsocial fork add")
 	}
-	return UpdateIssue(ws, issueRef, UpdateIssueOptions{})
+	return EditIssue(ws, issueRef, EditIssueOptions{})
 }
 
 // adoptedCopies returns the workspace's issues that adopt another repository's issue.

@@ -51,8 +51,8 @@ func TestCreateMilestone_duplicate(t *testing.T) {
 	}
 }
 
-// TestUpdateIssue_linksFailed asserts LINKS_FAILED when the issue's declared links cannot be read.
-func TestUpdateIssue_linksFailed(t *testing.T) {
+// TestEditIssue_linksFailed asserts LINKS_FAILED when the issue's declared links cannot be read.
+func TestEditIssue_linksFailed(t *testing.T) {
 	workdir := initWorkspace(t)
 
 	blocked := CreateIssue(gitmsg.ReadWorkspace(workdir), "Ship the parser", "", CreateIssueOptions{})
@@ -73,9 +73,9 @@ func TestUpdateIssue_linksFailed(t *testing.T) {
 	}
 
 	subject := "Crash on empty config"
-	res := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{Subject: &subject})
+	res := EditIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, EditIssueOptions{Subject: &subject})
 	if res.Success || res.Error.Code != "LINKS_FAILED" {
-		t.Errorf("UpdateIssue() without the link table = %+v, want LINKS_FAILED", res)
+		t.Errorf("EditIssue() without the link table = %+v, want LINKS_FAILED", res)
 	}
 }
 
@@ -97,8 +97,8 @@ func TestPMWriters_refuseAnotherType(t *testing.T) {
 		return err.Code
 	}
 	issueWriters := map[string]func(string) string{
-		"UpdateIssue": func(ref string) string {
-			r := UpdateIssue(ws, ref, UpdateIssueOptions{Subject: &title})
+		"EditIssue": func(ref string) string {
+			r := EditIssue(ws, ref, EditIssueOptions{Subject: &title})
 			return codeOf(r.Success, r.Error)
 		},
 		"CloseIssue":   func(ref string) string { r := CloseIssue(ws, ref); return codeOf(r.Success, r.Error) },
@@ -107,8 +107,8 @@ func TestPMWriters_refuseAnotherType(t *testing.T) {
 		"AdoptIssue":   func(ref string) string { r := AdoptIssue(ws, ref); return codeOf(r.Success, r.Error) },
 	}
 	milestoneWriters := map[string]func(string) string{
-		"UpdateMilestone": func(ref string) string {
-			r := UpdateMilestone(ws, ref, UpdateMilestoneOptions{Subject: &title})
+		"EditMilestone": func(ref string) string {
+			r := EditMilestone(ws, ref, EditMilestoneOptions{Subject: &title})
 			return codeOf(r.Success, r.Error)
 		},
 		"CloseMilestone":   func(ref string) string { r := CloseMilestone(ws, ref); return codeOf(r.Success, r.Error) },
@@ -117,8 +117,8 @@ func TestPMWriters_refuseAnotherType(t *testing.T) {
 		"RetractMilestone": func(ref string) string { r := RetractMilestone(ws, ref); return codeOf(r.Success, r.Error) },
 	}
 	sprintWriters := map[string]func(string) string{
-		"UpdateSprint": func(ref string) string {
-			r := UpdateSprint(ws, ref, UpdateSprintOptions{Subject: &title})
+		"EditSprint": func(ref string) string {
+			r := EditSprint(ws, ref, EditSprintOptions{Subject: &title})
 			return codeOf(r.Success, r.Error)
 		},
 		"ActivateSprint": func(ref string) string { r := ActivateSprint(ws, ref); return codeOf(r.Success, r.Error) },
@@ -185,9 +185,9 @@ func TestPMWriters_refuseReferenceOfAnotherType(t *testing.T) {
 				if r := CreateIssue(gitmsg.ReadWorkspace(workdir), "A child", "", opts); r.Success || r.Error.Code != want || !strings.Contains(r.Error.Message, field) {
 					t.Errorf("CreateIssue with %s %s = %+v, want %s that names the field", field, ref, r, want)
 				}
-				edit := UpdateIssueOptions{Milestone: nonEmpty(opts.Milestone), Sprint: nonEmpty(opts.Sprint), Parent: nonEmpty(opts.Parent), Root: nonEmpty(opts.Root), Blocks: nonEmptyList(opts.Blocks), BlockedBy: nonEmptyList(opts.BlockedBy), Related: nonEmptyList(opts.Related)}
-				if r := UpdateIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, edit); r.Success || r.Error.Code != want {
-					t.Errorf("UpdateIssue with %s %s = %+v, want %s", field, ref, r, want)
+				edit := EditIssueOptions{Milestone: nonEmpty(opts.Milestone), Sprint: nonEmpty(opts.Sprint), Parent: nonEmpty(opts.Parent), Root: nonEmpty(opts.Root), Blocks: nonEmptyList(opts.Blocks), BlockedBy: nonEmptyList(opts.BlockedBy), Related: nonEmptyList(opts.Related)}
+				if r := EditIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, edit); r.Success || r.Error.Code != want {
+					t.Errorf("EditIssue with %s %s = %+v, want %s", field, ref, r, want)
 				}
 			}
 		}
@@ -218,8 +218,8 @@ func nonEmptyList(list []string) *[]string {
 	return &list
 }
 
-// TestUpdateIssue_carriesAStoredReferenceOfAnotherType carries a stored reference that an edit gives again, as the TUI form does, with no lookup: a milestone that names an issue in older data, by its stored text and by the URL of the workspace, and a link to a retracted issue; a new reference of another type is still refused.
-func TestUpdateIssue_carriesAStoredReferenceOfAnotherType(t *testing.T) {
+// TestEditIssue_carriesAStoredReferenceOfAnotherType carries a stored reference that an edit gives again, as the TUI form does, with no lookup: a milestone that names an issue in older data, by its stored text and by the URL of the workspace, and a link to a retracted issue; a new reference of another type is still refused.
+func TestEditIssue_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 	workdir := initWorkspace(t)
 	ws := gitmsg.ReadWorkspace(workdir)
 	other := CreateIssue(ws, "Other issue", "", CreateIssueOptions{})
@@ -244,9 +244,9 @@ func TestUpdateIssue_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 	for _, milestone := range []string{stored, other.Data.ID} {
 		subject := "Renamed by " + milestone
 		blocks := []string{blocked.Data.ID, newBlock.Data.ID}
-		r := UpdateIssue(gitmsg.ReadWorkspace(workdir), hash, UpdateIssueOptions{Subject: &subject, Milestone: &milestone, Blocks: &blocks})
+		r := EditIssue(gitmsg.ReadWorkspace(workdir), hash, EditIssueOptions{Subject: &subject, Milestone: &milestone, Blocks: &blocks})
 		if !r.Success {
-			t.Fatalf("UpdateIssue that gives the stored milestone %s again = %+v, want the edit", milestone, r.Error)
+			t.Fatalf("EditIssue that gives the stored milestone %s again = %+v, want the edit", milestone, r.Error)
 		}
 		out, _ := git.ExecGit(workdir, []string{"log", "-1", "--format=%B", branch})
 		if !strings.Contains(out.Stdout, `milestone="`+stored+`"`) || !strings.Contains(out.Stdout, bh) {
@@ -254,8 +254,8 @@ func TestUpdateIssue_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 		}
 	}
 	changed := protocol.RefHash(blocked.Data.ID)
-	if r := UpdateIssue(gitmsg.ReadWorkspace(workdir), hash, UpdateIssueOptions{Milestone: &changed}); r.Success || r.Error.Code != "NOT_FOUND" {
-		t.Errorf("UpdateIssue with a new milestone that names an issue = %+v, want NOT_FOUND", r)
+	if r := EditIssue(gitmsg.ReadWorkspace(workdir), hash, EditIssueOptions{Milestone: &changed}); r.Success || r.Error.Code != "NOT_FOUND" {
+		t.Errorf("EditIssue with a new milestone that names an issue = %+v, want NOT_FOUND", r)
 	}
 }
 
@@ -275,20 +275,20 @@ func TestWriters_refuseAQuoteInAValue(t *testing.T) {
 	assignees := []string{`a"@example.com`}
 	writers := map[string]func() *result.Error{
 		"CreateIssue": func() *result.Error { return CreateIssue(ws, "Another", "", CreateIssueOptions{Labels: labels}).Error },
-		"UpdateIssue": func() *result.Error {
-			return UpdateIssue(ws, issue.Data.ID, UpdateIssueOptions{Assignees: &assignees}).Error
+		"EditIssue": func() *result.Error {
+			return EditIssue(ws, issue.Data.ID, EditIssueOptions{Assignees: &assignees}).Error
 		},
 		"CreateMilestone": func() *result.Error {
 			return CreateMilestone(ws, "Another", "", CreateMilestoneOptions{Labels: names}).Error
 		},
-		"UpdateMilestone": func() *result.Error {
-			return UpdateMilestone(ws, milestone.Data.ID, UpdateMilestoneOptions{Labels: &names}).Error
+		"EditMilestone": func() *result.Error {
+			return EditMilestone(ws, milestone.Data.ID, EditMilestoneOptions{Labels: &names}).Error
 		},
 		"CreateSprint": func() *result.Error {
 			return CreateSprint(ws, "Another", "", CreateSprintOptions{Start: start, End: end, Labels: names}).Error
 		},
-		"UpdateSprint": func() *result.Error {
-			return UpdateSprint(ws, sprint.Data.ID, UpdateSprintOptions{Labels: &names}).Error
+		"EditSprint": func() *result.Error {
+			return EditSprint(ws, sprint.Data.ID, EditSprintOptions{Labels: &names}).Error
 		},
 	}
 	branch := PMBranch
@@ -318,18 +318,18 @@ func TestWriters_refuseAHeaderLine(t *testing.T) {
 	body, subject := "Intro\nGitMsg: ext=\"social\"; v=\"0.1.0\"", "GitMsg: x"
 	writers := map[string]func() *result.Error{
 		"CreateIssue": func() *result.Error { return CreateIssue(ws, "Another", body, CreateIssueOptions{}).Error },
-		"UpdateIssue": func() *result.Error {
-			return UpdateIssue(ws, issue.Data.ID, UpdateIssueOptions{Subject: &subject}).Error
+		"EditIssue": func() *result.Error {
+			return EditIssue(ws, issue.Data.ID, EditIssueOptions{Subject: &subject}).Error
 		},
 		"CreateMilestone": func() *result.Error { return CreateMilestone(ws, subject, "", CreateMilestoneOptions{}).Error },
-		"UpdateMilestone": func() *result.Error {
-			return UpdateMilestone(ws, milestone.Data.ID, UpdateMilestoneOptions{Body: &body}).Error
+		"EditMilestone": func() *result.Error {
+			return EditMilestone(ws, milestone.Data.ID, EditMilestoneOptions{Body: &body}).Error
 		},
 		"CreateSprint": func() *result.Error {
 			return CreateSprint(ws, "Another", body, CreateSprintOptions{Start: start, End: end}).Error
 		},
-		"UpdateSprint": func() *result.Error {
-			return UpdateSprint(ws, sprint.Data.ID, UpdateSprintOptions{Subject: &subject}).Error
+		"EditSprint": func() *result.Error {
+			return EditSprint(ws, sprint.Data.ID, EditSprintOptions{Subject: &subject}).Error
 		},
 	}
 	branch := gitmsg.GetExtBranch(workdir, "pm")
@@ -364,16 +364,16 @@ func TestWriters_refuseAnItemThatLeftItsBranch(t *testing.T) {
 	markStale(t, string(ws.RepoURL), protocol.RefHash(moved.Data.ID), "feature/x")
 	subject := "New"
 	writers := map[string]func() *result.Error{
-		"UpdateIssue": func() *result.Error {
-			return UpdateIssue(ws, issue.Data.ID, UpdateIssueOptions{Subject: &subject}).Error
+		"EditIssue": func() *result.Error {
+			return EditIssue(ws, issue.Data.ID, EditIssueOptions{Subject: &subject}).Error
 		},
 		"CloseIssue":  func() *result.Error { return CloseIssue(ws, issue.Data.ID).Error },
 		"ReopenIssue": func() *result.Error { return ReopenIssue(ws, issue.Data.ID).Error },
-		"UpdateMilestone": func() *result.Error {
-			return UpdateMilestone(ws, milestone.Data.ID, UpdateMilestoneOptions{Subject: &subject}).Error
+		"EditMilestone": func() *result.Error {
+			return EditMilestone(ws, milestone.Data.ID, EditMilestoneOptions{Subject: &subject}).Error
 		},
-		"UpdateSprint": func() *result.Error {
-			return UpdateSprint(ws, sprint.Data.ID, UpdateSprintOptions{Subject: &subject}).Error
+		"EditSprint": func() *result.Error {
+			return EditSprint(ws, sprint.Data.ID, EditSprintOptions{Subject: &subject}).Error
 		},
 	}
 	branch := gitmsg.GetExtBranch(workdir, "pm")

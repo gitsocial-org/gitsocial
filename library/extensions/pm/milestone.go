@@ -82,7 +82,7 @@ func GetMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone] {
 	return result.Ok(markMilestones(ws, []Milestone{milestone})[0])
 }
 
-type UpdateMilestoneOptions struct {
+type EditMilestoneOptions struct {
 	State      *State
 	Due        *time.Time // a zero time clears the due date
 	Subject    *string
@@ -96,17 +96,17 @@ type UpdateMilestoneOptions struct {
 	Attribution *protocol.Ref
 }
 
-// UpdateMilestone edits an existing milestone using core versioning; a write of the import gets no unpushed mark, because its caller reads no value.
-func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilestoneOptions) Result[Milestone] {
-	res := updateMilestone(ws, milestoneRef, opts)
+// EditMilestone edits an existing milestone using core versioning; a write of the import gets no unpushed mark, because its caller reads no value.
+func EditMilestone(ws gitmsg.Workspace, milestoneRef string, opts EditMilestoneOptions) Result[Milestone] {
+	res := editMilestone(ws, milestoneRef, opts)
 	if res.Success && !opts.Imported {
 		res.Data = markMilestones(ws, []Milestone{res.Data})[0]
 	}
 	return res
 }
 
-// updateMilestone is UpdateMilestone with no unpushed mark.
-func updateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilestoneOptions) Result[Milestone] {
+// editMilestone is EditMilestone with no unpushed mark.
+func editMilestone(ws gitmsg.Workspace, milestoneRef string, opts EditMilestoneOptions) Result[Milestone] {
 	if opts.Subject != nil && strings.TrimSpace(*opts.Subject) == "" {
 		return result.Err[Milestone](result.InvalidArgument, "milestone title cannot be empty")
 	}
@@ -182,19 +182,19 @@ func updateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 // CloseMilestone changes a milestone's state to closed.
 func CloseMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone] {
 	closed := StateClosed
-	return UpdateMilestone(ws, milestoneRef, UpdateMilestoneOptions{State: &closed})
+	return EditMilestone(ws, milestoneRef, EditMilestoneOptions{State: &closed})
 }
 
 // ReopenMilestone changes a milestone's state to open.
 func ReopenMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone] {
 	open := StateOpen
-	return UpdateMilestone(ws, milestoneRef, UpdateMilestoneOptions{State: &open})
+	return EditMilestone(ws, milestoneRef, EditMilestoneOptions{State: &open})
 }
 
 // CancelMilestone changes a milestone's state to canceled.
 func CancelMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone] {
 	canceled := StateCancelled
-	return UpdateMilestone(ws, milestoneRef, UpdateMilestoneOptions{State: &canceled})
+	return EditMilestone(ws, milestoneRef, EditMilestoneOptions{State: &canceled})
 }
 
 // RetractMilestone marks a milestone of the workspace repository as retracted, and refuses a milestone of another repository with INVALID_TARGET.

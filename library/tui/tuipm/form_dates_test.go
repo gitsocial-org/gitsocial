@@ -49,7 +49,7 @@ func TestMilestoneForm_dates(t *testing.T) {
 		f := newMilestoneEditForm(workdir, ms.Data)
 		f.data.Due = tc.due
 		before := pmTip(workdir)
-		msg := f.updateMilestoneFromForm()().(milestoneUpdatedMsg)
+		msg := f.editMilestoneFromForm()().(milestoneUpdatedMsg)
 		if msg.Err == nil || !strings.Contains(msg.Err.Error(), tc.want) {
 			t.Errorf("edit due %q: err = %v, want %q", tc.due, msg.Err, tc.want)
 		}
@@ -71,7 +71,7 @@ func TestMilestoneForm_dates(t *testing.T) {
 	}
 	f := newMilestoneEditForm(workdir, ms.Data)
 	f.data.Due = "2026-04-15"
-	if msg := f.updateMilestoneFromForm()().(milestoneUpdatedMsg); msg.Err != nil || msg.Milestone.Due == nil || msg.Milestone.Due.Format(time.DateOnly) != "2026-04-15" {
+	if msg := f.editMilestoneFromForm()().(milestoneUpdatedMsg); msg.Err != nil || msg.Milestone.Due == nil || msg.Milestone.Due.Format(time.DateOnly) != "2026-04-15" {
 		t.Errorf("edit due 2026-04-15 = %+v, want the new due date", msg)
 	}
 	c := newMilestoneForm(workdir)
@@ -85,7 +85,7 @@ func TestMilestoneForm_dates(t *testing.T) {
 	}
 	e := newMilestoneEditForm(workdir, plain.Data)
 	e.data.Body = "more text"
-	if msg := e.updateMilestoneFromForm()().(milestoneUpdatedMsg); msg.Err != nil {
+	if msg := e.editMilestoneFromForm()().(milestoneUpdatedMsg); msg.Err != nil {
 		t.Errorf("edit of a milestone with no due date = %v, want a write", msg.Err)
 	}
 }
@@ -125,7 +125,7 @@ func TestSprintForm_dates(t *testing.T) {
 		f := newSprintEditForm(workdir, created.Sprint)
 		f.data.Start, f.data.End = tc.start, tc.end
 		before := pmTip(workdir)
-		msg := f.updateSprintFromForm()().(sprintUpdatedMsg)
+		msg := f.editSprintFromForm()().(sprintUpdatedMsg)
 		if msg.Err == nil || !strings.Contains(msg.Err.Error(), tc.want) {
 			t.Errorf("edit %q..%q: err = %v, want %q", tc.start, tc.end, msg.Err, tc.want)
 		}
@@ -135,7 +135,7 @@ func TestSprintForm_dates(t *testing.T) {
 	}
 	f := newSprintEditForm(workdir, created.Sprint)
 	f.data.End = "2026-01-21"
-	if msg := f.updateSprintFromForm()().(sprintUpdatedMsg); msg.Err != nil || msg.Sprint.End.Format(time.DateOnly) != "2026-01-21" {
+	if msg := f.editSprintFromForm()().(sprintUpdatedMsg); msg.Err != nil || msg.Sprint.End.Format(time.DateOnly) != "2026-01-21" {
 		t.Errorf("edit end 2026-01-21 = %+v, want the new end date", msg)
 	}
 	dateless := pm.CreateSprint(gitmsg.ReadWorkspace(workdir), "Dateless", "", pm.CreateSprintOptions{})
@@ -145,7 +145,7 @@ func TestSprintForm_dates(t *testing.T) {
 	bad := newSprintEditForm(workdir, dateless.Data)
 	bad.data.Start = "soon"
 	before := pmTip(workdir)
-	if msg := bad.updateSprintFromForm()().(sprintUpdatedMsg); msg.Err == nil || !strings.Contains(msg.Err.Error(), "invalid start date") {
+	if msg := bad.editSprintFromForm()().(sprintUpdatedMsg); msg.Err == nil || !strings.Contains(msg.Err.Error(), "invalid start date") {
 		t.Errorf("edit of a sprint with no dates with start %q: err = %v, want invalid start date", "soon", msg.Err)
 	}
 	if after := pmTip(workdir); after != before {
@@ -153,7 +153,7 @@ func TestSprintForm_dates(t *testing.T) {
 	}
 	renamed := newSprintEditForm(workdir, dateless.Data)
 	renamed.data.Title = "Dateless renamed"
-	if msg := renamed.updateSprintFromForm()().(sprintUpdatedMsg); msg.Err != nil || msg.Sprint.Subject != "Dateless renamed" || !msg.Sprint.Start.IsZero() || !msg.Sprint.End.IsZero() {
+	if msg := renamed.editSprintFromForm()().(sprintUpdatedMsg); msg.Err != nil || msg.Sprint.Subject != "Dateless renamed" || !msg.Sprint.Start.IsZero() || !msg.Sprint.End.IsZero() {
 		t.Errorf("title edit of a sprint with no dates = %+v, want the new title and no dates", msg)
 	}
 }

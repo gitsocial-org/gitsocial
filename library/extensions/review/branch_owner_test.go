@@ -229,9 +229,9 @@ func TestForkPR_repairEditKeepsItem(t *testing.T) {
 		t.Fatalf("push the upstream main: %v", err)
 	}
 	base := upstreamURL + "#branch:main"
-	edited := UpdatePR(gitmsg.ReadWorkspace(bob), created.Data.ID, UpdatePROptions{Base: &base})
+	edited := EditPR(gitmsg.ReadWorkspace(bob), created.Data.ID, EditPROptions{Base: &base})
 	if !edited.Success {
-		t.Fatalf("UpdatePR: %s", edited.Error.Message)
+		t.Fatalf("EditPR: %s", edited.Error.Message)
 	}
 	if edited.Data.ID != created.Data.ID {
 		t.Errorf("the edit gives %s, want the item %s", edited.Data.ID, created.Data.ID)
@@ -244,7 +244,7 @@ func TestForkPR_repairEditKeepsItem(t *testing.T) {
 	}
 	pushBranch(t, bob, "second")
 	head := "second"
-	edited = UpdatePR(gitmsg.ReadWorkspace(bob), created.Data.ID, UpdatePROptions{Head: &head})
+	edited = EditPR(gitmsg.ReadWorkspace(bob), created.Data.ID, EditPROptions{Head: &head})
 	if want := fullRef(t, bob, "refs/heads/second")[:12]; !edited.Success || edited.Data.HeadTip != want || edited.Data.BaseTip != upstreamMain[:12] {
 		t.Errorf("after the head edit: %+v, want head-tip %s and the base-tip kept", edited, want)
 	}
@@ -383,8 +383,8 @@ func TestForkPR_relativeHeadIsInTheFork(t *testing.T) {
 	}
 }
 
-// TestUpdatePR_proposalQualifiesBranches writes the inherited base and head of a proposal with the URL of the repository of the item.
-func TestUpdatePR_proposalQualifiesBranches(t *testing.T) {
+// TestEditPR_proposalQualifiesBranches writes the inherited base and head of a proposal with the URL of the repository of the item.
+func TestEditPR_proposalQualifiesBranches(t *testing.T) {
 	setupTestDB(t)
 	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
 	cases := []struct{ name, base, wantBase string }{
@@ -397,8 +397,8 @@ func TestUpdatePR_proposalQualifiesBranches(t *testing.T) {
 			t.Fatalf("CreatePR %s: %s", c.name, created.Error.Message)
 		}
 		subject := c.name + ", proposed"
-		if res := UpdatePR(gitmsg.ReadWorkspace(alice), created.Data.ID, UpdatePROptions{Subject: &subject}); !res.Success {
-			t.Fatalf("UpdatePR %s: %s", c.name, res.Error.Message)
+		if res := EditPR(gitmsg.ReadWorkspace(alice), created.Data.ID, EditPROptions{Subject: &subject}); !res.Success {
+			t.Fatalf("EditPR %s: %s", c.name, res.Error.Message)
 		}
 		msg := protocol.ParseMessage(reviewTip(t, alice))
 		if msg == nil {
@@ -413,8 +413,8 @@ func TestUpdatePR_proposalQualifiesBranches(t *testing.T) {
 	}
 }
 
-// TestUpdatePR_proposalQualifiesReferences writes the inherited depends-on and closes of a proposal with the URL of the repository of the item.
-func TestUpdatePR_proposalQualifiesReferences(t *testing.T) {
+// TestEditPR_proposalQualifiesReferences writes the inherited depends-on and closes of a proposal with the URL of the repository of the item.
+func TestEditPR_proposalQualifiesReferences(t *testing.T) {
 	setupTestDB(t)
 	alice, bob, _, forkURL := forkPRFixture(t)
 	issue := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Bug", "", pm.CreateIssueOptions{})
@@ -427,8 +427,8 @@ func TestUpdatePR_proposalQualifiesReferences(t *testing.T) {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
 	subject := "Fix, proposed"
-	if res := UpdatePR(gitmsg.ReadWorkspace(alice), created.Data.ID, UpdatePROptions{Subject: &subject}); !res.Success {
-		t.Fatalf("UpdatePR: %s", res.Error.Message)
+	if res := EditPR(gitmsg.ReadWorkspace(alice), created.Data.ID, EditPROptions{Subject: &subject}); !res.Success {
+		t.Fatalf("EditPR: %s", res.Error.Message)
 	}
 	msg := protocol.ParseMessage(reviewTip(t, alice))
 	if msg == nil {

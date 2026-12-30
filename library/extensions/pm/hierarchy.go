@@ -20,7 +20,7 @@ import (
 // top-level issue carries only root (which references that parent, no parent
 // field), while a nested child carries both parent (immediate) and root
 // (top-level ancestor). Returns localized "#commit:" ref strings ready for
-// CreateIssueOptions/UpdateIssueOptions. An empty parentRef yields empty refs
+// CreateIssueOptions/EditIssueOptions. An empty parentRef yields empty refs
 // (clears hierarchy). selfRef, when non-empty, is the issue being edited; the
 // parent must not be it nor appear anywhere in its ancestry (cycle prevention).
 func DeriveHierarchy(ws gitmsg.Workspace, parentRef, selfRef string) (parent, root string, err error) {

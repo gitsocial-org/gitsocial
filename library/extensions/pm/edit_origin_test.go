@@ -116,7 +116,7 @@ func TestAdoptIssue_copyKeepsTheOrigin(t *testing.T) {
 		{"close", CloseIssue},
 		{"given origin", func(ws gitmsg.Workspace, ref string) Result[Issue] {
 			closed := StateClosed
-			return UpdateIssue(ws, ref, UpdateIssueOptions{State: &closed, Origin: &given})
+			return EditIssue(ws, ref, EditIssueOptions{State: &closed, Origin: &given})
 		}},
 	} {
 		t.Run(mode.name, func(t *testing.T) {

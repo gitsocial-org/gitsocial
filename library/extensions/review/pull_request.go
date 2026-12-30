@@ -202,7 +202,7 @@ func notFoundMessage(kind, ref string, err error) string {
 	return err.Error()
 }
 
-type UpdatePROptions struct {
+type EditPROptions struct {
 	State       *PRState
 	Draft       *bool
 	Base        *string
@@ -223,17 +223,17 @@ type UpdatePROptions struct {
 	Attribution *protocol.Ref // a provenance reference, set by an acceptance and by nothing else
 }
 
-// UpdatePR edits an existing pull request using core versioning; a write of the import gets no unpushed mark, because its caller reads no value.
-func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[PullRequest] {
-	res := updatePR(ws, prRef, opts)
+// EditPR edits an existing pull request using core versioning; a write of the import gets no unpushed mark, because its caller reads no value.
+func EditPR(ws gitmsg.Workspace, prRef string, opts EditPROptions) Result[PullRequest] {
+	res := editPR(ws, prRef, opts)
 	if res.Success && !opts.Imported {
 		res.Data = markPullRequests(ws, []PullRequest{res.Data})[0]
 	}
 	return res
 }
 
-// updatePR is UpdatePR with no unpushed mark.
-func updatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[PullRequest] {
+// editPR is EditPR with no unpushed mark.
+func editPR(ws gitmsg.Workspace, prRef string, opts EditPROptions) Result[PullRequest] {
 	if opts.Subject != nil && strings.TrimSpace(*opts.Subject) == "" {
 		return result.Err[PullRequest](result.InvalidArgument, "pull request subject cannot be empty")
 	}
@@ -658,7 +658,7 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 	}
 
 	merged := PRStateMerged
-	opts := UpdatePROptions{
+	opts := EditPROptions{
 		State:     &merged,
 		MergeBase: &mergeBase,
 		MergeHead: &mergeHead,
@@ -672,7 +672,7 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 		headTip := tip[:12]
 		opts.HeadTip = &headTip
 	}
-	res := updatePR(ws, prRef, opts)
+	res := editPR(ws, prRef, opts)
 	if !res.Success {
 		return res
 	}
@@ -727,7 +727,7 @@ func ClosePR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 		return result.Err[PullRequest](herr.Code, herr.Message)
 	}
 	closed := PRStateClosed
-	return UpdatePR(ws, homedRef, UpdatePROptions{State: &closed})
+	return EditPR(ws, homedRef, EditPROptions{State: &closed})
 }
 
 // notRegisteredMessage names a pull request of a repository that is not a registered fork, and the command that registers it.
@@ -753,7 +753,7 @@ func MarkReady(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 		return result.Err[PullRequest]("NOT_DRAFT", "pull request is not a draft")
 	}
 	draft := false
-	return UpdatePR(ws, prRef, UpdatePROptions{Draft: &draft})
+	return EditPR(ws, prRef, EditPROptions{Draft: &draft})
 }
 
 // ConvertToDraft sets the draft flag on a pull request.
@@ -774,7 +774,7 @@ func ConvertToDraft(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 		return result.Err[PullRequest]("ALREADY_DRAFT", "pull request is already a draft")
 	}
 	draft := true
-	return UpdatePR(ws, prRef, UpdatePROptions{Draft: &draft})
+	return EditPR(ws, prRef, EditPROptions{Draft: &draft})
 }
 
 // UpdatePRTips records the current branch tips as a new version, or the pull request unchanged.
@@ -797,7 +797,7 @@ func updatePRTips(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	if pr.State != PRStateOpen {
 		return result.Err[PullRequest]("INVALID_STATE", fmt.Sprintf("cannot update: pull request is %s", pr.State))
 	}
-	opts := UpdatePROptions{}
+	opts := EditPROptions{}
 	if baseRepo, baseBranch := resolve.BranchTarget(pr.Base, existing.RepoURL); baseBranch != "" {
 		tip, err := resolveTipForWrite(ws, baseRepo, baseBranch)
 		if err != nil {
@@ -827,7 +827,7 @@ func updatePRTips(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	if opts.BaseTip == nil && opts.HeadTip == nil {
 		return result.Ok(pr)
 	}
-	return updatePR(ws, prRef, opts)
+	return editPR(ws, prRef, opts)
 }
 
 // SyncPRBranch updates the head branch with changes from the base branch.
@@ -1030,7 +1030,7 @@ func retargetDependents(ws gitmsg.Workspace, merged PullRequest) []*result.Error
 			continue
 		}
 		newBase := merged.Base
-		res := updatePR(ws, dep.ID, UpdatePROptions{Base: &newBase})
+		res := editPR(ws, dep.ID, EditPROptions{Base: &newBase})
 		if !res.Success {
 			failures = append(failures, &result.Error{
 				Code:    res.Error.Code,
@@ -1059,7 +1059,7 @@ func endsError(opts CreatePROptions) error {
 }
 
 // givenBranchError returns the error of the base, then of the head, that an edit gives.
-func givenBranchError(opts UpdatePROptions) error {
+func givenBranchError(opts EditPROptions) error {
 	if opts.Base != nil {
 		if err := branchFieldError("base", *opts.Base); err != nil {
 			return err

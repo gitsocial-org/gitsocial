@@ -44,19 +44,19 @@ func TestPMWriters_refuseAnEmptySubject(t *testing.T) {
 		}{
 			{"create issue", "issue subject cannot be empty", func() *result.Error { return CreateIssue(ws, blank, "", CreateIssueOptions{}).Error }},
 			{"update issue", "issue subject cannot be empty", func() *result.Error {
-				return UpdateIssue(ws, issue.Data.ID, UpdateIssueOptions{Subject: &blank}).Error
+				return EditIssue(ws, issue.Data.ID, EditIssueOptions{Subject: &blank}).Error
 			}},
 			{"create milestone", "milestone title cannot be empty", func() *result.Error {
 				return CreateMilestone(ws, blank, "", CreateMilestoneOptions{AllowDuplicate: true}).Error
 			}},
 			{"update milestone", "milestone title cannot be empty", func() *result.Error {
-				return UpdateMilestone(ws, milestone.Data.ID, UpdateMilestoneOptions{Subject: &blank}).Error
+				return EditMilestone(ws, milestone.Data.ID, EditMilestoneOptions{Subject: &blank}).Error
 			}},
 			{"create sprint", "sprint title cannot be empty", func() *result.Error {
 				return CreateSprint(ws, blank, "", CreateSprintOptions{Start: start, End: end}).Error
 			}},
 			{"update sprint", "sprint title cannot be empty", func() *result.Error {
-				return UpdateSprint(ws, sprint.Data.ID, UpdateSprintOptions{Subject: &blank}).Error
+				return EditSprint(ws, sprint.Data.ID, EditSprintOptions{Subject: &blank}).Error
 			}},
 		}
 		for _, w := range writes {

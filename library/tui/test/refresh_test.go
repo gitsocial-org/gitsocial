@@ -245,8 +245,8 @@ func stateRows(f *Fixture) []stateRow {
 			keys: []string{"down"},
 			write: func(t *testing.T, f *Fixture) string {
 				subject := "Dark mode, edited during a fetch"
-				if res := pm.UpdateIssue(ws(), f.IssueID, pm.UpdateIssueOptions{Subject: &subject}); !res.Success {
-					t.Fatalf("UpdateIssue: %s", res.Error.Message)
+				if res := pm.EditIssue(ws(), f.IssueID, pm.EditIssueOptions{Subject: &subject}); !res.Success {
+					t.Fatalf("EditIssue: %s", res.Error.Message)
 				}
 				return subject
 			},
@@ -258,8 +258,8 @@ func stateRows(f *Fixture) []stateRow {
 			keys: []string{"home", "down", "enter"},
 			write: func(t *testing.T, f *Fixture) string {
 				subject := "Dark mode, edited again during a fetch"
-				if res := pm.UpdateIssue(ws(), f.IssueID, pm.UpdateIssueOptions{Subject: &subject}); !res.Success {
-					t.Fatalf("UpdateIssue: %s", res.Error.Message)
+				if res := pm.EditIssue(ws(), f.IssueID, pm.EditIssueOptions{Subject: &subject}); !res.Success {
+					t.Fatalf("EditIssue: %s", res.Error.Message)
 				}
 				return ""
 			},
