@@ -861,8 +861,8 @@ func TestCommentOps(t *testing.T) {
 		if result.Data.Type != PostTypeComment {
 			t.Errorf("Type = %q, want comment", result.Data.Type)
 		}
-		if result.Data.OriginalPostID == "" {
-			t.Error("OriginalPostID should not be empty")
+		if result.Data.Original == nil {
+			t.Error("Original should not be empty")
 		}
 	})
 
@@ -909,11 +909,11 @@ func TestCommentOps(t *testing.T) {
 		if !nested.Success {
 			t.Fatalf("nested comment failed: %s", nested.Error.Message)
 		}
-		if nested.Data.ParentCommentID == "" {
-			t.Error("ParentCommentID (reply-to) should be set for nested comment")
+		if nested.Data.ReplyTo == nil {
+			t.Error("ReplyTo should be set for nested comment")
 		}
-		if nested.Data.OriginalPostID == "" {
-			t.Error("OriginalPostID should reference root post for nested comment")
+		if nested.Data.Original == nil {
+			t.Error("Original should reference root post for nested comment")
 		}
 	})
 
@@ -1031,8 +1031,8 @@ func TestCommentOps(t *testing.T) {
 			t.Fatalf("error: %s: %v", result.Error.Code, result.Error.Details)
 		}
 		// Verify original ref preserves the remote branch
-		if result.Data.OriginalPostID == "" {
-			t.Error("OriginalPostID should not be empty")
+		if result.Data.Original == nil {
+			t.Error("Original should not be empty")
 		}
 		_ = wsURL
 		_ = branch
@@ -3959,15 +3959,15 @@ func TestProcessSocialCommit_replyToNoBranch(t *testing.T) {
 
 // (TestFetch_malformedRepoRef, TestFetch_listIDFilterSkipsOther are in TestFetchIntegration group)
 
-// --- sortThreadTree parentCommentID empty ---
+// --- sortThreadTree reply-to empty ---
 
 func TestSortThreadTree_directChildNoBranching(t *testing.T) {
 	now := time.Now()
 	posts := []Post{
-		{ID: "root-id", Content: "Root"},
-		{ID: "child-1", OriginalPostID: "root-id", Timestamp: now, Content: "Direct child"},
+		{ID: "#commit:aa0000000001", Content: "Root"},
+		{ID: "#commit:aa0000000002", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Timestamp: now, Content: "Direct child"},
 	}
-	result := sortThreadTree("root-id", posts)
+	result := sortThreadTree("#commit:aa0000000001", posts)
 	if len(result) != 1 {
 		t.Fatalf("expected 1, got %d", len(result))
 	}

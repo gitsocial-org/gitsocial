@@ -91,18 +91,22 @@ func sortThreadTree(rootID string, posts []Post) []Post {
 	for _, p := range posts {
 		keys[normalizedKey(p.ID)] = true
 	}
+	// The key of a reference is made as the key of a post ID, so a stored hash of more than 12 characters or a repository in another spelling names the same post.
+	refKey := func(ref *protocol.ResolvedRef) protocol.CommitKey {
+		return normalizedKey(protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ""))
+	}
 	parentOf := make(map[protocol.CommitKey]protocol.CommitKey, len(posts))
 	for _, p := range posts {
 		key := normalizedKey(p.ID)
 		if key == normalizedRootID {
 			continue
 		}
-		if parent := normalizedKey(p.ParentCommentID); p.ParentCommentID != "" && keys[parent] && parent != key {
-			parentOf[key] = parent
+		if p.ReplyTo != nil && keys[refKey(p.ReplyTo)] && refKey(p.ReplyTo) != key {
+			parentOf[key] = refKey(p.ReplyTo)
 		} else if p.Type == PostTypeComment {
 			parentOf[key] = normalizedRootID
-		} else if p.OriginalPostID != "" && p.Type != PostTypeRepost {
-			parentOf[key] = normalizedKey(p.OriginalPostID)
+		} else if p.Original != nil && p.Type != PostTypeRepost {
+			parentOf[key] = refKey(p.Original)
 		}
 	}
 	childrenMap := make(map[protocol.CommitKey][]Post)

@@ -66,11 +66,11 @@ func TestCodeCommitCard_forgeMarkOfTheLoad(t *testing.T) {
 // TestPostDetail_forgeStatement: the anchor card of the post view of a code commit that a forge signed shows the statement one time, also with a comment row that has a host; a code commit with no host and an item show none.
 func TestPostDetail_forgeStatement(t *testing.T) {
 	const statement = "Signed by forge.test"
-	code := social.Post{ID: "a", Branch: "main", Author: resolve.Author{Name: "Ada", Email: "ada@example.test"}, Content: "Fix the parser", Display: social.Display{ForgeSignedHost: "forge.test"}}
-	child := social.Post{ID: "b", Branch: "main", Type: social.PostTypeComment, Author: resolve.Author{Name: "Bob"}, Content: "Hi", OriginalPostID: "a", Depth: 1, Display: social.Display{ForgeSignedHost: "forge.test"}}
+	code := social.Post{ID: "#commit:aa0000000001", Branch: "main", Author: resolve.Author{Name: "Ada", Email: "ada@example.test"}, Content: "Fix the parser", Display: social.Display{ForgeSignedHost: "forge.test"}}
+	child := social.Post{ID: "#commit:aa0000000002", Branch: "main", Type: social.PostTypeComment, Author: resolve.Author{Name: "Bob"}, Content: "Hi", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Depth: 1, Display: social.Display{ForgeSignedHost: "forge.test"}}
 	plain := code
 	plain.Display.ForgeSignedHost = ""
-	item := social.Post{ID: "a", Branch: "gitmsg/social", HeaderExt: "social", Author: resolve.Author{Name: "Ada"}, Content: "Hello"}
+	item := social.Post{ID: "#commit:aa0000000001", Branch: "gitmsg/social", HeaderExt: "social", Author: resolve.Author{Name: "Ada"}, Content: "Hello"}
 	for _, tc := range []struct {
 		name   string
 		thread []social.Post
@@ -82,7 +82,7 @@ func TestPostDetail_forgeStatement(t *testing.T) {
 	} {
 		v := newPostView(t.TempDir())
 		v.width, v.height = 200, 200
-		v.thread, v.post, v.requestedPostID = tc.thread, tc.thread[0], "a"
+		v.thread, v.post, v.requestedPostID = tc.thread, tc.thread[0], "#commit:aa0000000001"
 		if got := ansi.Strip(v.renderContent()); strings.Count(got, statement) != tc.want {
 			t.Errorf("%s: detail %q, want the statement %d times", tc.name, got, tc.want)
 		}

@@ -60,8 +60,8 @@ type Post struct {
 	Timestamp        time.Time
 	Content          string
 	Type             PostType
-	OriginalPostID   string
-	ParentCommentID  string
+	Original         *protocol.ResolvedRef
+	ReplyTo          *protocol.ResolvedRef
 	EditOf           string
 	EditorName       string
 	EditorEmail      string

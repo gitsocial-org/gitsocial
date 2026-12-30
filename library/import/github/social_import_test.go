@@ -115,11 +115,11 @@ func TestImportDiscussions_RepliesNestUnderTheirComment(t *testing.T) {
 	if !ok {
 		t.Fatalf("thread comments = %+v, want the top-level comment", byContent)
 	}
-	if top.ParentCommentID != "" {
-		t.Errorf("top comment ParentCommentID = %q, want none", top.ParentCommentID)
+	if top.ReplyTo != nil {
+		t.Errorf("top comment ReplyTo = %+v, want none", top.ReplyTo)
 	}
-	if protocol.ParseRef(top.OriginalPostID).Value != postHash {
-		t.Errorf("top comment OriginalPostID = %q, want the discussion %s", top.OriginalPostID, postHash)
+	if top.Original == nil || top.Original.Hash != postHash {
+		t.Errorf("top comment Original = %+v, want the discussion %s", top.Original, postHash)
 	}
 	topHash := protocol.ParseRef(top.ID).Value
 	// GitHub threads replies one level deep, so a reply to a reply also answers the top-level comment.
@@ -128,11 +128,11 @@ func TestImportDiscussions_RepliesNestUnderTheirComment(t *testing.T) {
 		if !ok {
 			t.Fatalf("thread comments = %+v, want %q", byContent, content)
 		}
-		if protocol.ParseRef(reply.ParentCommentID).Value != topHash {
-			t.Errorf("%q ParentCommentID = %q, want the top comment %s", content, reply.ParentCommentID, topHash)
+		if reply.ReplyTo == nil || reply.ReplyTo.Hash != topHash {
+			t.Errorf("%q ReplyTo = %+v, want the top comment %s", content, reply.ReplyTo, topHash)
 		}
-		if protocol.ParseRef(reply.OriginalPostID).Value != postHash {
-			t.Errorf("%q OriginalPostID = %q, want the discussion %s", content, reply.OriginalPostID, postHash)
+		if reply.Original == nil || reply.Original.Hash != postHash {
+			t.Errorf("%q Original = %+v, want the discussion %s", content, reply.Original, postHash)
 		}
 	}
 

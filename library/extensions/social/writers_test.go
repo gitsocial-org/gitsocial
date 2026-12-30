@@ -57,3 +57,45 @@ func TestWriters_returnTheStoredLabelsAndOrigin(t *testing.T) {
 		}
 	}
 }
+
+// TestWriters_returnTheReferencesOfThePost: a writer of a comment, a nested comment, a quote and a repost, and an edit of a comment, return the original and the reply-to that GetPost gives for the post.
+func TestWriters_returnTheReferencesOfThePost(t *testing.T) {
+	ws := gitmsg.ReadWorkspace(initWorkspace(t))
+	root := CreatePost(ws, "A root post", nil)
+	if !root.Success {
+		t.Fatalf("CreatePost: %s", root.Error.Message)
+	}
+	comment := CreateComment(ws, root.Data.ID, "A comment", nil)
+	if !comment.Success {
+		t.Fatalf("CreateComment: %s", comment.Error.Message)
+	}
+	nested := CreateComment(ws, comment.Data.ID, "A nested comment", nil)
+	if !nested.Success {
+		t.Fatalf("CreateComment of a comment: %s", nested.Error.Message)
+	}
+	for _, writer := range []struct {
+		name    string
+		written Result[Post]
+		replyTo bool
+	}{
+		{"CreateComment", comment, false},
+		{"CreateComment of a comment", nested, true},
+		{"CreateQuote", CreateQuote(ws, root.Data.ID, "A quote", nil), false},
+		{"CreateRepost", CreateRepost(ws, root.Data.ID, nil), false},
+		{"EditPost of a nested comment", EditPost(ws, nested.Data.ID, "An edited nested comment", nil), true},
+	} {
+		if !writer.written.Success {
+			t.Fatalf("%s: %s", writer.name, writer.written.Error.Message)
+		}
+		read := GetPost(ws, writer.written.Data.ID)
+		if !read.Success {
+			t.Fatalf("%s: GetPost: %s", writer.name, read.Error.Message)
+		}
+		if read.Data.Original == nil || (read.Data.ReplyTo != nil) != writer.replyTo {
+			t.Fatalf("%s: the reader gives the original %+v and the reply-to %+v", writer.name, read.Data.Original, read.Data.ReplyTo)
+		}
+		if !reflect.DeepEqual(writer.written.Data.Original, read.Data.Original) || !reflect.DeepEqual(writer.written.Data.ReplyTo, read.Data.ReplyTo) {
+			t.Errorf("%s returns the original %+v and the reply-to %+v, and the reader gives %+v and %+v", writer.name, writer.written.Data.Original, writer.written.Data.ReplyTo, read.Data.Original, read.Data.ReplyTo)
+		}
+	}
+}

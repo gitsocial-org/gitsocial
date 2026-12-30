@@ -194,8 +194,8 @@ func TestSocialItemToPost_withOriginal(t *testing.T) {
 		OriginalBranch:  "main",
 	}
 	post := SocialItemToPost(item)
-	if post.OriginalPostID == "" {
-		t.Error("OriginalPostID should be set")
+	if post.Original == nil {
+		t.Error("Original should be set")
 	}
 }
 
@@ -208,8 +208,8 @@ func TestSocialItemToPost_withReplyTo(t *testing.T) {
 		ReplyTo: protocol.ResolvedRef{RepoURL: "https://github.com/a/b", Hash: "comment1", Branch: "main"},
 	}
 	post := SocialItemToPost(item)
-	if post.ParentCommentID == "" {
-		t.Error("ParentCommentID should be set")
+	if post.ReplyTo == nil {
+		t.Error("ReplyTo should be set")
 	}
 }
 

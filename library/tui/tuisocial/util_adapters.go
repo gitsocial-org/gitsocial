@@ -58,6 +58,14 @@ func nestedPostCard(post social.Post, cardOpts PostToCardOptions) tuicore.Card {
 	return PostToCardWithOptions(post, nil, PostToCardOptions{UserEmail: cardOpts.UserEmail, ShowEmail: cardOpts.ShowEmail})
 }
 
+// refText gives the reference text of a post reference, "" for none.
+func refText(ref *protocol.ResolvedRef) string {
+	if ref == nil {
+		return ""
+	}
+	return protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch)
+}
+
 // PostToCardWithOptions converts a social.Post to a Card with configuration options.
 func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts PostToCardOptions) tuicore.Card {
 	name := post.Author.Name
@@ -157,8 +165,8 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 	switch post.Type {
 	case social.PostTypeRepost:
 		card.Content.Text = "" // Reposts have no content of their own
-		if !cardOpts.SkipNested && resolver != nil && post.OriginalPostID != "" {
-			if original, ok := resolver(post.OriginalPostID); ok {
+		if !cardOpts.SkipNested && resolver != nil && post.Original != nil {
+			if original, ok := resolver(refText(post.Original)); ok {
 				originalCard := nestedPostCard(original, cardOpts)
 				card.Nested = append(card.Nested, tuicore.NestedCard{
 					Card:     originalCard,
@@ -168,8 +176,8 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 		}
 
 	case social.PostTypeQuote:
-		if !cardOpts.SkipNested && resolver != nil && post.OriginalPostID != "" {
-			if original, ok := resolver(post.OriginalPostID); ok {
+		if !cardOpts.SkipNested && resolver != nil && post.Original != nil {
+			if original, ok := resolver(refText(post.Original)); ok {
 				originalCard := nestedPostCard(original, cardOpts)
 				card.Nested = append(card.Nested, tuicore.NestedCard{
 					Card:     originalCard,
@@ -181,9 +189,9 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 
 	case social.PostTypeComment:
 		if !cardOpts.SkipNested && resolver != nil {
-			parentID := post.ParentCommentID
+			parentID := refText(post.ReplyTo)
 			if parentID == "" {
-				parentID = post.OriginalPostID
+				parentID = refText(post.Original)
 			}
 			if parentID != "" {
 				if parent, ok := resolver(parentID); ok {
@@ -314,7 +322,7 @@ func timelineItem(p social.Post) tuicore.Item {
 	if p.Type == social.PostTypeComment && p.OriginalExtension != "" {
 		item.OriginalExt = p.OriginalExtension
 		item.OriginalType = p.OriginalType
-		item.OriginalID = p.OriginalPostID
+		item.OriginalID = refText(p.Original)
 	} else if p.HeaderExt != "" && p.HeaderExt != "social" {
 		// Non-social items (issues, milestones, sprints) stored in social cache:
 		// Use OriginalExt/Type for navigation routing, keep Ext/Type as "social"

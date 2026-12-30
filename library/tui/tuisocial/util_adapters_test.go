@@ -243,7 +243,7 @@ func TestPostCards_renderRunsNoGit(t *testing.T) {
 	prID := protocol.CreateRef(protocol.RefTypeCommit, hash, fork, "gitmsg/review")
 	posts := []social.Post{
 		{ID: prID, Repository: fork, Branch: "gitmsg/review", Type: social.PostTypePost, HeaderExt: "review", HeaderType: "pull-request"},
-		{ID: "#commit:dddddddddddd", Type: social.PostTypeComment, OriginalPostID: prID},
+		{ID: "#commit:dddddddddddd", Type: social.PostTypeComment, Original: &protocol.ResolvedRef{RepoURL: fork, Hash: hash, Branch: "gitmsg/review"}},
 	}
 	MarkUnpushedHeads(gitmsg.Workspace{Dir: t.TempDir(), RepoURL: "https://forge.example/team/app"}, posts)
 	items := postsToItems(posts, "", false)

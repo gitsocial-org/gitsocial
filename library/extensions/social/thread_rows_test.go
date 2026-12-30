@@ -2,9 +2,11 @@
 package social
 
 import (
+	"database/sql"
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -90,5 +92,25 @@ func TestThread_orderAndDepthOfStoredRows(t *testing.T) {
 	chain := []int{slices.Index(got, "first depth 1"), slices.Index(got, "nested depth 2"), slices.Index(got, "deep depth 3")}
 	if len(got) != 5 || got[0] != "root depth 0" || !slices.Contains(got, "second depth 1") || chain[0] < 0 || chain[1] != chain[0]+1 || chain[2] != chain[1]+1 {
 		t.Errorf("thread of the written rows = %v, want the root, then first, nested and deep in one run, and second at depth 1", got)
+	}
+}
+
+// TestThread_referenceOfAnOlderRow: a reply whose stored reply-to has a hash of 40 characters and a repository in a spelling that is no identity, as an older writer could store it, keeps its place under the comment that it answers.
+func TestThread_referenceOfAnOlderRow(t *testing.T) {
+	setupTestDB(t)
+	const repo = protocol.RepoID(threadRowsRepo)
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	original := sql.Null[protocol.RepoID]{V: repo, Valid: true}
+	seedSocialRow(t, SocialItem{RepoURL: repo, Hash: "a9a900000001", Branch: itemsTestBranch, Type: "post"}, "a@example.com", at)
+	seedSocialRow(t, SocialItem{RepoURL: repo, Hash: "a9a900000002", Branch: itemsTestBranch, Type: "comment", OriginalRepoURL: original, OriginalHash: "a9a900000001", OriginalBranch: itemsTestBranch}, "a@example.com", at.Add(time.Second))
+	seedSocialRow(t, SocialItem{RepoURL: repo, Hash: "a9a900000003", Branch: itemsTestBranch, Type: "comment", OriginalRepoURL: original, OriginalHash: "a9a900000001", OriginalBranch: itemsTestBranch,
+		ReplyTo: protocol.ResolvedRef{RepoURL: "https://FORGE.example/threads/app.git", Hash: "a9a9000000020000000000000000000000000000", Branch: itemsTestBranch}}, "a@example.com", at.Add(2*time.Second))
+	comments, err := GetComments(protocol.CommitKey{RepoURL: repo, Hash: "a9a900000001"}, threadRowsRepo+"#commit:a9a900000001@"+itemsTestBranch)
+	if err != nil {
+		t.Fatalf("GetComments: %v", err)
+	}
+	want := []string{"a9a900000002 depth 1", "a9a900000003 depth 2"}
+	if got := postLines(comments, func(p Post) string { return p.Display.CommitHash }); !slices.Equal(got, want) {
+		t.Errorf("comments = %v, want %v", got, want)
 	}
 }

@@ -218,12 +218,10 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		return failureWithDetails[Post]("COMMIT_ERROR", "create commit", err)
 	}
 
-	originalID := fields["original"]
-	replyToID := fields["reply-to"]
-	original := parseSocialRefField(originalID, "", branch)
-	replyTo := parseSocialRefField(replyToID, "", branch)
+	original := parseSocialRefField(fields["original"], "", branch)
+	replyTo := parseSocialRefField(fields["reply-to"], "", branch)
 
-	recordSocialCommit(ws, SocialItem{
+	item := SocialItem{
 		RepoURL:         repoURL,
 		Hash:            hash,
 		Branch:          branch,
@@ -232,21 +230,23 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		OriginalHash:    original.Hash,
 		OriginalBranch:  original.Branch,
 		ReplyTo:         replyTo,
-	}, stored, author, authorTime, signing)
+	}
+	recordSocialCommit(ws, item, stored, author, authorTime, signing)
 	storedLabels, storedOrigin := storedLabelsAndOrigin(stored)
+	postOriginal, postReplyTo := postRefs(item)
 
 	return success(Post{
-		ID:              protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
-		Repository:      repoURL,
-		Branch:          branch,
-		Author:          author,
-		Timestamp:       authorTime,
-		Content:         content,
-		Type:            interactionType,
-		OriginalPostID:  originalID,
-		ParentCommentID: replyToID,
-		Labels:          storedLabels,
-		Origin:          storedOrigin,
+		ID:         protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
+		Repository: repoURL,
+		Branch:     branch,
+		Author:     author,
+		Timestamp:  authorTime,
+		Content:    content,
+		Type:       interactionType,
+		Original:   postOriginal,
+		ReplyTo:    postReplyTo,
+		Labels:     storedLabels,
+		Origin:     storedOrigin,
 		Display: Display{
 			CommitHash:      hash,
 			IsWorkspacePost: true,
@@ -469,6 +469,7 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		ReplyTo:         targetItem.ReplyTo,
 	}, stored, author, authorTime, signing)
 	storedLabels, _ := storedLabelsAndOrigin(stored)
+	original, replyTo := postRefs(*targetItem)
 
 	return success(Post{
 		ID:         protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
@@ -478,6 +479,8 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		Timestamp:  authorTime,
 		Content:    newContent,
 		Type:       PostType(targetItem.Type),
+		Original:   original,
+		ReplyTo:    replyTo,
 		EditOf:     canonicalID,
 		Labels:     storedLabels,
 		Origin:     targetItem.Origin,

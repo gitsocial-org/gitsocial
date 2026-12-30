@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -40,12 +41,12 @@ func TestPostCard_markFollowsShowEmail(t *testing.T) {
 
 // TestPostDetail_keepsTheEmailOfTheMark: the anchor card of a post detail holds the email of its verified author in the name, one time, for each value of display.show_email; a comment under it follows the setting.
 func TestPostDetail_keepsTheEmailOfTheMark(t *testing.T) {
-	ann := social.Post{ID: "a", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}, Content: "Hello", Display: social.Display{IsVerified: true}}
-	bob := social.Post{ID: "b", Type: social.PostTypeComment, Author: resolve.Author{Name: "Bob", Email: "bob@example.test"}, Content: "Hi", OriginalPostID: "a", Depth: 1, Display: social.Display{IsVerified: true}}
+	ann := social.Post{ID: "#commit:aa0000000001", Author: resolve.Author{Name: "Ann", Email: "ann@example.test"}, Content: "Hello", Display: social.Display{IsVerified: true}}
+	bob := social.Post{ID: "#commit:aa0000000002", Type: social.PostTypeComment, Author: resolve.Author{Name: "Bob", Email: "bob@example.test"}, Content: "Hi", Original: &protocol.ResolvedRef{Hash: "aa0000000001"}, Depth: 1, Display: social.Display{IsVerified: true}}
 	for _, show := range []bool{false, true} {
 		v := newPostView(t.TempDir())
 		v.width, v.height, v.showEmail = 200, 200, show
-		v.thread, v.post, v.requestedPostID = []social.Post{ann, bob}, ann, "a"
+		v.thread, v.post, v.requestedPostID = []social.Post{ann, bob}, ann, "#commit:aa0000000001"
 		got := ansi.Strip(v.renderContent())
 		if !strings.Contains(got, "Ann <ann@example.test> ⚿") || strings.Count(got, "ann@example.test") != 1 {
 			t.Errorf("show_email %v: detail %q, want Ann <ann@example.test> ⚿ one time", show, got)

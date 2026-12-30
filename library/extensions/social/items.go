@@ -958,19 +958,23 @@ func timelinePost(item SocialItem) Post {
 	return post
 }
 
+// postRefs gives the original and the reply-to of a post from its row: the original when its repository column is valid and it has a hash, the reply-to when it has a repository and a hash.
+func postRefs(item SocialItem) (*protocol.ResolvedRef, *protocol.ResolvedRef) {
+	var original, replyTo *protocol.ResolvedRef
+	if item.OriginalRepoURL.Valid && item.OriginalHash != "" {
+		original = &protocol.ResolvedRef{RepoURL: item.OriginalRepoURL.V, Hash: item.OriginalHash, Branch: item.OriginalBranch}
+	}
+	if item.ReplyTo.RepoURL != "" && item.ReplyTo.Hash != "" {
+		replyTo = &protocol.ResolvedRef{RepoURL: item.ReplyTo.RepoURL, Hash: item.ReplyTo.Hash, Branch: item.ReplyTo.Branch}
+	}
+	return original, replyTo
+}
+
 // SocialItemToPost converts a SocialItem to a Post for API responses.
 func SocialItemToPost(item SocialItem) Post {
 	postType := PostType(resolve.ItemType("social", item.Type))
 
-	originalPostID := ""
-	if item.OriginalRepoURL.Valid && item.OriginalHash != "" {
-		originalPostID = protocol.CreateRef(protocol.RefTypeCommit, item.OriginalHash, item.OriginalRepoURL.V, item.OriginalBranch)
-	}
-
-	parentCommentID := ""
-	if item.ReplyTo.RepoURL != "" && item.ReplyTo.Hash != "" {
-		parentCommentID = protocol.CreateRef(protocol.RefTypeCommit, item.ReplyTo.Hash, item.ReplyTo.RepoURL, item.ReplyTo.Branch)
-	}
+	original, replyTo := postRefs(item)
 
 	content := strings.ReplaceAll(item.Content, "\r", "")
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
@@ -986,8 +990,8 @@ func SocialItemToPost(item SocialItem) Post {
 		Timestamp:         item.Timestamp,
 		Content:           content,
 		Type:              postType,
-		OriginalPostID:    originalPostID,
-		ParentCommentID:   parentCommentID,
+		Original:          original,
+		ReplyTo:           replyTo,
 		EditOf:            item.EditOf,
 		EditorName:        item.EditorName,
 		EditorEmail:       item.EditorEmail,
